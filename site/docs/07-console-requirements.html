@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>10. 自助控制台需求 · Cairn 文档</title>
+  <meta name="theme-color" content="#faf9f7"><link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <script>(function(){var t;try{t=localStorage.getItem('cairn-theme')}catch(e){}if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)})();</script>
+  <link rel="stylesheet" href="../assets/css/tokens.css"><link rel="stylesheet" href="../assets/css/styles.css"><link rel="stylesheet" href="../assets/css/docs.css">
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="nav"><div class="container nav__inner">
+  <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>Cairn<span class="brand__cn">文档</span></a>
+  <nav class="nav__links" aria-label="主导航"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html" aria-current="page">文档</a></nav>
+  <div class="nav__actions"><button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题"><svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg></button><button class="icon-btn nav__toggle" type="button" data-nav-toggle aria-label="打开菜单" aria-expanded="false" aria-controls="nav-menu"></button></div>
+</div></header>
+<div class="nav__menu" id="nav-menu"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html">文档</a></div>
+<div class="container docs-layout">
+  <aside aria-label="文档目录"><nav class="toc"><div class="toc__title">文档</div><a href="index.html">Cairn(寻迹)</a><a href="01-background-and-requirements.html">Cairn · 背景、目标与需求</a><a href="02-architecture-and-storage.html">Cairn · 总体架构与存储</a><a href="03-query-and-ai-gateway.html">Cairn · 查询与 AI 网关</a><a href="04-reliability-security-ops.html">Cairn · 可靠性、安全与运维</a><a href="05-ingestion.html">Cairn · 接入与采集</a><a href="06-review-and-roadmap.html">Cairn · 问题评审与 MVP 路线图</a><a href="07-console-requirements.html" aria-current="page">10. 自助控制台需求</a><a href="08-console-technical-design.html">11. 自助控制台技术设计</a></nav></aside>
+  <main id="main" class="prose"><h1 id="10-自助控制台需求">10. 自助控制台需求</h1>
+<p>本章把分散在第 2、4、5、7 章里的控制台相关要求收拢成一份产品需求,作为 <code>site/app/</code> 页面原型和阶段 3 到 5 实现的依据。</p>
+<blockquote>状态:设计阶段。所有数值(限额、默认保留期、轮询间隔等)是占位假设,实测后调整。</blockquote>
+<h2 id="10-1-目标与范围">10.1 目标与范围</h2>
+<p><strong>目标</strong>:让没有运维背景的用户,自己完成"接入日志 → 看到日志 → 管好密钥和留存 → 满足合规请求",不需要找我们的人协助。</p>
+<p><strong>范围内</strong>(单项目、单写入节点的自助控制台):</p>
+<ol><li>接入向导与数据源管理</li><li>日志检索控制台</li><li>密钥管理(写入 token、AI 只读 key)</li><li>解析规则</li><li>存储、留存与用量</li><li>合规与审计(按内容删除、审计日志)</li></ol>
+<p><strong>范围外</strong>:多租户和组织管理、计费、SSO、告警与仪表盘、团队协作与评论。</p>
+<h2 id="10-2-用户与场景">10.2 用户与场景</h2>
+<div class="table-wrap"><table class="table"><thead><tr><th>用户</th><th>典型任务</th><th>对页面的要求</th></tr></thead><tbody><tr><td>独立开发者 / 小团队后端</td><td>5 分钟接入、用 AI 助手排障</td><td>向导生成命令,一键复制;实时确认已收到</td></tr><tr><td>非技术管理者 / 运营</td><td>查看某个用户或订单的日志、了解成本</td><td>不用写 SQL,筛选和搜索就够;用量用人话说明</td></tr><tr><td>运维 / 平台工程师</td><td>管密钥、限额、留存、对接已有采集器</td><td>密钥可限定范围、可轮换吊销;配置可审计</td></tr><tr><td>合规负责人</td><td>响应"删除我的数据",留存审计证据</td><td>删除请求可登记、可追踪进度、有完成记录</td></tr></tbody></table></div>
+<h2 id="10-3-信息架构">10.3 信息架构</h2>
+<div class="code"><pre>控制台
+├── 概览            接入状态、今日写入量、最近错误、用量
+├── 数据源          列表与&quot;添加数据源&quot;向导(接入向导)
+├── 日志            检索控制台(搜索、筛选、直方图、详情、Trace)
+├── 密钥            写入 token、AI 只读 key
+├── 解析规则        样本粘贴、规则生成与回测、解析失败比例
+├── 存储与留存      对象存储连接、保留期、用量与成本
+└── 合规与审计      按内容删除请求、审计日志</pre></div>
+<p>全局元素:项目名与环境、亮暗主题、帮助入口、"演示数据"标记(原型阶段)。</p>
+<h2 id="10-4-功能需求">10.4 功能需求</h2>
+<p>优先级沿用第 2 章:P0 为首版必须,P1 为首版应有,P2 为之后。</p>
+<h3 id="f1-概览-p1">F1 概览(P1)</h3>
+<ul><li>展示:每个数据源最近一次收到日志的时间、过去 24 小时写入量曲线、ERROR 数量、存储用量与本月估算成本。</li><li>没有任何数据源时,概览直接变为"添加第一个数据源"的引导。</li><li>验收:新项目打开概览,一次点击进入接入向导。</li></ul>
+<h3 id="f2-接入向导与数据源-p1-对应阶段-3">F2 接入向导与数据源(P1,对应阶段 3)</h3>
+<ul><li>步骤:选场景 → 配置(名称、service 名、环境) → 生成命令或配置 → 发测试日志 → 实时确认。</li><li>场景:服务器(采集器)、Docker、Kubernetes、OpenTelemetry SDK、HTTP / curl、已有 Loki / Fluent Bit。</li><li>向导自动创建一个<strong>仅写入、绑定该数据源</strong>的 token,并把它填进命令;token 全文只显示一次。</li><li>命令块一键复制,复制后 toast 提示,并提醒"token 只显示这一次"。</li><li>"等待第一条日志"状态:每 2 秒查询一次,超时 120 秒后给出排查清单(地址、token、网络、时钟)。</li><li>数据源列表:名称、场景、service、最近收到时间、24 小时写入量、解析失败比例、状态(正常 / 静默 / 异常)。</li><li>验收:新用户按向导在 5 分钟内看到第一条日志(第 2 章接入时间指标)。</li></ul>
+<h3 id="f3-日志检索控制台-p1-对应阶段-5">F3 日志检索控制台(P1,对应阶段 5)</h3>
+<ul><li>时间范围选择:快捷项(15 分钟、1 小时、24 小时、7 天)加自定义;<strong>必须有时间范围</strong>,与 AI 通道的约束一致。</li><li>搜索:关键词(全文)与字段过滤(<code>service</code>、<code>level</code>、<code>trace_id</code>、任意 <code>attributes</code> 键)。</li><li>级别筛选、service 筛选、时间直方图(点击或拖选缩小时间范围)。</li><li>日志列表:时间、级别、service、消息预览;大字段只显示预览,点击详情再取全文。</li><li>详情抽屉:固定字段、<code>attributes</code> JSON 树、原文、Trace 联动、<strong>等价 SQL</strong>(可复制)。</li><li>查询状态:显示扫描量与耗时;超出预算时提示缩小范围而不是静默失败。</li><li>保存的视图与自然语言转 SQL 属于 P2,原型只留入口占位。</li><li>验收:演示数据下,筛选与搜索响应在 100ms 内(前端演示);真实延迟目标由阶段 4 实测定。</li></ul>
+<h3 id="f4-密钥管理-p0-对应阶段-2">F4 密钥管理(P0,对应阶段 2)</h3>
+<ul><li>两类密钥分开展示:<strong>写入 token</strong>(只写)与 <strong>AI 只读 key</strong>(独立限额,可限定 service 与时间范围)。</li><li>创建:名称、类型、范围(service 多选、可访问的最早时间)、速率限制、可选到期日。</li><li>创建后<strong>只显示一次完整密钥</strong>;之后只显示前缀和末 4 位。服务端只存哈希。</li><li>轮换:生成新密钥,旧密钥进入宽限期(默认 24 小时,可调)后失效。</li><li>吊销:二次确认弹窗,说明影响("使用该密钥的采集器将无法写入")。</li><li>每个密钥显示:最近使用时间、最近使用来源、24 小时调用量。</li><li>所有创建、轮换、吊销写入审计。</li><li>验收:能为 AI 助手生成一个"只读、仅 payments、最近 7 天"的 key,并看到使用记录。</li></ul>
+<h3 id="f5-解析规则-p1-对应阶段-3">F5 解析规则(P1,对应阶段 3)</h3>
+<ul><li>粘贴 1 到 20 行样本日志,系统给出识别的格式(JSON、logfmt、nginx、Syslog、自定义)。</li><li>自定义规则:grok、正则、JSON path、字段映射;右侧实时预览解析结果与失败行。</li><li>回测:对最近一批真实日志试跑,显示成功率;通过后才可启用。</li><li>规则绑定到数据源或 service;支持启用、停用与版本回退。</li><li>"让 AI 帮我生成规则"为 P2,原型只留入口。</li><li>解析失败不丢数据:列表显示 <code>parse_error</code> 的比例与示例。</li></ul>
+<h3 id="f6-存储与留存-p1-对应阶段-2-和-4">F6 存储与留存(P1,对应阶段 2 和 4)</h3>
+<ul><li>对象存储连接:类型(S3 / MinIO / R2)、桶、前缀、区域;"测试连接"给出具体失败原因(权限、网络、桶不存在);密钥通过环境变量或文件注入,<strong>页面不存放存储凭证</strong>。</li><li>保留期:默认值加按 service 覆盖;改小保留期前显示"将删除的分区数与大小",需二次确认。</li><li>用量:原始大小、压缩后大小、文件数、压缩比;近 30 天趋势。</li><li>成本:按用户填写的对象存储单价估算,并注明"估算,不含请求与流量费用"。</li><li>本地热存储状态:WAL 积压、最近一次上传时间、磁盘占用;积压过高给出警告。</li></ul>
+<h3 id="f7-合规与审计-p0-审计-p1-删除-对应阶段-4">F7 合规与审计(P0 审计 / P1 删除,对应阶段 4)</h3>
+<ul><li><strong>按内容删除</strong>:登记条件(字段、值、时间范围),先预估命中的文件数与大小;确认后状态流转:<code>已登记 → 已对查询隐藏 → 重写中 → 已完成</code>。登记即对所有查询(含 AI)立即不可见。</li><li>删除成本提示:谓词列没有索引时,提示"需要扫描大量文件,耗时和成本较高"。</li><li>删除完成后可下载记录:谓词、发起人、时间。</li><li><strong>审计日志</strong>:AI 查询(SQL、扫描量、耗时、调用 key)、密钥操作、删除请求、配置变更;可按类型、时间、操作人筛选,可导出。</li><li>审计记录不可在控制台内修改或删除。</li></ul>
+<h2 id="10-5-通用交互需求">10.5 通用交互需求</h2>
+<div class="table-wrap"><table class="table"><thead><tr><th>主题</th><th>要求</th></tr></thead><tbody><tr><td>危险操作</td><td>吊销密钥、缩短保留期、登记删除:必须二次确认弹窗,写清后果,确认按钮用动词而非"确定"</td></tr><tr><td>一次性秘密</td><td>完整密钥只显示一次,弹窗内提供复制与"我已保存"确认才能关闭</td></tr><tr><td>反馈</td><td>已完成的小操作用 toast;需要阅读的结果用弹窗或页面内提示;错误就地显示并给出下一步</td></tr><tr><td>空状态</td><td>每个列表都有空状态,说明这是什么并给出主操作</td></tr><tr><td>加载状态</td><td>骨架屏或进度,不使用无限转圈</td></tr><tr><td>键盘</td><td>全部可键盘操作;<code>/</code> 聚焦搜索,<code>Esc</code> 关闭弹窗与抽屉</td></tr><tr><td>可访问性</td><td>对比度、焦点环、读屏标注与营销站一致</td></tr><tr><td>响应式</td><td>手机上侧栏收成抽屉,表格可横向滚动或转卡片</td></tr><tr><td>主题</td><td>亮暗主题,与营销站共用设计令牌</td></tr><tr><td>诚实原则</td><td>原型阶段所有数据是示例,页面顶部持续显示"演示数据"标记,任何按钮都不产生真实副作用</td></tr></tbody></table></div>
+<h2 id="10-6-非功能需求">10.6 非功能需求</h2>
+<ul><li><strong>性能</strong>:控制台首屏可交互 &lt; 2 秒(演示站);列表 1 万行用虚拟滚动或分页。</li><li><strong>安全</strong>:控制台会话与 API key 分离;密钥只存哈希;所有写操作需要 CSRF 防护与权限检查;日志内容渲染时一律转义,防止日志里的 HTML 或脚本被执行。</li><li><strong>隐私</strong>:控制台不把日志内容发送到第三方;字体与脚本自托管(上线前);无第三方分析。</li><li><strong>兼容</strong>:最近两个主要版本的 Chrome、Safari、Firefox、Edge。</li></ul>
+<h2 id="10-7-验收指标">10.7 验收指标</h2>
+<div class="table-wrap"><table class="table"><thead><tr><th>项目</th><th>指标</th><th>对应阶段</th></tr></thead><tbody><tr><td>接入</td><td>新用户按向导 5 分钟内看到第一条日志</td><td>3</td></tr><tr><td>密钥</td><td>能创建带范围的 AI key,且一次性展示、可轮换、可吊销</td><td>2</td></tr><tr><td>检索</td><td>非技术用户不写 SQL 即可定位一条错误日志</td><td>5</td></tr><tr><td>删除</td><td>登记后新查询立即不可见,进度可追踪</td><td>4</td></tr><tr><td>审计</td><td>密钥操作与 AI 查询全部可检索</td><td>1 到 4</td></tr></tbody></table></div>
+<h2 id="10-8-待决策">10.8 待决策</h2>
+<ol><li>控制台是否内置在单二进制里(静态资源嵌入)还是独立部署;本文按内置假设。</li><li>首版是否只有一个项目,还是支持多项目切换;本文按单项目假设。</li><li>控制台自身的登录方式:本地账号、OIDC,还是仅靠反向代理鉴权。</li><li>按内容删除的完成时限(SLA),沿用第 4.8 节的待定项。</li><li>成本估算是否需要内置各云厂商单价表,还是只让用户手填。</li></ol><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/07-console-requirements.md</code> 生成。设计阶段文档,数值均为占位假设。</p></main>
+</div>
+<script src="../assets/js/main.js"></script>
+</body></html>

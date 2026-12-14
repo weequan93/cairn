@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>合规与审计 · Cairn 控制台(演示)</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#faf9f7">
+  <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <script>
+    (function () {
+      var t; try { t = localStorage.getItem('cairn-theme'); } catch (e) {}
+      if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-app-page="compliance">
+<main id="main">
+
+  <div class="page-head"><div><h1>合规与审计</h1><p>响应"删除我的数据"这类请求,并查看谁在什么时候做了什么。</p></div>
+    <div class="segmented" id="cp-tabs" role="tablist" aria-label="合规与审计"><button type="button" role="tab" id="tab-del" aria-controls="pane-del" aria-selected="true">删除请求</button><button type="button" role="tab" id="tab-aud" aria-controls="pane-aud" aria-selected="false">审计日志</button></div></div>
+
+  <div id="pane-del" role="tabpanel" aria-labelledby="tab-del" class="stack-lg">
+    <section class="panel" aria-labelledby="del-new-t"><div class="panel__head"><div><h2 id="del-new-t">登记按内容删除</h2><p>登记后,命中的日志立即对所有查询(包括 AI)隐藏,随后在后台重写文件、物理删除。</p></div></div>
+      <div class="panel__body"><form id="del-form" novalidate class="parser-grid">
+        <div class="field"><label for="del-field">字段<span class="req">*</span></label><select class="select input" id="del-field"><option value="user_id">user_id(已建索引)</option><option value="trace_id">trace_id(已建索引)</option><option value="host">host(未建索引)</option><option value="region">region(未建索引)</option></select></div>
+        <div class="field"><label for="del-value">值<span class="req">*</span></label><input class="input mono" id="del-value" placeholder="例如 u_123" autocomplete="off"><span class="field__error" id="del-value-err"></span></div>
+        <div class="field"><label for="del-from">开始日期</label><input class="input" type="date" id="del-from"></div>
+        <div class="field"><label for="del-to">结束日期</label><input class="input" type="date" id="del-to"></div>
+        <div class="cluster" style="grid-column:1/-1"><button class="btn btn--secondary" type="submit" id="del-estimate">预估影响</button><span class="muted" style="font-size:var(--fs-sm)">预估只读,不会删除任何东西</span></div>
+      </form><div id="del-est" aria-live="polite"></div></div></section>
+    <section class="panel" aria-labelledby="del-list-t"><div class="panel__head"><h2 id="del-list-t">删除请求</h2></div><div class="panel__body panel__body--flush scroll-x" id="del-list"></div></section>
+  </div>
+
+  <div id="pane-aud" role="tabpanel" aria-labelledby="tab-aud" hidden>
+    <section class="panel" aria-labelledby="aud-t"><div class="panel__head"><div><h2 id="aud-t">审计日志</h2><p>只追加,不能在控制台里修改或删除</p></div><button class="btn btn--secondary btn--sm" type="button" id="aud-export">导出 CSV</button></div>
+      <div class="log-toolbar"><div class="log-toolbar__row"><div class="search-box" style="max-width:22rem"><svg class="i"><use href="#i-search"/></svg><input class="input" id="aud-q" type="search" placeholder="搜索内容或操作人" aria-label="搜索审计日志"></div>
+        <select class="select input" id="aud-type" style="width:auto" aria-label="按类型筛选"><option value="">全部类型</option><option value="ai_query">AI 查询</option><option value="key_create">密钥创建</option><option value="key_rotate">密钥轮换</option><option value="key_revoke">密钥吊销</option><option value="source_create">数据源创建</option><option value="source_delete">数据源删除</option><option value="deletion">删除请求</option><option value="config">配置变更</option></select>
+        <select class="select input" id="aud-range" style="width:auto" aria-label="时间范围"><option value="1">最近 1 天</option><option value="7">最近 7 天</option><option value="30" selected>最近 30 天</option></select></div></div>
+      <div class="panel__body panel__body--flush scroll-x" id="aud-list"></div></section>
+  </div>
+
+</main>
+
+<script src="../assets/js/app-data.js"></script>
+<script src="../assets/js/app-shell.js"></script>
+<script src="../assets/js/main.js"></script>
+<script src="../assets/js/app-compliance.js"></script>
+</body>
+</html>

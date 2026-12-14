@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>数据源 · Cairn 控制台(演示)</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#faf9f7">
+  <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <script>
+    (function () {
+      var t; try { t = localStorage.getItem('cairn-theme'); } catch (e) {}
+      if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-app-page="sources">
+<main id="main">
+
+  <div class="page-head">
+    <div><h1>数据源</h1><p>每个数据源对应一类来源的日志。添加时会同时创建一个只写入、绑定该数据源的 token。</p></div>
+    <div class="page-head__actions"><button class="btn btn--primary" type="button" id="btn-add-source"><svg class="i"><use href="#i-bolt"/></svg>添加数据源</button></div>
+  </div>
+  <div class="panel"><div class="panel__body panel__body--flush scroll-x" id="src-root"></div></div>
+
+</main>
+
+<dialog class="modal" id="wizard-modal" aria-labelledby="wz-title">
+  <div class="modal__panel modal__panel--wide">
+    <div class="modal__head"><div><h3 id="wz-title">添加数据源</h3><p id="wz-desc">选一个最接近你环境的场景。</p></div><button class="icon-btn" type="button" data-wz-close aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <ol class="wizard-steps" id="wz-steps" aria-label="步骤">
+      <li class="is-active"><span class="n">1</span>场景</li><li><span class="n">2</span>配置</li><li><span class="n">3</span>命令</li><li><span class="n">4</span>确认</li>
+    </ol>
+    <div class="wizard-pane is-active" data-pane="1">
+      <div class="scenario-grid" id="wz-scenarios" role="group" aria-label="选择场景"></div>
+    </div>
+    <div class="wizard-pane" data-pane="2">
+      <div class="field"><label for="wz-name">数据源名称<span class="req">*</span></label><input class="input" id="wz-name" placeholder="例如 checkout-api" maxlength="40"><span class="field__error" data-err="name"></span></div>
+      <div class="field"><label for="wz-service">service 名称<span class="req">*</span></label><input class="input" id="wz-service" placeholder="日志里 service 字段的值" maxlength="40"><span class="field__hint">只能包含字母、数字、短横线和下划线</span><span class="field__error" data-err="service"></span></div>
+      <div class="field"><label for="wz-env">环境</label><select class="select input" id="wz-env"><option value="production">production</option><option value="staging">staging</option><option value="development">development</option></select></div>
+    </div>
+    <div class="wizard-pane" data-pane="3">
+      <div class="callout callout--warn"><svg class="i"><use href="#i-alert"/></svg><p><strong>token 只显示这一次。</strong>复制命令前请确认你在安全的环境里。这是演示用的示例 token,不具备真实效力。</p></div>
+      <div class="code"><div class="code__bar"><span id="wz-code-title">命令</span><button class="copy-btn" type="button" data-copy-target="#wz-code"></button></div><pre id="wz-code"></pre></div>
+      <p class="muted" style="font-size:var(--fs-sm)">在你的环境里运行它。下一步会自动检测是否收到第一条日志。</p>
+      <label class="check-row"><input type="checkbox" id="wz-sim-timeout"> 演示选项:下一步模拟收不到数据(10 秒后给出排查清单)</label>
+
+    </div>
+    <div class="wizard-pane" data-pane="4">
+      <div class="waiting" id="wz-wait" aria-live="polite"><div class="spinner" aria-hidden="true"></div><strong>正在等待第一条日志…</strong><span class="muted" style="font-size:var(--fs-sm)" id="wz-wait-text">每 2 秒检查一次</span></div>
+    </div>
+    <div class="modal__foot"><button class="btn btn--ghost" type="button" id="wz-back">上一步</button><button class="btn btn--primary" type="button" id="wz-next">下一步</button></div>
+  </div>
+</dialog>
+<script src="../assets/js/app-data.js"></script>
+<script src="../assets/js/app-shell.js"></script>
+<script src="../assets/js/main.js"></script>
+<script src="../assets/js/app-sources.js"></script>
+</body>
+</html>

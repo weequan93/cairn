@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>日志 · Cairn 控制台(演示)</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#faf9f7">
+  <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <script>
+    (function () {
+      var t; try { t = localStorage.getItem('cairn-theme'); } catch (e) {}
+      if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-app-page="logs">
+<main id="main">
+
+  <div class="page-head">
+    <div><h1>日志</h1><p>必须选择时间范围,和 AI 通道的约束一致。点击一行查看详情和等价 SQL。</p></div>
+    <div class="page-head__actions"><label class="sr-only" for="lg-views">已保存视图</label><select class="select input" id="lg-views" style="width:auto;height:2.75rem;padding-block:0"><option value="">已保存视图…</option></select><button class="btn btn--secondary" type="button" id="lg-save"><svg class="i"><use href="#i-check"/></svg>保存视图</button><button class="btn btn--secondary" type="button" id="lg-nl"><svg class="i"><use href="#i-sparkle"/></svg>用自然语言提问</button></div>
+  </div>
+  <section class="panel" aria-label="日志检索">
+    <div class="log-toolbar">
+      <div class="log-toolbar__row">
+        <div class="search-box"><svg class="i"><use href="#i-search"/></svg><input class="input" id="lg-q" type="search" placeholder="搜索关键词,例如 timeout" aria-label="搜索日志" autocomplete="off"><kbd aria-hidden="true">/</kbd></div>
+        <div class="segmented" id="lg-range" role="group" aria-label="时间范围"><button type="button" data-ms="900000" aria-pressed="false">15 分钟</button><button type="button" data-ms="3600000" aria-pressed="false">1 小时</button><button type="button" data-ms="86400000" aria-pressed="true">24 小时</button></div>
+      </div>
+      <div class="log-toolbar__row">
+        <div class="chips" id="lg-levels" role="group" aria-label="按级别筛选"><button class="chip" type="button" data-level="ERROR" aria-pressed="true">ERROR</button><button class="chip" type="button" data-level="WARN" aria-pressed="true">WARN</button><button class="chip" type="button" data-level="INFO" aria-pressed="true">INFO</button><button class="chip" type="button" data-level="DEBUG" aria-pressed="true">DEBUG</button></div>
+        <span class="muted" aria-hidden="true">|</span>
+        <div class="chips" id="lg-services" role="group" aria-label="按 service 筛选"></div>
+        <button class="chip" type="button" id="lg-clear-sel" hidden>清除时间选择 ×</button>
+      </div>
+    </div>
+    <div class="hist" id="lg-hist" role="img" aria-label="日志数量时间分布,点击柱子可缩小时间范围"></div>
+    <div class="query-stats" id="lg-stats" aria-live="polite"></div>
+    <div class="log-list" id="lg-list" role="list" aria-label="日志列表"></div>
+    <div class="pager" id="lg-pager"></div>
+  </section>
+
+</main>
+
+<div class="drawer" id="lg-drawer" role="dialog" aria-modal="true" aria-labelledby="lgd-title" aria-hidden="true">
+  <div class="drawer__scrim" data-drawer-close></div>
+  <aside class="drawer__panel">
+    <div class="drawer__head"><div><span class="badge" id="lgd-level"></span><h3 id="lgd-title" style="font-size:var(--fs-lg);margin-top:var(--space-2)">日志详情</h3></div><button class="icon-btn" type="button" data-drawer-close aria-label="关闭详情"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="drawer__body">
+      <p class="mono" id="lgd-msg" style="line-height:1.7;word-break:break-word"></p>
+      <dl class="kv" id="lgd-kv"></dl>
+      <div class="stack"><h4 style="font-size:var(--fs-sm)">attributes</h4><pre class="json-tree" id="lgd-json"></pre></div>
+      <div class="stack"><h4 style="font-size:var(--fs-sm)">同一 trace 的日志</h4><div id="lgd-trace"></div></div>
+      <div class="stack"><h4 style="font-size:var(--fs-sm)">等价 SQL(人和 AI 用的是同一个)</h4><div class="code"><div class="code__bar"><span>query_logs</span><button class="copy-btn" type="button" data-copy-target="#lgd-sql"></button></div><pre id="lgd-sql"></pre></div></div>
+    </div>
+  </aside>
+</div>
+<script src="../assets/js/app-data.js"></script>
+<script src="../assets/js/app-shell.js"></script>
+<script src="../assets/js/main.js"></script>
+<script src="../assets/js/app-logs.js"></script>
+</body>
+</html>

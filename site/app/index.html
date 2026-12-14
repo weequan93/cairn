@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>概览 · Cairn 控制台(演示)</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#faf9f7">
+  <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <script>
+    (function () {
+      var t; try { t = localStorage.getItem('cairn-theme'); } catch (e) {}
+      if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-app-page="overview">
+<main id="main">
+
+  <div class="page-head">
+    <div><h1>概览</h1><p>接入状态、写入量、错误和存储用量一眼看完。</p></div>
+    <div class="page-head__actions"><a class="btn btn--primary" href="sources.html?new=1"><svg class="i"><use href="#i-bolt"/></svg>添加数据源</a><a class="btn btn--secondary" href="logs.html">查看日志</a></div>
+  </div>
+  <div id="ov-root"><div class="panel"><div class="panel__body" style="padding:0 0 var(--space-4)"><div class="skeleton" style="height:6rem;margin:var(--space-5)"></div><div class="skeleton" style="height:12rem;margin:var(--space-5)"></div></div></div></div>
+
+</main>
+
+<script src="../assets/js/app-data.js"></script>
+<script src="../assets/js/app-shell.js"></script>
+<script src="../assets/js/main.js"></script>
+<script src="../assets/js/app-overview.js"></script>
+</body>
+</html>

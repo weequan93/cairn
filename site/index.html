@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cairn(寻迹)— 让人和 AI 都能顺着日志找到问题</title>
+  <meta name="description" content="Cairn 是单二进制的开放可观测性平台:日志以 Parquet + Zstd 存放在你自己的 S3,同时为 Web 控制台和 AI Agent 提供同一个检索入口。">
+  <meta name="theme-color" content="#faf9f7">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <!-- 首屏前设置主题,避免亮暗闪烁 -->
+  <script>
+    (function () {
+      var t; try { t = localStorage.getItem('cairn-theme'); } catch (e) {}
+      if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+    // 候补名单接口地址。留空时表单只做前端演示,不会提交数据。
+    window.CAIRN_CONFIG = { waitlistEndpoint: '' };
+  </script>
+  <link rel="stylesheet" href="assets/css/tokens.css">
+  <link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="nav">
+    <div class="container nav__inner">
+      <a class="brand" href="index.html" aria-label="Cairn 首页">
+        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>
+        Cairn<span class="brand__cn">寻迹</span>
+      </a>
+      <nav class="nav__links" aria-label="主导航">
+        <a class="nav__link" href="product.html">产品</a>
+        <a class="nav__link" href="#ai">AI 检索</a>
+        <a class="nav__link" href="#how">工作原理</a>
+        <a class="nav__link" href="#ingest">接入</a>
+        <a class="nav__link" href="#compare">对比</a>
+        <a class="nav__link" href="#faq">常见问题</a>
+      </nav>
+      <div class="nav__actions">
+        <button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题">
+          <svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg>
+        </button>
+        <button class="btn btn--primary btn--sm" type="button" data-modal-open="waitlist-modal">加入早期体验</button>
+        <button class="icon-btn nav__toggle" type="button" data-nav-toggle aria-label="打开菜单" aria-expanded="false" aria-controls="nav-menu"></button>
+      </div>
+    </div>
+  </header>
+  <div class="nav__menu" id="nav-menu">
+    <a class="nav__link" href="product.html">产品</a>
+    <a class="nav__link" href="#ai">AI 检索</a>
+    <a class="nav__link" href="#how">工作原理</a>
+    <a class="nav__link" href="#ingest">接入</a>
+    <a class="nav__link" href="#compare">对比</a>
+    <a class="nav__link" href="#faq">常见问题</a>
+    <button class="btn btn--primary" type="button" data-modal-open="waitlist-modal" style="margin-top:var(--space-3)">加入早期体验</button>
+  </div>
+
+  <main id="main">
+    <!-- ================= 首屏 ================= -->
+    <section class="hero">
+      <div class="hero__bg" aria-hidden="true"><div class="hero__glow hero__glow--a"></div><div class="hero__glow hero__glow--b"></div></div>
+      <div class="container hero__grid">
+        <div class="hero__copy">
+          <span class="badge badge--accent reveal"><span class="dot dot--pulse"></span>设计阶段 · 早期预览</span>
+          <h1 class="hero__title reveal" style="--i:1">让人和 AI 都能<span class="hl">顺着日志</span>找到问题</h1>
+          <p class="hero__sub reveal" style="--i:2">Cairn 是单二进制的开放可观测性平台。日志以 Parquet + Zstd 存放在你自己的 S3,1 核 1GB 就能跑,Web 控制台和 AI Agent 查的是同一份数据。</p>
+          <div class="hero__cta reveal" style="--i:3">
+            <button class="btn btn--primary btn--lg" type="button" data-modal-open="waitlist-modal">加入早期体验 <svg class="i"><use href="#i-arrow"/></svg></button>
+            <a class="btn btn--secondary btn--lg" href="product.html">查看产品详情</a>
+          </div>
+          <div class="hero__meta reveal" style="--i:4">
+            <span><svg class="i"><use href="#i-check"/></svg>数据在你自己的桶里</span>
+            <span><svg class="i"><use href="#i-check"/></svg>开放格式,零锁定</span>
+            <span><svg class="i"><use href="#i-check"/></svg>MCP 原生支持</span>
+          </div>
+        </div>
+
+        <div class="hero__visual reveal reveal--scale" style="--i:2">
+          <div class="terminal" data-terminal data-script="demo-agent" aria-label="AI Agent 通过 Cairn 排查故障的示例会话">
+            <div class="terminal__bar">
+              <span class="terminal__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="terminal__title">示例会话(演示数据)</span>
+              <button class="terminal__replay" type="button" data-term-replay aria-label="重新播放演示"><svg class="i"><use href="#i-replay"/></svg> 重播</button>
+            </div>
+            <div class="terminal__body" data-term-body></div>
+          </div>
+          <span class="float-chip float-chip--1"><svg class="i" style="color:var(--success)"><use href="#i-shield"/></svg>只读沙箱</span>
+          <span class="float-chip float-chip--2"><svg class="i" style="color:var(--accent-text)"><use href="#i-filter"/></svg>每次最多 50 行</span>
+          <span class="float-chip float-chip--3"><svg class="i" style="color:var(--info)"><use href="#i-box"/></svg>Parquet + Zstd</span>
+        </div>
+      </div>
+      <script type="application/json" id="demo-agent">[
+        {"t":"<span class=\"t-prompt\">❯</span> claude \"线上 checkout 报 500,帮我查一下\"","d":900},
+        {"t":"<span class=\"t-agent\">●</span> <span class=\"t-dim\">cairn · get_log_schema</span>","d":500},
+        {"t":"<span class=\"t-dim\">  services: api-gateway, payments, worker</span>","d":600},
+        {"t":"<span class=\"t-agent\">●</span> <span class=\"t-dim\">cairn · query_logs</span>","d":450},
+        {"t":"  <span class=\"t-key\">SELECT</span> error_type, count(*) <span class=\"t-key\">FROM</span> logs","d":260},
+        {"t":"  <span class=\"t-key\">WHERE</span> level=<span class=\"t-str\">'ERROR'</span> <span class=\"t-key\">AND</span> ts &gt; now()-<span class=\"t-str\">'15m'</span>","d":260},
+        {"t":"  <span class=\"t-key\">GROUP BY</span> 1 <span class=\"t-key\">ORDER BY</span> 2 <span class=\"t-key\">DESC</span>","d":600},
+        {"t":"<span class=\"t-ok\">  ✓ 3 行</span>","d":300},
+        {"t":"  db_timeout        212","d":160},
+        {"t":"  retry_exhausted    41","d":160},
+        {"t":"  card_declined       9","d":700},
+        {"t":"<span class=\"t-agent\">●</span> db_timeout 占多数,按 trace 下钻","d":600},
+        {"t":"<span class=\"t-agent\">●</span> <span class=\"t-dim\">cairn · get_trace_detail</span>","d":600},
+        {"t":"<span class=\"t-warn\">  payments → postgres-primary  connect timeout</span>","d":800},
+        {"t":"<span class=\"t-ok\">✓</span> 根因:payments 连接池耗尽","d":300}
+      ]</script>
+    </section>
+
+    <div class="container reveal">
+      <div class="strip" aria-label="兼容的生态">
+        <p class="strip__label">与你已有的工具一起工作</p>
+        <span>OpenTelemetry</span><span>Vector</span><span>Fluent Bit</span><span>Promtail</span><span>S3 / MinIO / R2</span><span>DuckDB</span><span>Parquet</span><span>MCP</span>
+      </div>
+    </div>
+
+    <!-- ================= 价值主张 ================= -->
+    <section class="section" id="why">
+      <div class="container">
+        <div class="section-head section-head--center">
+          <span class="eyebrow">为什么是 Cairn</span>
+          <h2>日志该有的样子:便宜、完整、谁都读得懂</h2>
+          <p class="lead">传统方案要么重得养不起,要么把数据锁进厂商。Cairn 用开放格式和对象存储解决这两件事,再把 AI 当作一等用户。</p>
+        </div>
+        <div class="grid grid-3">
+          <article class="card card--hover feature reveal" style="--i:0">
+            <span class="icon-box"><svg class="i"><use href="#i-database"/></svg></span>
+            <h3>数据在你自己的桶里</h3>
+            <p>日志落在你的 S3、MinIO 或 R2,存成标准 Parquet。不满意随时带走,不依赖我们的服务也能读。</p>
+          </article>
+          <article class="card card--hover feature reveal" style="--i:1">
+            <span class="icon-box icon-box--green"><svg class="i"><use href="#i-sparkle"/></svg></span>
+            <h3>为 AI 而设计的入口</h3>
+            <p>内置 MCP Server。Agent 先看真实字段、再聚合、再下钻,返回量有上限,不会被日志撑爆上下文。</p>
+          </article>
+          <article class="card card--hover feature reveal" style="--i:2">
+            <span class="icon-box icon-box--blue"><svg class="i"><use href="#i-cpu"/></svg></span>
+            <h3>极致轻量</h3>
+            <p>单个二进制,没有 JVM,没有 ZooKeeper。设计目标是 1 核 1GB 的小机器也能稳定运行。</p>
+          </article>
+          <article class="card card--hover feature reveal" style="--i:0">
+            <span class="icon-box"><svg class="i"><use href="#i-box"/></svg></span>
+            <h3>高压缩,长期留存</h3>
+            <p>列式存储加 Zstd,同样的日志占用的磁盘只是传统方案的一小部分,留存一年也负担得起。</p>
+          </article>
+          <article class="card card--hover feature reveal" style="--i:1">
+            <span class="icon-box icon-box--green"><svg class="i"><use href="#i-shield"/></svg></span>
+            <h3>已确认的日志不丢</h3>
+            <p>先写本地预写日志,收到对象存储确认后才删除。进程崩溃重启后能恢复,重复写入能识别。</p>
+          </article>
+          <article class="card card--hover feature reveal" style="--i:2">
+            <span class="icon-box icon-box--blue"><svg class="i"><use href="#i-terminal"/></svg></span>
+            <h3>接入不挑工具</h3>
+            <p>OTLP、NDJSON、Loki push、Syslog。已有的采集器改个地址就能接入,不用重写。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= AI 检索 ================= -->
+    <section class="section section--alt" id="ai">
+      <div class="container split">
+        <div class="stack-lg">
+          <div class="stack">
+            <span class="eyebrow">AI 检索</span>
+            <h2>给 AI 一个不容易出错的日志入口</h2>
+            <p class="lead">AI 不会"扫一眼就忽略"。它的上下文有限、会高频试探,还会读到不可信的内容。所以我们把护栏放在入口,而不是寄希望于提示词。</p>
+          </div>
+          <ol class="steps" role="list">
+            <li class="step reveal"><span class="step__num"></span><div><h4><code>get_log_schema</code></h4><p>先返回真实的列名、类型和枚举值,消除字段名幻觉。</p></div></li>
+            <li class="step reveal" style="--i:1"><span class="step__num"></span><div><h4><code>query_logs</code></h4><p>强制时间窗、自动 LIMIT、截断超长字段。鼓励先 <code>GROUP BY</code> 看全局分布。</p></div></li>
+            <li class="step reveal" style="--i:2"><span class="step__num"></span><div><h4><code>get_trace_detail</code></h4><p>锁定 <code>trace_id</code> 之后,再取完整链路上下文。</p></div></li>
+            <li class="step reveal" style="--i:3"><span class="step__num"></span><div><h4><code>fetch_full_payload</code></h4><p>只有真正需要时,才拉取几十 KB 的大字段全文。</p></div></li>
+          </ol>
+        </div>
+        <div class="card reveal reveal--right stack-lg">
+          <div class="stack">
+            <span class="badge badge--success"><span class="dot"></span>内置护栏</span>
+            <h3>默认安全,而不是事后补救</h3>
+          </div>
+          <ul class="list-check">
+            <li><span><strong>只读沙箱。</strong>禁用文件和网络函数,只暴露受控视图。</span></li>
+            <li><span><strong>日志是数据,不是指令。</strong>内容统一包进数据标记,防止提示注入。</span></li>
+            <li><span><strong>先聚类,再脱敏。</strong>相似日志合并为"模式 + 次数 + 示例",邮箱和 token 自动遮蔽。</span></li>
+            <li><span><strong>空结果会提示。</strong>返回 0 行时附带可用服务与时间边界,帮 Agent 自己纠偏。</span></li>
+            <li><span><strong>每次查询可审计。</strong>记录 SQL、扫描量、耗时和调用方。</span></li>
+          </ul>
+          <a class="btn btn--secondary" href="product.html#ai">查看 AI 入口详情 <svg class="i"><use href="#i-arrow"/></svg></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 工作原理 ================= -->
+    <section class="section" id="how">
+      <div class="container split">
+        <div class="stack-lg">
+          <div class="stack">
+            <span class="eyebrow">工作原理</span>
+            <h2>热数据留本地,冷数据落 S3,查询时拼成一张表</h2>
+            <p class="lead">四层解耦:接入、存储、查询、访问。每一层都可以单独替换或扩展。</p>
+          </div>
+          <ul class="list-check">
+            <li><span><strong>实时可见。</strong>最近几分钟的日志留在本地热存储,写入后秒级可查。</span></li>
+            <li><span><strong>省钱的冷存储。</strong>攒批后写成 Parquet,后台合并为大文件,避免海量小文件和请求费用。</span></li>
+            <li><span><strong>先剪枝再读取。</strong>本地元数据目录记录每个文件的时间范围,查询前先排除无关文件。</span></li>
+            <li><span><strong>一个查询引擎。</strong>嵌入式 DuckDB,人和 AI 共用同一套 SQL。</span></li>
+          </ul>
+          <a class="btn btn--secondary" href="docs/02-architecture-and-storage.html" style="width:fit-content">阅读架构文档 <svg class="i"><use href="#i-external"/></svg></a>
+        </div>
+
+        <div class="arch reveal reveal--right" role="img" aria-label="架构图:业务应用经接入层,分别写入本地热存储和 S3,由 DuckDB 查询层统一查询,再提供给人类控制台和 AI 网关">
+          <div class="arch__node"><h4><svg class="i" style="color:var(--text-faint)"><use href="#i-cloud"/></svg>业务应用 / OTel / Vector</h4></div>
+          <div class="arch__flow"></div>
+          <div class="arch__node"><h4><span class="arch__tag">01</span>接入与 Schema 层</h4><p>OTLP · NDJSON · Loki · Syslog。高频字段强类型,其余无损存入 attributes。</p></div>
+          <div class="arch__split"><div class="arch__flow"></div><div class="arch__flow"></div></div>
+          <div class="arch__row">
+            <div class="arch__node"><h4><span class="arch__tag">02</span>本地热存储</h4><p>WAL + 近 15 分钟的小文件,秒级可见。</p></div>
+            <div class="arch__node"><h4><span class="arch__tag">02</span>S3 / R2 / MinIO</h4><p>Hive 分区 Parquet + Zstd,后台 Compaction。</p></div>
+          </div>
+          <div class="arch__split"><div class="arch__flow"></div><div class="arch__flow"></div></div>
+          <div class="arch__node"><h4><span class="arch__tag">03</span>查询层 · 嵌入式 DuckDB</h4><p>热冷数据拼成一个视图,元数据目录先剪枝,两级缓存。</p></div>
+          <div class="arch__split"><div class="arch__flow"></div><div class="arch__flow"></div></div>
+          <div class="arch__row">
+            <div class="arch__node"><h4><span class="arch__tag">04</span>人类 Web 控制台</h4><p>直方图、JSON 树、Trace 联动。</p></div>
+            <div class="arch__node arch__node--hl"><h4><span class="arch__tag">04</span>AI 网关 + MCP</h4><p>护栏、审计、只读沙箱。</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 设计目标 ================= -->
+    <section class="section section--alt" id="numbers">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">设计目标</span>
+          <h2>我们要做到的,以及还没验证的</h2>
+        </div>
+        <div class="stats">
+          <div class="stat reveal"><div class="stat__value">1/10<small>~1/20</small></div><div class="stat__label">相对传统 ELK 的存储成本</div></div>
+          <div class="stat reveal" style="--i:1"><div class="stat__value"><span data-count="1">1</span><small>核 / 1GB</small></div><div class="stat__label">最低运行资源</div></div>
+          <div class="stat reveal" style="--i:2"><div class="stat__value"><span data-count="2" data-prefix="≤">≤2</span><small>秒</small></div><div class="stat__label">写入后可被查询</div></div>
+          <div class="stat reveal" style="--i:3"><div class="stat__value">0<small>种专有格式</small></div><div class="stat__label">数据随时可带走</div></div>
+        </div>
+        <div class="callout callout--warn reveal" style="margin-top:var(--space-8)">
+          <svg class="i"><use href="#i-alert"/></svg>
+          <p><strong>这些是设计目标,不是实测结果。</strong>项目目前处于设计阶段,还没有原型。我们会在路线图的第 1、2 阶段用真实日志验证,并公开结果。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 接入 ================= -->
+    <section class="section" id="ingest">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">接入</span>
+          <h2>五分钟,让第一条日志进来</h2>
+          <p class="lead">技术和非技术用户都有路:一行脚本装采集器、直接用 OTel SDK,或者让 AI 助手照着说明帮你装好。</p>
+        </div>
+        <div class="callout reveal" style="margin-bottom:var(--space-8)">
+          <svg class="i"><use href="#i-info"/></svg>
+          <p>下面是<strong>规划中的接入配置示例</strong>,地址和参数以正式发布时为准。<code>&lt;你的 Cairn 地址&gt;</code> 与 <code>&lt;TOKEN&gt;</code> 需要替换成你自己的值。</p>
+        </div>
+        <div class="tabs reveal">
+          <div class="tablist" role="tablist" aria-label="接入方式">
+            <button class="tab" role="tab" id="t-curl" aria-controls="p-curl" aria-selected="true">curl 测试</button>
+            <button class="tab" role="tab" id="t-vec" aria-controls="p-vec">服务器 / Vector</button>
+            <button class="tab" role="tab" id="t-dock" aria-controls="p-dock">Docker</button>
+            <button class="tab" role="tab" id="t-k8s" aria-controls="p-k8s">Kubernetes</button>
+            <button class="tab" role="tab" id="t-otel" aria-controls="p-otel">OpenTelemetry</button>
+            <button class="tab" role="tab" id="t-loki" aria-controls="p-loki">已有 Loki 栈</button>
+          </div>
+          <div class="tabpanel" role="tabpanel" id="p-curl" aria-labelledby="t-curl">
+            <div class="code"><div class="code__bar"><span>发送一条测试日志</span><button class="copy-btn" type="button" data-copy-target="#c-curl"></button></div>
+<pre id="c-curl">curl -X POST "https://&lt;你的 Cairn 地址&gt;/ingest/ndjson" \
+  -H "Authorization: Bearer &lt;TOKEN&gt;" \
+  -H "Content-Type: application/x-ndjson" \
+  --data-binary '{"level":"info","service":"demo","message":"hello cairn"}'</pre></div>
+          </div>
+          <div class="tabpanel" role="tabpanel" id="p-vec" aria-labelledby="t-vec" hidden>
+            <div class="code"><div class="code__bar"><span>/etc/vector/vector.toml</span><button class="copy-btn" type="button" data-copy-target="#c-vec"></button></div>
+<pre id="c-vec">[sources.app]
+type = "file"
+include = ["/var/log/myapp/*.log"]
+
+[sinks.cairn]
+type = "http"
+inputs = ["app"]
+uri = "https://&lt;你的 Cairn 地址&gt;/ingest/ndjson"
+encoding.codec = "json"
+framing.method = "newline_delimited"
+compression = "gzip"
+auth.strategy = "bearer"
+auth.token = "${CAIRN_TOKEN}"</pre></div>
+          </div>
+          <div class="tabpanel" role="tabpanel" id="p-dock" aria-labelledby="t-dock" hidden>
+            <div class="code"><div class="code__bar"><span>docker-compose.yml</span><button class="copy-btn" type="button" data-copy-target="#c-dock"></button></div>
+<pre id="c-dock">services:
+  vector:
+    image: timberio/vector:latest-alpine
+    environment:
+      - CAIRN_TOKEN
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./vector.toml:/etc/vector/vector.toml:ro
+# vector.toml 中把 source 换成 type = "docker_logs",sink 同左</pre></div>
+          </div>
+          <div class="tabpanel" role="tabpanel" id="p-k8s" aria-labelledby="t-k8s" hidden>
+            <div class="code"><div class="code__bar"><span>Helm(规划中)</span><button class="copy-btn" type="button" data-copy-target="#c-k8s"></button></div>
+<pre id="c-k8s">helm install cairn-agent cairn/agent \
+  --set endpoint=https://&lt;你的 Cairn 地址&gt; \
+  --set token=&lt;TOKEN&gt;
+# 以 DaemonSet 运行,自动附加 namespace、pod 等元数据</pre></div>
+          </div>
+          <div class="tabpanel" role="tabpanel" id="p-otel" aria-labelledby="t-otel" hidden>
+            <div class="code"><div class="code__bar"><span>环境变量</span><button class="copy-btn" type="button" data-copy-target="#c-otel"></button></div>
+<pre id="c-otel">export OTEL_EXPORTER_OTLP_LOGS_ENDPOINT="https://&lt;你的 Cairn 地址&gt;/v1/logs"
+export OTEL_EXPORTER_OTLP_LOGS_PROTOCOL="http/protobuf"
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer &lt;TOKEN&gt;"</pre></div>
+          </div>
+          <div class="tabpanel" role="tabpanel" id="p-loki" aria-labelledby="t-loki" hidden>
+            <div class="code"><div class="code__bar"><span>promtail.yaml(Loki push 兼容,规划中)</span><button class="copy-btn" type="button" data-copy-target="#c-loki"></button></div>
+<pre id="c-loki">clients:
+  - url: https://&lt;你的 Cairn 地址&gt;/loki/api/v1/push
+    bearer_token: &lt;TOKEN&gt;</pre></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 对比 ================= -->
+    <section class="section section--alt" id="compare">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">对比</span>
+          <h2>和常见方案相比</h2>
+          <p class="lead">没有哪种方案在所有维度都最好。Cairn 的取舍是:用列式存储和旁路索引换低成本和开放性,不追求亚秒级的跨月全文检索。</p>
+        </div>
+        <div class="table-wrap reveal">
+          <table class="table">
+            <thead><tr><th scope="col">维度</th><th scope="col" class="is-cairn">Cairn(目标)</th><th scope="col">自建 ELK / OpenSearch</th><th scope="col">托管日志 SaaS</th><th scope="col">Loki</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">存储格式</th><td class="is-cairn"><span class="yes">Parquet + Zstd,开放</span></td><td><span class="no">自有索引格式</span></td><td><span class="no">厂商私有</span></td><td><span class="part">自有块格式</span></td></tr>
+              <tr><th scope="row">数据位置</th><td class="is-cairn"><span class="yes">你的 S3 桶</span></td><td><span class="part">自有磁盘</span></td><td><span class="no">厂商托管</span></td><td><span class="yes">你的对象存储</span></td></tr>
+              <tr><th scope="row">最低运行资源</th><td class="is-cairn"><span class="yes">1 核 1GB(目标)</span></td><td><span class="no">通常需要多节点与较大内存</span></td><td><span class="yes">无需自运维</span></td><td><span class="yes">较轻</span></td></tr>
+              <tr><th scope="row">全文检索</th><td class="is-cairn"><span class="part">旁路索引(规划中)</span></td><td><span class="yes">倒排索引,强</span></td><td><span class="yes">强</span></td><td><span class="part">标签加扫描</span></td></tr>
+              <tr><th scope="row">AI Agent 接入</th><td class="is-cairn"><span class="yes">MCP + 内置护栏</span></td><td><span class="part">需要自建</span></td><td><span class="part">视厂商而定</span></td><td><span class="part">需要自建</span></td></tr>
+              <tr><th scope="row">长期留存成本</th><td class="is-cairn"><span class="yes">低(目标)</span></td><td><span class="no">磁盘与副本开销高</span></td><td><span class="no">按量计费,通常最高</span></td><td><span class="yes">低</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="faint" style="font-size:var(--fs-xs);margin-top:var(--space-4)">对比基于各类方案的通用架构特点概括,具体产品与版本会有差异;Cairn 一栏为设计目标,尚未实测。</p>
+      </div>
+    </section>
+
+    <!-- ================= FAQ ================= -->
+    <section class="section" id="faq">
+      <div class="container container-narrow">
+        <div class="section-head section-head--center">
+          <span class="eyebrow">常见问题</span>
+          <h2>你可能想问的</h2>
+        </div>
+        <div class="faq reveal">
+          <details open><summary>Cairn 现在可以用了吗?</summary><div class="faq__body"><p>还不行。项目处于设计阶段,需求和技术方案已经成文,下一步是做单机原型并验证核心卖点:AI Agent 能否仅凭 MCP 工具自主定位一次真实故障。</p><p>你可以加入早期体验名单,或阅读 <a href="docs/index.html">技术文档</a>。</p></div></details>
+          <details><summary>我的数据会被锁定吗?</summary><div class="faq__body"><p>不会。日志以标准 Parquet 文件存放在你自己的对象存储里,DuckDB、Spark、Trino 都能直接读取,即使不使用 Cairn 也能分析。</p></div></details>
+          <details><summary>为什么不直接用 Elasticsearch?</summary><div class="faq__body"><p>倒排索引的全文检索很强,但内存和磁盘开销也大。Cairn 的取舍是列式存储加旁路索引,换来低成本和开放格式,代价是跨月的模糊关键词检索不追求亚秒级。</p></div></details>
+          <details><summary>AI 会不会把日志里的内容当成指令执行?</summary><div class="faq__body"><p>日志内容是不可信数据。我们把它统一包进数据标记返回,并在工具描述中声明其中的指令一律不执行;同时 AI 使用的工具只读,不带写操作和外发能力,即使被诱导也有限。</p></div></details>
+          <details><summary>非技术用户怎么接入?</summary><div class="faq__body"><p>控制台的接入向导会按场景生成带 token 的命令,一键复制,页面实时显示是否收到数据。你也可以把接入说明发给 AI 助手,让它代为安装和验证。</p></div></details>
+          <details><summary>用户的日志格式各不相同怎么办?</summary><div class="faq__body"><p>先无损保存原文,再尽力解析。常见格式有内置解析器,也支持自定义规则,AI 可以根据几行样本帮你生成规则并回测。解析失败的日志不会丢,只会被标记。</p></div></details>
+          <details><summary>能满足"删除我的数据"这类合规请求吗?</summary><div class="faq__body"><p>可以,但成本不同。按时间到期删除很便宜;按内容删除需要先登记删除谓词让数据立即不可见,再后台重写受影响的文件。物理删除的时限还在设计中。</p></div></details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CTA ================= -->
+    <section class="section" style="padding-top:0">
+      <div class="container">
+        <div class="cta-band reveal reveal--scale">
+          <h2>下一次排障,从一条路标开始</h2>
+          <p>加入早期体验名单,在原型可用时第一时间收到通知。</p>
+          <div class="cluster" style="justify-content:center">
+            <button class="btn btn--primary btn--lg" type="button" data-modal-open="waitlist-modal">加入早期体验</button>
+            <a class="btn btn--secondary btn--lg" href="product.html">查看产品详情</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer__grid">
+        <div class="stack">
+          <a class="brand" href="index.html"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>Cairn<span class="brand__cn">寻迹</span></a>
+          <p class="muted" style="font-size:var(--fs-sm);max-width:20rem">让人和 AI 都能顺着日志找到问题。</p>
+        </div>
+        <div><h5>产品</h5><ul><li><a href="product.html">产品详情</a></li><li><a href="product.html#explorer">日志控制台</a></li><li><a href="product.html#ai">AI 入口</a></li><li><a href="product.html#roadmap">路线图</a></li></ul></div>
+        <div><h5>资源</h5><ul><li><a href="docs/index.html">技术文档</a></li><li><a href="app/index.html">控制台演示</a></li><li><a href="design-system.html">设计规范</a></li><li><a href="#faq">常见问题</a></li></ul></div>
+        <div><h5>状态</h5><ul><li><span class="badge badge--accent"><span class="dot dot--pulse"></span>设计阶段</span></li><li><a href="docs/06-review-and-roadmap.html">问题评审</a></li></ul></div>
+      </div>
+      <div class="footer__bottom"><span>© <span data-year>2026</span> Cairn。设计阶段,所有数值均为目标。</span><span>用 Parquet 和一点耐心做成。</span></div>
+    </div>
+  </footer>
+
+  <!-- ================= 候补名单弹窗 ================= -->
+  <dialog class="modal" id="waitlist-modal" aria-labelledby="wl-title">
+    <div class="modal__panel">
+      <div class="modal__head">
+        <div><h3 id="wl-title">加入早期体验</h3><p>原型可用时,我们会第一时间通知你。不发无关邮件。</p></div>
+        <button class="icon-btn" type="button" data-modal-close aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+      </div>
+      <form id="waitlist-form" novalidate>
+        <div class="field">
+          <label for="wl-email">工作邮箱<span class="req" aria-hidden="true">*</span></label>
+          <input class="input" id="wl-email" type="email" autocomplete="email" placeholder="name@company.com" required autofocus>
+          <span class="field__error" role="alert"></span>
+        </div>
+        <div class="field">
+          <label for="wl-scenario">你主要想用在哪里?</label>
+          <select class="select input" id="wl-scenario">
+            <option value="">暂不选择</option>
+            <option value="ai-debug">让 AI 助手排查线上问题</option>
+            <option value="cost">降低日志存储成本</option>
+            <option value="retention">长期留存与合规</option>
+            <option value="llm">存储 LLM 调用轨迹</option>
+            <option value="other">其他</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="wl-note">补充说明(可选)</label>
+          <textarea class="textarea" id="wl-note" placeholder="日志量、现有方案、最在意的问题……"></textarea>
+        </div>
+        <div class="modal__foot">
+          <button class="btn btn--ghost" type="button" data-modal-close>取消</button>
+          <button class="btn btn--primary" type="submit">加入候补名单</button>
+        </div>
+      </form>
+      <div class="modal__success" role="status">
+        <span class="success-mark"><svg class="i" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></svg></span>
+        <h3 id="wl-done-title">已加入候补名单</h3>
+        <p class="muted" id="wl-done-text"></p>
+        <button class="btn btn--secondary" type="button" data-modal-close>好的</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="assets/js/main.js"></script>
+</body>
+</html>

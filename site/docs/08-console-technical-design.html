@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>11. 自助控制台技术设计 · Cairn 文档</title>
+  <meta name="theme-color" content="#faf9f7"><link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <script>(function(){var t;try{t=localStorage.getItem('cairn-theme')}catch(e){}if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)})();</script>
+  <link rel="stylesheet" href="../assets/css/tokens.css"><link rel="stylesheet" href="../assets/css/styles.css"><link rel="stylesheet" href="../assets/css/docs.css">
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="nav"><div class="container nav__inner">
+  <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>Cairn<span class="brand__cn">文档</span></a>
+  <nav class="nav__links" aria-label="主导航"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html" aria-current="page">文档</a></nav>
+  <div class="nav__actions"><button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题"><svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg></button><button class="icon-btn nav__toggle" type="button" data-nav-toggle aria-label="打开菜单" aria-expanded="false" aria-controls="nav-menu"></button></div>
+</div></header>
+<div class="nav__menu" id="nav-menu"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html">文档</a></div>
+<div class="container docs-layout">
+  <aside aria-label="文档目录"><nav class="toc"><div class="toc__title">文档</div><a href="index.html">Cairn(寻迹)</a><a href="01-background-and-requirements.html">Cairn · 背景、目标与需求</a><a href="02-architecture-and-storage.html">Cairn · 总体架构与存储</a><a href="03-query-and-ai-gateway.html">Cairn · 查询与 AI 网关</a><a href="04-reliability-security-ops.html">Cairn · 可靠性、安全与运维</a><a href="05-ingestion.html">Cairn · 接入与采集</a><a href="06-review-and-roadmap.html">Cairn · 问题评审与 MVP 路线图</a><a href="07-console-requirements.html">10. 自助控制台需求</a><a href="08-console-technical-design.html" aria-current="page">11. 自助控制台技术设计</a></nav></aside>
+  <main id="main" class="prose"><h1 id="11-自助控制台技术设计">11. 自助控制台技术设计</h1>
+<p>本章回答"第 10 章的需求怎么做"。分两部分:<strong>11.1 到 11.7 是目标产品的设计</strong>(控制台与控制面 API),<strong>11.8 起是当前的静态原型</strong>(<code>site/app/</code>)怎么实现,原型用示例数据,不连后端。</p>
+<blockquote>状态:设计阶段。接口路径、字段、限额为占位设计,以阶段 2 到 5 实现时的评审结果为准。</blockquote>
+<h2 id="11-1-总体方案">11.1 总体方案</h2>
+<ul><li><strong>形态</strong>:控制台是单二进制内嵌的静态前端,由同一个进程在 <code>/console</code> 下提供;后端控制面 API 在 <code>/api/v1</code>,与写入端点(<code>/v1/logs</code>、<code>/ingest/*</code>)分开。</li><li><strong>前端技术</strong>:无构建的原生 HTML、CSS、JS(与营销站一致),多页面加一个共享的应用外壳。理由:单二进制嵌入简单、没有前端构建链、体积小、首屏快。如果后续复杂度上升再评估引入框架,这个决定可逆。</li><li><strong>数据流</strong>:页面 → <code>fetch</code> → 控制面 API → 元数据目录(SQLite)/ 查询层(DuckDB)。日志检索走查询层,其余管理操作走元数据目录。</li><li><strong>同一入口原则</strong>:控制台的日志检索、AI 的 <code>query_logs</code> 共用同一个查询层和同一套护栏(强制时间窗、字段截断、只读),控制台只是多了"过滤器 → SQL"的生成。</li></ul>
+<div class="code"><pre>浏览器 ── /console/*  静态页面
+   │
+   └── /api/v1/*  ──► 控制面 API ──► 元数据目录 (SQLite)
+                           │
+                           └──────► 查询层 (DuckDB, 只读沙箱) ──► 热数据 + S3</pre></div>
+<h2 id="11-2-鉴权与会话">11.2 鉴权与会话</h2>
+<div class="table-wrap"><table class="table"><thead><tr><th>项目</th><th>设计</th></tr></thead><tbody><tr><td>控制台登录</td><td>待决策(见 10.8):本地账号、OIDC 或反向代理鉴权。API 层只认"会话令牌",与登录方式解耦</td></tr><tr><td>会话</td><td><code>HttpOnly</code>、<code>SameSite=Lax</code>、<code>Secure</code> 的会话 cookie;空闲 30 分钟、绝对 12 小时过期(占位)</td></tr><tr><td>CSRF</td><td>所有写操作要求自定义请求头(如 <code>X-Cairn-CSRF</code>)与会话绑定的令牌;GET 不产生副作用</td></tr><tr><td>权限</td><td>首版两个角色:<code>admin</code>(全部)与 <code>viewer</code>(只读日志与概览,不能看密钥、不能删除)</td></tr><tr><td>API key 与会话分离</td><td>写入 token、AI key 只用于数据面,<strong>不能</strong>调用控制面 API</td></tr><tr><td>审计</td><td>所有控制面写操作记入审计:操作人、动作、对象、时间、来源 IP</td></tr></tbody></table></div>
+<h2 id="11-3-控制面-api-设计">11.3 控制面 API(设计)</h2>
+<p>统一约定:JSON;时间用 RFC 3339 UTC;错误统一为 <code>{code, message, hint}</code>;列表用游标分页 <code>?cursor=&amp;limit=</code>。</p>
+<h3 id="数据源与向导">数据源与向导</h3>
+<div class="table-wrap"><table class="table"><thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead><tbody><tr><td>GET</td><td><code>/sources</code></td><td>数据源列表,含最近收到时间、24h 写入量、解析失败比例、状态</td></tr><tr><td>POST</td><td><code>/sources</code></td><td>创建数据源(<code>name</code>、<code>scenario</code>、<code>service</code>、<code>env</code>),同时创建绑定的写入 token,响应里<strong>仅此一次</strong>返回 token 全文</td></tr><tr><td>GET</td><td><code>/sources/{id}/first-log</code></td><td>向导轮询:是否已收到第一条日志,返回 <code>received: bool</code>、<code>received_at</code>、样例一条</td></tr><tr><td>DELETE</td><td><code>/sources/{id}</code></td><td>删除数据源并吊销其 token(不删除已写入的日志)</td></tr></tbody></table></div>
+<h3 id="密钥">密钥</h3>
+<div class="table-wrap"><table class="table"><thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead><tbody><tr><td>GET</td><td><code>/keys</code></td><td>列表:前缀、末 4 位、类型、范围、状态、最近使用</td></tr><tr><td>POST</td><td><code>/keys</code></td><td>创建;<code>type</code> 为 <code>write</code> 或 <code>ai_read</code>;<code>ai_read</code> 可带 <code>services[]</code>、<code>since</code>(最早可访问时间)、<code>rate_limit</code>、<code>expires_at</code></td></tr><tr><td>POST</td><td><code>/keys/{id}/rotate</code></td><td>轮换;返回新密钥全文一次,旧密钥进入 <code>grace_hours</code> 宽限期</td></tr><tr><td>POST</td><td><code>/keys/{id}/revoke</code></td><td>吊销,立即生效</td></tr><tr><td>GET</td><td><code>/keys/{id}/usage</code></td><td>最近 24h 调用量与来源</td></tr></tbody></table></div>
+<p>密钥格式:<code>cairn_w_&lt;随机&gt;</code> 与 <code>cairn_r_&lt;随机&gt;</code>,前缀区分类型便于泄露检测;服务端存哈希,不可找回。</p>
+<h3 id="日志检索">日志检索</h3>
+<div class="table-wrap"><table class="table"><thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead><tbody><tr><td>POST</td><td><code>/logs/search</code></td><td>请求:<code>from</code>、<code>to</code>(必填)、<code>q</code>、<code>filters[]</code>、<code>limit</code>、<code>cursor</code>;响应:<code>rows[]</code>、<code>histogram[]</code>、<code>scanned_bytes</code>、<code>took_ms</code>、<code>sql</code>(等价 SQL)、<code>truncated</code></td></tr><tr><td>GET</td><td><code>/logs/{log_id}</code></td><td>单条详情(含原文)</td></tr><tr><td>GET</td><td><code>/logs/{log_id}/payload</code></td><td>大字段全文</td></tr><tr><td>GET</td><td><code>/traces/{trace_id}</code></td><td>链路内日志,有上限</td></tr></tbody></table></div>
+<p><code>filters[]</code> 为结构化条件(<code>{field, op, value}</code>),服务端把它们编译成参数化 SQL,<strong>不接受前端拼好的 SQL</strong>。返回的 <code>sql</code> 仅用于展示与复制。</p>
+<h3 id="解析规则">解析规则</h3>
+<div class="table-wrap"><table class="table"><thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead><tbody><tr><td>POST</td><td><code>/parsers/detect</code></td><td>提交样本行,返回识别的格式与建议字段</td></tr><tr><td>POST</td><td><code>/parsers/preview</code></td><td>提交规则与样本,返回逐行解析结果与失败行</td></tr><tr><td>POST</td><td><code>/parsers/{id}/backtest</code></td><td>对最近一批日志试跑,返回成功率</td></tr><tr><td>GET/POST/PUT</td><td><code>/parsers</code>、<code>/parsers/{id}</code></td><td>规则 CRUD,带版本号;<code>POST /parsers/{id}/activate</code> 启用,<code>/rollback</code> 回退</td></tr></tbody></table></div>
+<h3 id="存储-留存与用量">存储、留存与用量</h3>
+<div class="table-wrap"><table class="table"><thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead><tbody><tr><td>GET</td><td><code>/storage</code></td><td>连接信息(不含凭证)、WAL 积压、最近上传时间、磁盘占用</td></tr><tr><td>POST</td><td><code>/storage/test</code></td><td>测试连接,失败返回具体原因码(<code>ACCESS_DENIED</code>、<code>NO_SUCH_BUCKET</code>、<code>NETWORK</code>、<code>CLOCK_SKEW</code>)</td></tr><tr><td>GET</td><td><code>/usage</code></td><td>原始大小、压缩大小、文件数、30 天趋势</td></tr><tr><td>GET/PUT</td><td><code>/retention</code></td><td>默认保留期与按 service 覆盖;<code>PUT</code> 带 <code>dry_run=true</code> 返回"将删除的分区数与大小"</td></tr></tbody></table></div>
+<h3 id="删除与审计">删除与审计</h3>
+<div class="table-wrap"><table class="table"><thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead><tbody><tr><td>POST</td><td><code>/deletions/estimate</code></td><td>提交谓词,返回命中文件数、大小、是否有索引可用</td></tr><tr><td>POST</td><td><code>/deletions</code></td><td>登记删除请求,立即在目录里生成"对查询隐藏"的谓词</td></tr><tr><td>GET</td><td><code>/deletions</code>、<code>/deletions/{id}</code></td><td>列表与进度:<code>registered → hidden → rewriting → completed</code></td></tr><tr><td>GET</td><td><code>/audit</code></td><td>过滤:<code>type</code>、<code>from</code>、<code>to</code>、<code>actor</code>;<code>format=csv</code> 导出</td></tr></tbody></table></div>
+<h2 id="11-4-数据模型-元数据目录-sqlite">11.4 数据模型(元数据目录,SQLite)</h2>
+<div class="code"><pre>sources(id, name, scenario, service, env, token_id, created_at, last_seen_at)
+api_keys(id, type, name, prefix, last4, hash, scope_json, rate_limit,
+         status, created_at, expires_at, rotated_from, grace_until, last_used_at)
+parsers(id, name, kind, spec_json, bound_to, version, status, created_at)
+retention(scope, days)                 -- scope 为 &#x27;default&#x27; 或 service 名
+deletions(id, predicate_json, status, matched_files, matched_bytes,
+          created_by, created_at, hidden_at, completed_at)
+audit_log(id, ts, actor, action, object_type, object_id, detail_json, source_ip)</pre></div>
+<ul><li><code>audit_log</code> 只追加;控制面不提供修改和删除接口。</li><li><code>deletions.predicate_json</code> 在查询层被编译成视图上的附加过滤条件,所以"登记即不可见"对人和 AI 同时生效。</li></ul>
+<h2 id="11-5-关键流程">11.5 关键流程</h2>
+<h3 id="接入向导">接入向导</h3>
+<ol><li>前端 <code>POST /sources</code>,拿到 <code>source</code> 与一次性 token。</li><li>前端用模板把 token、地址、service 名填进命令,渲染到命令块。</li><li>用户复制并运行,前端每 2 秒 <code>GET /sources/{id}/first-log</code>。</li><li><code>received=true</code> → 展示样例日志与"成功"状态;120 秒无数据 → 展示排查清单(地址是否可达、token 是否正确、时钟是否偏差、防火墙)。</li><li>离开页面时轮询必须停止,避免空转。</li></ol>
+<h3 id="一次性密钥展示">一次性密钥展示</h3>
+<p>创建或轮换成功后,前端把完整密钥只保存在<strong>内存</strong>里(不写 localStorage、不写 URL);弹窗关闭前要求勾选"我已保存"。刷新页面后无法再取回,只能轮换。</p>
+<h3 id="按内容删除">按内容删除</h3>
+<p><code>estimate</code>(只读)→ 用户确认 → <code>POST /deletions</code>。登记即写入目录谓词,查询层立即过滤;后台任务重写文件;完成后清理缓存与残留 WAL,并写审计。控制台只展示状态,不参与重写。</p>
+<h2 id="11-6-安全设计要点">11.6 安全设计要点</h2>
+<ul><li>日志内容在控制台一律作为<strong>文本</strong>渲染(<code>textContent</code>),任何高亮都先转义再插入 <code>&lt;mark&gt;</code>;禁止把日志当 HTML。</li><li>严格的 CSP:<code>default-src 'self'</code>;上线前字体与脚本自托管,不依赖第三方 CDN。</li><li>复制到剪贴板的内容只来自受控模板,不拼接日志原文。</li><li>删除、吊销、缩短保留期这类操作在前端二次确认,<strong>服务端仍独立校验</strong>,不依赖前端确认。</li><li>速率限制:控制面 API 每会话限速,<code>/logs/search</code> 另有查询预算(沿用第 5 章的扫描量限额)。</li></ul>
+<h2 id="11-7-错误与状态">11.7 错误与状态</h2>
+<div class="table-wrap"><table class="table"><thead><tr><th>场景</th><th>前端行为</th></tr></thead><tbody><tr><td>401</td><td>跳转登录,保留当前路径</td></tr><tr><td>403</td><td>就地提示"没有权限",隐藏对应操作入口</td></tr><tr><td>422 / <code>FIELD_NOT_FOUND</code></td><td>在字段旁显示错误和 <code>hint</code></td></tr><tr><td>查询超预算</td><td>提示"扫描量过大",建议缩小时间范围,给出预估扫描量</td></tr><tr><td>网络失败</td><td>toast 加"重试"按钮,保留用户已填内容</td></tr><tr><td>空数据</td><td>空状态说明加主操作按钮</td></tr></tbody></table></div>
+<hr>
+<h1 id="11-8-静态原型-site-app">11.8 静态原型(<code>site/app/</code>)</h1>
+<p>原型目的:在后端存在之前,验证信息架构、交互和文案;<strong>不连任何后端,不产生真实副作用</strong>。</p>
+<h2 id="11-8-1-范围与页面">11.8.1 范围与页面</h2>
+<div class="table-wrap"><table class="table"><thead><tr><th>页面</th><th>文件</th><th>对应需求</th></tr></thead><tbody><tr><td>概览</td><td><code>app/index.html</code></td><td>F1</td></tr><tr><td>数据源与接入向导</td><td><code>app/sources.html</code></td><td>F2</td></tr><tr><td>日志检索</td><td><code>app/logs.html</code></td><td>F3</td></tr><tr><td>密钥管理</td><td><code>app/keys.html</code></td><td>F4</td></tr><tr><td>解析规则</td><td><code>app/parsers.html</code></td><td>F5</td></tr><tr><td>存储与留存</td><td><code>app/storage.html</code></td><td>F6</td></tr><tr><td>合规与审计</td><td><code>app/compliance.html</code></td><td>F7</td></tr></tbody></table></div>
+<h2 id="11-8-2-文件结构">11.8.2 文件结构</h2>
+<div class="code"><pre>site/app/
+├── index.html … compliance.html     7 个页面
+└── (共享)
+    site/assets/css/app.css          应用外壳与控制台专用组件,复用 tokens.css / styles.css
+    site/assets/js/app-data.js       示例数据与&quot;假后端&quot;(内存状态 + localStorage 持久化)
+    site/assets/js/app-shell.js      侧栏、顶栏、演示条、页面标记、快捷键
+    site/assets/js/app-&lt;page&gt;.js     各页面逻辑</pre></div>
+<p>页面共用 <code>tokens.css</code>、<code>styles.css</code>、<code>main.js</code>(主题、toast、modal、复制),控制台专用样式放在 <code>app.css</code>,不改营销站样式。</p>
+<h2 id="11-8-3-应用外壳">11.8.3 应用外壳</h2>
+<ul><li>桌面:左侧固定侧栏(7 个入口,当前页高亮)+ 顶栏(项目名、主题切换、帮助)+ 内容区。</li><li>手机:侧栏收成从左滑出的抽屉,由顶栏按钮打开;打开时锁定背景滚动,<code>Esc</code> 与点击遮罩关闭。</li><li>页面顶部固定细条:<strong>"演示数据:这里的所有内容都是示例,操作不会产生真实影响"</strong>,不可关闭。</li><li>快捷键:<code>/</code> 聚焦搜索(日志页),<code>Esc</code> 关闭弹窗与抽屉,<code>g</code> 后接 <code>l</code> 或 <code>k</code> 等导航快捷键为 P2,原型不做。</li></ul>
+<h2 id="11-8-4-假后端-app-data-js">11.8.4 假后端 <code>app-data.js</code></h2>
+<ul><li>导出 <code>window.CairnDemo</code>,提供与 11.3 接口<strong>同形状</strong>的异步函数(返回 Promise,带 150 到 400ms 的人为延迟),这样以后换成真实 <code>fetch</code> 时页面代码几乎不用改。</li><li>数据使用固定种子生成,保证每次打开一致(与产品页的控制台演示同法)。</li><li>可变状态(新建的数据源、密钥、解析规则、删除请求、审计)存在 <code>localStorage</code> 的 <code>cairn-demo-state</code> 下,版本号变化时丢弃;提供"重置演示数据"按钮(在帮助菜单)。</li><li><strong>完整密钥只在内存</strong>:创建时生成随机的示例字符串(前缀 <code>cairn_demo_</code>,明显区别于真实格式),只在弹窗里显示一次,不写入 <code>localStorage</code>。示例密钥不具备任何真实效力,页面也明示这一点。</li><li>每个会修改状态的操作都自动向示例审计日志追加一条记录,使"合规与审计"页是活的。</li></ul>
+<h2 id="11-8-5-各页面设计">11.8.5 各页面设计</h2>
+<p><strong>概览</strong>:4 个指标卡(24h 写入量、数据源在线数、ERROR 数、存储用量与估算成本,用 <code>data-count</code> 动画)、写入量折线(内联 SVG)、数据源状态列表、最近审计 5 条;无数据源时显示引导卡。</p>
+<p><strong>数据源与向导</strong>:顶部"添加数据源"按钮打开向导弹窗(4 步:场景 → 配置 → 命令 → 等待)。第 4 步用模拟轮询:约 6 秒后"收到"一条示例日志;提供"模拟超时"开关用于演示 120 秒排查清单(演示时缩短为 10 秒)。列表支持状态标签与删除(二次确认)。</p>
+<p><strong>日志检索</strong>:复用并扩展产品页的 <code>explorer.js</code> 思路,增加时间范围选择、service 筛选、点击直方图选择区间、详情抽屉含 Trace 列表与等价 SQL;"保存视图"把搜索词、时间范围和筛选条件存在 <code>localStorage</code>(不含日志内容);"用自然语言提问"是<strong>规则解析的演示</strong>(识别时间、级别、service、关键词),先显示"我理解为…"再由用户确认应用,不是真正的 AI。</p>
+<p><strong>密钥管理</strong>:两个分组卡片(写入 token / AI 只读 key);创建弹窗含范围多选、速率、到期日;创建成功弹窗一次性展示密钥并要求勾选"我已保存";轮换与吊销走确认弹窗;列表显示前缀、末 4 位、最近使用。</p>
+<p><strong>解析规则</strong>:左侧样本输入,右侧实时预览表(成功行、失败行高亮);格式自动识别(JSON / logfmt / nginx 的简化识别);"根据样本生成正则"是演示:按第一行的 token 结构推断命名分组,并把末尾连续的普通词合并为 <code>message</code>,生成后仍要预览和回测;回测按钮显示成功率进度;启用前必须回测通过(演示规则:成功率 ≥ 95%)。</p>
+<p><strong>存储与留存</strong>:连接卡(桶、区域、前缀;凭证区明示"通过环境变量注入,不在此处保存");"测试连接"有成功与三种失败的演示;保留期编辑含"将删除 N 个分区、X GB"的预估与确认;用量卡与 30 天趋势图;WAL 积压状态。</p>
+<p><strong>合规与审计</strong>:两个标签页。删除请求:条件表单 → 预估 → 确认 → 请求列表,每条请求在演示中按时间自动推进状态(已登记 → 已对查询隐藏 → 重写中 → 已完成)。审计:表格加类型与时间筛选、CSV 导出(导出的是示例数据,前端生成)。</p>
+<h2 id="11-8-6-前端实现约定">11.8.6 前端实现约定</h2>
+<ul><li>所有用户或日志内容插入 DOM 一律经 <code>esc()</code> 转义,高亮先转义后加 <code>&lt;mark&gt;</code>(与 <code>explorer.js</code> 一致)。</li><li>弹窗复用 <code>Cairn.modal</code>,toast 复用 <code>Cairn.toast</code>;新增确认弹窗的辅助函数 <code>confirmDialog({title, body, confirmText, danger})</code> 返回 Promise。</li><li>每个页面有 <code>aria-current="page"</code> 的侧栏项、唯一的 <code>h1</code>、地标区域;表格用 <code>&lt;th scope&gt;</code>。</li><li>页面 JS 独立、无全局副作用,只依赖 <code>Cairn</code> 与 <code>CairnDemo</code>。</li><li>不使用任何第三方库;图表用内联 SVG,颜色取设计令牌。</li></ul>
+<h2 id="11-8-7-验收清单-原型">11.8.7 验收清单(原型)</h2>
+<div class="table-wrap"><table class="table"><thead><tr><th>项目</th><th>标准</th></tr></thead><tbody><tr><td>覆盖</td><td>7 个页面都能打开,侧栏互通,当前页高亮</td></tr><tr><td>诚实</td><td>每页都有"演示数据"条;无真实网络请求(控制台 Network 无外发)</td></tr><tr><td>向导</td><td>4 步走通,复制命令有 toast,轮询能成功也能演示超时</td></tr><tr><td>密钥</td><td>创建 → 一次性展示 → 关闭后只剩前缀与末 4 位;轮换、吊销有确认</td></tr><tr><td>解析</td><td>样本粘贴后实时预览,失败行高亮,回测通过才可启用</td></tr><tr><td>留存</td><td>缩短保留期时显示影响预估并需确认</td></tr><tr><td>删除</td><td>提交后状态自动推进,审计页出现对应记录</td></tr><tr><td>响应式</td><td>375、820、1280 三个宽度无横向溢出;手机侧栏抽屉可用</td></tr><tr><td>主题</td><td>亮暗主题都可读</td></tr><tr><td>无障碍</td><td>键盘可完成主要流程;弹窗焦点归位</td></tr></tbody></table></div>
+<h2 id="11-8-8-文档页">11.8.8 文档页</h2>
+<p><code>scripts/build_docs.py</code> 无第三方依赖,把 <code>docs/*.md</code> 生成到 <code>site/docs/*.html</code>,使官网和控制台里的文档链接在只部署 <code>site/</code> 时也能打开。修改文档后重新运行即可:</p>
+<div class="code"><div class="code__bar"><span>bash</span></div><pre>python3 scripts/build_docs.py</pre></div>
+<p>Mermaid 图在生成的页面里显示为带标签的源码,尚未渲染成图。</p><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/08-console-technical-design.md</code> 生成。设计阶段文档,数值均为占位假设。</p></main>
+</div>
+<script src="../assets/js/main.js"></script>
+</body></html>

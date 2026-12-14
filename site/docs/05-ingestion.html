@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cairn · 接入与采集 · Cairn 文档</title>
+  <meta name="theme-color" content="#faf9f7"><link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <script>(function(){var t;try{t=localStorage.getItem('cairn-theme')}catch(e){}if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)})();</script>
+  <link rel="stylesheet" href="../assets/css/tokens.css"><link rel="stylesheet" href="../assets/css/styles.css"><link rel="stylesheet" href="../assets/css/docs.css">
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="nav"><div class="container nav__inner">
+  <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>Cairn<span class="brand__cn">文档</span></a>
+  <nav class="nav__links" aria-label="主导航"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html" aria-current="page">文档</a></nav>
+  <div class="nav__actions"><button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题"><svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg></button><button class="icon-btn nav__toggle" type="button" data-nav-toggle aria-label="打开菜单" aria-expanded="false" aria-controls="nav-menu"></button></div>
+</div></header>
+<div class="nav__menu" id="nav-menu"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html">文档</a></div>
+<div class="container docs-layout">
+  <aside aria-label="文档目录"><nav class="toc"><div class="toc__title">文档</div><a href="index.html">Cairn(寻迹)</a><a href="01-background-and-requirements.html">Cairn · 背景、目标与需求</a><a href="02-architecture-and-storage.html">Cairn · 总体架构与存储</a><a href="03-query-and-ai-gateway.html">Cairn · 查询与 AI 网关</a><a href="04-reliability-security-ops.html">Cairn · 可靠性、安全与运维</a><a href="05-ingestion.html" aria-current="page">Cairn · 接入与采集</a><a href="06-review-and-roadmap.html">Cairn · 问题评审与 MVP 路线图</a><a href="07-console-requirements.html">10. 自助控制台需求</a><a href="08-console-technical-design.html">11. 自助控制台技术设计</a></nav></aside>
+  <main id="main" class="prose"><h1 id="cairn-接入与采集">Cairn · 接入与采集</h1>
+<blockquote>《Cairn(寻迹)需求与技术方案》的一部分,章节编号沿用全文编号,目录见 <a href="index.html">README</a>。</blockquote>
+<h2 id="7-接入与采集方案">7. 接入与采集方案</h2>
+<p>用户把日志送进平台有三条路:装一个采集 Agent、用标准协议或 SDK 直连、零代码转发(平台日志转发或文件上传)。所有路径最终进入同一个写入入口,不自造私有协议。</p>
+<h3 id="7-1-接入原则">7.1 接入原则</h3>
+<ul><li><strong>开放协议优先</strong>:支持 OTLP、HTTP NDJSON、Elasticsearch Bulk、Loki push 和 Syslog,用户已有的采集工具只改输出地址就能接入。</li><li><strong>复用而不自研 Agent</strong>:采集端使用 Vector、OTel Collector 或 Fluent Bit,我们提供预置配置和安装脚本,不维护自己的采集器。</li><li><strong>5 分钟跑通</strong>:每种场景都有"发一条测试日志"的验证步骤,控制台实时显示"已收到第一条日志"。</li><li><strong>采集端不丢数据</strong>:采集端本地缓冲加重试,服务端确认后才算送达,写入带幂等 ID。</li><li><strong>统一鉴权</strong>:项目级只写 token,可轮换,按服务或项目发放。</li></ul>
+<h3 id="7-2-场景与接入方式">7.2 场景与接入方式</h3>
+<div class="table-wrap"><table class="table"><thead><tr><th>场景</th><th>用户</th><th>接入方式</th><th>我们提供</th></tr></thead><tbody><tr><td>单机或 VPS,应用写日志文件</td><td>非技术、初级</td><td>一行脚本安装采集 Agent,监听日志目录</td><td>安装脚本、配置模板、systemd 服务</td></tr><tr><td>Docker / Docker Compose</td><td>初级、中级</td><td>采集容器读取容器 stdout,或使用 Docker logging driver</td><td>Compose 片段、配置示例</td></tr><tr><td>Kubernetes</td><td>技术</td><td>DaemonSet 采集 Agent,自动附加 namespace 和 pod 元数据</td><td>Helm chart</td></tr><tr><td>应用代码内直接上报</td><td>开发者</td><td>OTel SDK 导出 OTLP;或我们的轻量 SDK,一行初始化,异步批量发送</td><td>OTel 配置示例、Python / Node.js / Go / Java 轻量 SDK</td></tr><tr><td>已有日志栈迁移</td><td>技术</td><td>兼容 Elasticsearch Bulk 和 Loki push,Filebeat、Logstash、Fluent Bit、Promtail 只换 output</td><td>迁移指南</td></tr><tr><td>云平台与托管平台</td><td>非技术、中级</td><td>使用平台自带的日志转发(log drain、订阅),指向我们的 HTTP 端点</td><td>各平台配置指南、转发函数模板</td></tr><tr><td>无服务器与边缘函数</td><td>开发者</td><td>直接 HTTP POST NDJSON,无 SDK 依赖</td><td>curl 与各语言示例</td></tr><tr><td>网络设备、老系统</td><td>运维</td><td>Syslog(UDP / TCP / TLS)</td><td>Syslog 监听端口与解析规则</td></tr><tr><td>历史日志一次性导入</td><td>非技术</td><td>控制台上传文件,或 CLI <code>upload</code>;已是 Parquet / NDJSON 的放入桶后由我们扫描登记</td><td>导入工具</td></tr><tr><td>浏览器与移动端</td><td>前端</td><td>Web SDK 经 OTLP/HTTP 上报</td><td>受限的写入 key(限来源域名和速率)</td></tr></tbody></table></div>
+<h3 id="7-3-面向非技术用户的引导">7.3 面向非技术用户的引导</h3>
+<ul><li><strong>添加数据源向导</strong>:控制台选择场景(服务器、Docker、Kubernetes、云平台、文件上传),自动生成含 token 和地址的命令或配置,一键复制,页面实时显示是否收到数据。</li><li><strong>交给 AI 助手完成</strong>:提供一段接入说明,用户把它发给 Claude Code 等 AI 助手,助手按场景自动完成安装和配置,并用测试日志验证。这与产品的 AI 原生定位一致。</li><li><strong>每个场景一页文档</strong>:包含前置条件、步骤、验证方法和常见错误。</li></ul>
+<h3 id="7-4-driver-与-sdk-清单">7.4 Driver 与 SDK 清单</h3>
+<div class="table-wrap"><table class="table"><thead><tr><th>类型</th><th>内容</th><th>优先级</th></tr></thead><tbody><tr><td>写入协议</td><td>HTTP NDJSON、OTLP/HTTP</td><td>P0</td></tr><tr><td>采集 Agent 预置配置</td><td>Vector 配置模板与安装脚本</td><td>P0</td></tr><tr><td>兼容接口</td><td>Elasticsearch Bulk、Loki push</td><td>P1</td></tr><tr><td>Syslog 接收</td><td>UDP、TCP、TLS</td><td>P1</td></tr><tr><td>Kubernetes</td><td>Helm chart</td><td>P1</td></tr><tr><td>语言 SDK 与日志框架适配</td><td>Python logging、Node.js(Pino / Winston)、Go slog、Java Logback</td><td>P1</td></tr><tr><td>历史导入工具</td><td>控制台上传与 CLI</td><td>P1</td></tr><tr><td>云平台转发模板</td><td>各平台日志转发配置与转发函数</td><td>P2</td></tr><tr><td>浏览器 SDK</td><td>受限写入 key</td><td>P2</td></tr><tr><td>读取侧 driver</td><td>Grafana 数据源插件;其余工具直接读 Parquet</td><td>P2</td></tr></tbody></table></div>
+<h3 id="7-5-对写入服务的要求">7.5 对写入服务的要求</h3>
+<ul><li><strong>统一入口</strong>:NDJSON、OTLP、Elasticsearch Bulk、Loki push、Syslog 各自一个入口,内部归一为同一套 Schema。</li><li><strong>字段规范化</strong>:不同来源映射到 <code>timestamp</code>、<code>level</code>、<code>service</code>、<code>trace_id</code>、<code>message</code> 和 <code>attributes</code>;缺少时间戳时用接收时间;<code>level</code> 做统一映射;来源类型记入 <code>attributes</code>。</li><li><strong>背压</strong>:超过限速时返回 429 和 <code>Retry-After</code>,采集端据此重试。</li><li><strong>多行日志</strong>:堆栈等多行日志由采集端合并为一条,预置配置内包含常见语言的合并规则。</li><li><strong>幂等 ID</strong>:SDK 生成日志 ID;Agent 路径由服务端按批次 ID 和序号生成,支持 WAL 重放去重。</li><li><strong>接入验证</strong>:提供测试端点,控制台显示每个数据源的最近一次收到时间。</li><li><strong>资源</strong>:多协议监听在 1 核 1GB 下的内存开销要在阶段 2 一并压测。</li></ul>
+<h3 id="7-6-用户自有格式的处理">7.6 用户自有格式的处理</h3>
+<p>原则是<strong>先无损保存原文,再尽力解析</strong>:原始日志永远保留在 <code>message</code>,解析出的字段是附加信息,解析失败也不丢数据。</p>
+<div class="table-wrap"><table class="table"><thead><tr><th>格式类型</th><th>例子</th><th>处理方式</th></tr></thead><tbody><tr><td>已结构化</td><td>JSON、NDJSON、OTLP、ES Bulk、Loki</td><td>字段别名自动映射:<code>ts</code> / <code>time</code> / <code>@timestamp</code> 归为 <code>timestamp</code>;<code>severity</code> / <code>lvl</code> 归为 <code>level</code>;<code>msg</code> / <code>log</code> 归为 <code>message</code>;<code>app</code> / <code>service.name</code> 归为 <code>service</code>;<code>traceId</code> 归为 <code>trace_id</code>;其余进 <code>attributes</code></td></tr><tr><td>半结构化文本</td><td>nginx 访问日志、Syslog、logfmt、log4j 模式</td><td>内置解析器库(预置 grok / 正则模板)+ 自动探测:采样前若干行识别格式,推荐解析器,用户确认后生效</td></tr><tr><td>自由文本</td><td>自写的 print 输出</td><td>只存 <code>message</code>,时间戳提取失败则用接收时间;靠日志模板聚类(5.4)帮助检索</td></tr><tr><td>用户自定义格式</td><td>公司内部的日志规范</td><td>控制台自定义解析规则:grok、正则、JSON path、字段映射,按数据源或 service 绑定</td></tr></tbody></table></div>
+<p><strong>AI 辅助生成解析规则</strong>:用户选几行样本,AI 生成 grok 或正则,在样本上回测并展示解析结果,用户确认后才启用。这也是最轻的非技术用户上手方式。</p>
+<p><strong>统一归一规则</strong></p>
+<ul><li><strong>时间戳与时区</strong>:识别常见时间格式;没有时区时按数据源配置的时区,默认 UTC;缺失时用接收时间并标记。</li><li><strong><code>level</code></strong><strong> 归一</strong>:<code>warn</code> / <code>WARNING</code> / <code>W</code> 等映射到统一枚举;无法识别归为 UNKNOWN,原值保留在 <code>attributes.level_raw</code>。</li><li><strong>解析失败</strong>:不丢弃,原文照常入库,标记 <code>parse_error</code>;控制台按数据源显示解析失败比例。</li><li><strong>解析位置</strong>:默认在服务端解析,规则集中管理、采集端保持简单;采集端预解析为可选。服务端解析要限制规则复杂度,避免正则拖垮 1 核 1GB 的机器。</li><li><strong>规则变更</strong>:规则有版本,可在样本上预览;只影响之后写入的数据,历史数据因为保留了原文,可以在需要时重新解析(P2)。</li></ul>
+<h3 id="7-7-待决策">7.7 待决策</h3>
+<ul><li>[ ] 首版支持哪些协议与 Agent(建议 NDJSON、OTLP、Vector)</li><li>[ ] 是否自研轻量 SDK,还是首版只推荐 OTel SDK</li><li>[ ] 云平台转发优先支持哪几家(需先核实各平台当前的日志转发能力)</li><li>[ ] 浏览器端写入 key 的限额与防滥用方案</li></ul><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/05-ingestion.md</code> 生成。设计阶段文档,数值均为占位假设。</p></main>
+</div>
+<script src="../assets/js/main.js"></script>
+</body></html>

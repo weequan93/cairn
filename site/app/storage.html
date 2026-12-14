@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>存储与留存 · Cairn 控制台(演示)</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#faf9f7">
+  <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <script>
+    (function () {
+      var t; try { t = localStorage.getItem('cairn-theme'); } catch (e) {}
+      if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-app-page="storage">
+<main id="main">
+
+  <div class="page-head"><div><h1>存储与留存</h1><p>你的日志存放在你自己的对象存储里。这里只管连接是否通、保留多久、占了多少。</p></div></div>
+  <div id="st-root"><div class="panel"><div class="skeleton" style="height:10rem;margin:var(--space-5)"></div></div></div>
+
+</main>
+
+<script src="../assets/js/app-data.js"></script>
+<script src="../assets/js/app-shell.js"></script>
+<script src="../assets/js/main.js"></script>
+<script src="../assets/js/app-storage.js"></script>
+</body>
+</html>

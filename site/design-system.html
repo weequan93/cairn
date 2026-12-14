@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>设计规范 · Cairn</title>
+  <meta name="description" content="Cairn 的设计规范:配色、字体、字号、间距、圆角、阴影、动效与组件。">
+  <meta name="theme-color" content="#faf9f7">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <script>
+    (function () {
+      var t; try { t = localStorage.getItem('cairn-theme'); } catch (e) {}
+      if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="assets/css/tokens.css">
+  <link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="nav">
+    <div class="container nav__inner">
+      <a class="brand" href="index.html" aria-label="Cairn 首页">
+        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>
+        Cairn<span class="brand__cn">寻迹</span>
+      </a>
+      <nav class="nav__links" aria-label="主导航">
+        <a class="nav__link" href="product.html">产品</a>
+        <a class="nav__link" href="index.html#ai">AI 检索</a>
+        <a class="nav__link" href="index.html#how">工作原理</a>
+        <a class="nav__link" href="design-system.html" aria-current="page">设计规范</a>
+      </nav>
+      <div class="nav__actions">
+        <button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题">
+          <svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg>
+        </button>
+        <button class="icon-btn nav__toggle" type="button" data-nav-toggle aria-label="打开菜单" aria-expanded="false" aria-controls="nav-menu"></button>
+      </div>
+    </div>
+  </header>
+  <div class="nav__menu" id="nav-menu">
+    <a class="nav__link" href="product.html">产品</a>
+    <a class="nav__link" href="index.html">首页</a>
+    <a class="nav__link" href="design-system.html" aria-current="page">设计规范</a>
+  </div>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="hero__bg" aria-hidden="true"><div class="hero__glow hero__glow--a"></div><div class="hero__glow hero__glow--b"></div></div>
+      <div class="container">
+        <span class="eyebrow">设计规范</span>
+        <h1>像一堆石头一样,稳、安静、有方向</h1>
+        <p class="lead">Cairn 的视觉语言:暖灰做底,火光色只用在关键动作上,地衣绿表示健康与 AI。所有数值都来自 <code>tokens.css</code>,点击色块可以复制色值。试试右上角的主题切换。</p>
+      </div>
+    </section>
+
+    <div class="container doc-layout">
+      <aside aria-label="页面目录">
+        <nav class="toc">
+          <div class="toc__title">本页内容</div>
+          <a href="#color">配色</a>
+          <a href="#type">字体与字号</a>
+          <a href="#space">间距</a>
+          <a href="#shape">圆角与阴影</a>
+          <a href="#components">组件</a>
+          <a href="#feedback">反馈:Toast 与弹窗</a>
+          <a href="#motion">动效</a>
+          <a href="#a11y">可访问性</a>
+        </nav>
+      </aside>
+
+      <div>
+        <!-- ============ 配色 ============ -->
+        <section class="doc-section" id="color">
+          <header><span class="eyebrow">配色</span><h2>暖灰为底,火光点睛</h2>
+            <p class="lead">界面 90% 是中性色。主色 Flame 只用于主按钮、链接和关键强调;状态用 Lichen、Sky、Amber、Rose。组件只引用语义变量,不直接写色值。</p></header>
+
+          <div class="stack"><h4>中性色 Stone</h4>
+            <div class="swatches">
+              <button class="swatch" data-copy-text="#faf9f7" data-copy-label="已复制 #faf9f7"><div class="swatch__color" style="background:var(--stone-50)"></div><div class="swatch__meta"><span class="swatch__name">stone-50</span><span class="swatch__val">#FAF9F7</span></div></button>
+              <button class="swatch" data-copy-text="#f3f1ee" data-copy-label="已复制 #f3f1ee"><div class="swatch__color" style="background:var(--stone-100)"></div><div class="swatch__meta"><span class="swatch__name">stone-100</span><span class="swatch__val">#F3F1EE</span></div></button>
+              <button class="swatch" data-copy-text="#e7e4df" data-copy-label="已复制 #e7e4df"><div class="swatch__color" style="background:var(--stone-200)"></div><div class="swatch__meta"><span class="swatch__name">stone-200</span><span class="swatch__val">#E7E4DF</span></div></button>
+              <button class="swatch" data-copy-text="#d3cfc8" data-copy-label="已复制 #d3cfc8"><div class="swatch__color" style="background:var(--stone-300)"></div><div class="swatch__meta"><span class="swatch__name">stone-300</span><span class="swatch__val">#D3CFC8</span></div></button>
+              <button class="swatch" data-copy-text="#a8a39a" data-copy-label="已复制 #a8a39a"><div class="swatch__color" style="background:var(--stone-400)"></div><div class="swatch__meta"><span class="swatch__name">stone-400</span><span class="swatch__val">#A8A39A</span></div></button>
+              <button class="swatch" data-copy-text="#7c776e" data-copy-label="已复制 #7c776e"><div class="swatch__color" style="background:var(--stone-500)"></div><div class="swatch__meta"><span class="swatch__name">stone-500</span><span class="swatch__val">#7C776E</span></div></button>
+              <button class="swatch" data-copy-text="#5c5851" data-copy-label="已复制 #5c5851"><div class="swatch__color" style="background:var(--stone-600)"></div><div class="swatch__meta"><span class="swatch__name">stone-600</span><span class="swatch__val">#5C5851</span></div></button>
+              <button class="swatch" data-copy-text="#403d38" data-copy-label="已复制 #403d38"><div class="swatch__color" style="background:var(--stone-700)"></div><div class="swatch__meta"><span class="swatch__name">stone-700</span><span class="swatch__val">#403D38</span></div></button>
+              <button class="swatch" data-copy-text="#2a2825" data-copy-label="已复制 #2a2825"><div class="swatch__color" style="background:var(--stone-800)"></div><div class="swatch__meta"><span class="swatch__name">stone-800</span><span class="swatch__val">#2A2825</span></div></button>
+              <button class="swatch" data-copy-text="#1c1b19" data-copy-label="已复制 #1c1b19"><div class="swatch__color" style="background:var(--stone-900)"></div><div class="swatch__meta"><span class="swatch__name">stone-900</span><span class="swatch__val">#1C1B19</span></div></button>
+              <button class="swatch" data-copy-text="#121110" data-copy-label="已复制 #121110"><div class="swatch__color" style="background:var(--stone-950)"></div><div class="swatch__meta"><span class="swatch__name">stone-950</span><span class="swatch__val">#121110</span></div></button>
+            </div>
+          </div>
+
+          <div class="stack"><h4>主色 Flame · 辅助色 Lichen</h4>
+            <div class="swatches">
+              <button class="swatch" data-copy-text="#fde9e0" data-copy-label="已复制 #fde9e0"><div class="swatch__color" style="background:var(--flame-100)"></div><div class="swatch__meta"><span class="swatch__name">flame-100</span><span class="swatch__val">#FDE9E0</span></div></button>
+              <button class="swatch" data-copy-text="#ff7a45" data-copy-label="已复制 #ff7a45"><div class="swatch__color" style="background:var(--flame-400)"></div><div class="swatch__meta"><span class="swatch__name">flame-400 · 暗色主色</span><span class="swatch__val">#FF7A45</span></div></button>
+              <button class="swatch" data-copy-text="#e2531f" data-copy-label="已复制 #e2531f"><div class="swatch__color" style="background:var(--flame-500)"></div><div class="swatch__meta"><span class="swatch__name">flame-500</span><span class="swatch__val">#E2531F</span></div></button>
+              <button class="swatch" data-copy-text="#c93f12" data-copy-label="已复制 #c93f12"><div class="swatch__color" style="background:var(--flame-600)"></div><div class="swatch__meta"><span class="swatch__name">flame-600 · 亮色主色</span><span class="swatch__val">#C93F12</span></div></button>
+              <button class="swatch" data-copy-text="#a6330d" data-copy-label="已复制 #a6330d"><div class="swatch__color" style="background:var(--flame-700)"></div><div class="swatch__meta"><span class="swatch__name">flame-700</span><span class="swatch__val">#A6330D</span></div></button>
+              <button class="swatch" data-copy-text="#4cc3a4" data-copy-label="已复制 #4cc3a4"><div class="swatch__color" style="background:var(--lichen-400)"></div><div class="swatch__meta"><span class="swatch__name">lichen-400</span><span class="swatch__val">#4CC3A4</span></div></button>
+              <button class="swatch" data-copy-text="#1f8a70" data-copy-label="已复制 #1f8a70"><div class="swatch__color" style="background:var(--lichen-600)"></div><div class="swatch__meta"><span class="swatch__name">lichen-600</span><span class="swatch__val">#1F8A70</span></div></button>
+            </div>
+          </div>
+
+          <div class="stack"><h4>状态色</h4>
+            <div class="swatches">
+              <button class="swatch" data-copy-text="#2f66e0" data-copy-label="已复制 #2f66e0"><div class="swatch__color" style="background:var(--sky-600)"></div><div class="swatch__meta"><span class="swatch__name">info · sky-600</span><span class="swatch__val">#2F66E0</span></div></button>
+              <button class="swatch" data-copy-text="#b87410" data-copy-label="已复制 #b87410"><div class="swatch__color" style="background:var(--amber-600)"></div><div class="swatch__meta"><span class="swatch__name">warning · amber-600</span><span class="swatch__val">#B87410</span></div></button>
+              <button class="swatch" data-copy-text="#cc3238" data-copy-label="已复制 #cc3238"><div class="swatch__color" style="background:var(--rose-600)"></div><div class="swatch__meta"><span class="swatch__name">danger · rose-600</span><span class="swatch__val">#CC3238</span></div></button>
+              <button class="swatch" data-copy-text="#1f8a70" data-copy-label="已复制 #1f8a70"><div class="swatch__color" style="background:var(--success)"></div><div class="swatch__meta"><span class="swatch__name">success</span><span class="swatch__val">#1F8A70</span></div></button>
+            </div>
+          </div>
+          <div class="callout"><svg class="i"><use href="#i-info"/></svg><p><strong>对比度:</strong>正文与背景的对比度不低于 7:1,主按钮白字(暗色下深字)不低于 4.5:1。<code>--text-faint</code> 只用于非必要信息,不承载关键内容。</p></div>
+        </section>
+
+        <!-- ============ 字体 ============ -->
+        <section class="doc-section" id="type">
+          <header><span class="eyebrow">字体与字号</span><h2>Inter + JetBrains Mono,中文回落到系统黑体</h2>
+            <p class="lead">正文行高 1.7(中文需要比英文更松),标题行高 1.15 到 1.3。字号随视口流式缩放,手机和桌面都不用单独调。</p></header>
+          <div class="grid grid-2">
+            <div class="card"><div class="muted" style="font-size:var(--fs-xs)">--font-sans</div><div style="font-size:var(--fs-2xl);font-weight:700;margin-block:var(--space-2)">Aa 寻迹 123</div><p class="muted" style="font-size:var(--fs-sm)">Inter → PingFang SC → Noto Sans SC → 系统无衬线</p></div>
+            <div class="card"><div class="muted" style="font-size:var(--fs-xs)">--font-mono</div><div class="mono" style="font-size:var(--fs-2xl);font-weight:600;margin-block:var(--space-2)">trace_id 0x7f3a</div><p class="muted" style="font-size:var(--fs-sm)">JetBrains Mono → SF Mono → Menlo → Consolas</p></div>
+          </div>
+          <div>
+            <div class="type-row"><div class="type-row__meta">--fs-4xl<br>40–68px · 700</div><div style="font-size:var(--fs-4xl);font-weight:700;line-height:1.12;letter-spacing:var(--ls-display)">首屏大标题</div></div>
+            <div class="type-row"><div class="type-row__meta">--fs-3xl<br>34–48px · 700</div><div style="font-size:var(--fs-3xl);font-weight:700;line-height:1.15;letter-spacing:var(--ls-display)">页面标题</div></div>
+            <div class="type-row"><div class="type-row__meta">--fs-2xl<br>28–36px · 700</div><div style="font-size:var(--fs-2xl);font-weight:700;line-height:1.2">区块标题</div></div>
+            <div class="type-row"><div class="type-row__meta">--fs-xl<br>22–26px · 700</div><div style="font-size:var(--fs-xl);font-weight:700">卡片标题</div></div>
+            <div class="type-row"><div class="type-row__meta">--fs-lg<br>20px · 600</div><div style="font-size:var(--fs-lg);font-weight:600">小标题与强调段落</div></div>
+            <div class="type-row"><div class="type-row__meta">--fs-md<br>18px · 400</div><div style="font-size:var(--fs-md);color:var(--text-muted)">引导段落:用来承接标题,说明这一节要回答什么问题。</div></div>
+            <div class="type-row"><div class="type-row__meta">--fs-base<br>16px · 400</div><div>正文:日志以 Parquet + Zstd 存放在你自己的 S3,查询时由嵌入式 DuckDB 把热数据和冷数据拼成一张表。</div></div>
+            <div class="type-row"><div class="type-row__meta">--fs-sm<br>14px · 400</div><div style="font-size:var(--fs-sm);color:var(--text-muted)">次要正文与表格:用于说明文字、卡片描述、表格内容。</div></div>
+            <div class="type-row"><div class="type-row__meta">--fs-xs<br>12px · 600</div><div style="font-size:var(--fs-xs);color:var(--text-faint);letter-spacing:var(--ls-caps);text-transform:uppercase;font-weight:600">标签 · 说明 · 脚注</div></div>
+          </div>
+        </section>
+
+        <!-- ============ 间距 ============ -->
+        <section class="doc-section" id="space">
+          <header><span class="eyebrow">间距</span><h2>4px 基准,按倍数取值</h2>
+            <p class="lead">组件内部用 <code>space-2</code> 到 <code>space-6</code>,组件之间用 <code>space-6</code> 到 <code>space-12</code>,区块之间用流式的 <code>--section-y</code>(64 到 120px)。</p></header>
+          <div>
+            <div class="space-row"><code>space-1 · 4px</code><div class="space-row__bar" style="width:var(--space-1)"></div></div>
+            <div class="space-row"><code>space-2 · 8px</code><div class="space-row__bar" style="width:var(--space-2)"></div></div>
+            <div class="space-row"><code>space-3 · 12px</code><div class="space-row__bar" style="width:var(--space-3)"></div></div>
+            <div class="space-row"><code>space-4 · 16px</code><div class="space-row__bar" style="width:var(--space-4)"></div></div>
+            <div class="space-row"><code>space-5 · 20px</code><div class="space-row__bar" style="width:var(--space-5)"></div></div>
+            <div class="space-row"><code>space-6 · 24px</code><div class="space-row__bar" style="width:var(--space-6)"></div></div>
+            <div class="space-row"><code>space-8 · 32px</code><div class="space-row__bar" style="width:var(--space-8)"></div></div>
+            <div class="space-row"><code>space-10 · 40px</code><div class="space-row__bar" style="width:var(--space-10)"></div></div>
+            <div class="space-row"><code>space-12 · 48px</code><div class="space-row__bar" style="width:var(--space-12)"></div></div>
+            <div class="space-row"><code>space-16 · 64px</code><div class="space-row__bar" style="width:var(--space-16)"></div></div>
+            <div class="space-row"><code>space-24 · 96px</code><div class="space-row__bar" style="width:var(--space-24)"></div></div>
+          </div>
+          <div class="table-wrap"><table class="table"><thead><tr><th>布局变量</th><th>值</th><th>用途</th></tr></thead><tbody>
+            <tr><th scope="row"><code>--container</code></th><td>1160px</td><td>内容最大宽度</td></tr>
+            <tr><th scope="row"><code>--container-narrow</code></th><td>760px</td><td>FAQ、长文</td></tr>
+            <tr><th scope="row"><code>--gutter</code></th><td>16–32px</td><td>页面左右留白,流式</td></tr>
+            <tr><th scope="row"><code>--section-y</code></th><td>64–120px</td><td>区块上下间距,流式</td></tr>
+            <tr><th scope="row"><code>--nav-h</code></th><td>64px</td><td>顶栏高度,锚点滚动会自动避开</td></tr>
+          </tbody></table></div>
+        </section>
+
+        <!-- ============ 圆角与阴影 ============ -->
+        <section class="doc-section" id="shape">
+          <header><span class="eyebrow">圆角与阴影</span><h2>圆润但不夸张</h2></header>
+          <div class="demo-box">
+            <div class="radius-demo" style="border-radius:var(--radius-sm)">sm 6</div>
+            <div class="radius-demo" style="border-radius:var(--radius-md)">md 10</div>
+            <div class="radius-demo" style="border-radius:var(--radius-lg)">lg 16</div>
+            <div class="radius-demo" style="border-radius:var(--radius-xl)">xl 24</div>
+            <div class="radius-demo" style="border-radius:var(--radius-full)">full</div>
+          </div>
+          <div class="grid grid-3">
+            <div class="card" style="box-shadow:var(--shadow-sm)"><code>shadow-sm</code><p class="muted" style="font-size:var(--fs-sm);margin-top:var(--space-2)">静态卡片</p></div>
+            <div class="card" style="box-shadow:var(--shadow-md)"><code>shadow-md</code><p class="muted" style="font-size:var(--fs-sm);margin-top:var(--space-2)">悬浮与弹出层</p></div>
+            <div class="card" style="box-shadow:var(--shadow-lg)"><code>shadow-lg</code><p class="muted" style="font-size:var(--fs-sm);margin-top:var(--space-2)">弹窗、抽屉、Toast</p></div>
+          </div>
+        </section>
+
+        <!-- ============ 组件 ============ -->
+        <section class="doc-section" id="components">
+          <header><span class="eyebrow">组件</span><h2>按钮、徽标、表单</h2></header>
+          <div class="stack"><h4>按钮</h4>
+            <div class="demo-box">
+              <button class="btn btn--primary btn--lg" type="button">主要操作</button>
+              <button class="btn btn--primary" type="button">主要操作</button>
+              <button class="btn btn--secondary" type="button">次要操作</button>
+              <button class="btn btn--ghost" type="button">幽灵按钮</button>
+              <button class="btn btn--primary btn--sm" type="button">小按钮</button>
+              <button class="btn btn--primary" type="button" disabled>已禁用</button>
+              <button class="icon-btn" type="button" aria-label="示例图标按钮"><svg class="i"><use href="#i-search"/></svg></button>
+            </div>
+            <p class="muted" style="font-size:var(--fs-sm)">一屏只放一个主要操作。触控目标不小于 44px(大按钮 52px,常规 44px)。</p>
+          </div>
+          <div class="stack"><h4>徽标</h4>
+            <div class="demo-box">
+              <span class="badge">默认</span><span class="badge badge--accent"><span class="dot"></span>强调</span><span class="badge badge--success">成功</span>
+              <span class="badge badge--info">信息</span><span class="badge badge--warning">警告</span><span class="badge badge--danger">错误</span>
+            </div>
+          </div>
+          <div class="stack"><h4>表单与筛选</h4>
+            <div class="grid grid-2">
+              <div class="field"><label for="ds-in">邮箱</label><input class="input" id="ds-in" placeholder="name@company.com"><span class="field__hint">用于接收通知,不会公开</span></div>
+              <div class="field has-error"><label for="ds-err">错误状态</label><input class="input" id="ds-err" value="not-an-email"><span class="field__error">请输入有效的邮箱地址</span></div>
+            </div>
+            <div class="chips"><button class="chip" type="button" aria-pressed="true">ERROR</button><button class="chip" type="button" aria-pressed="false">WARN</button><button class="chip" type="button" aria-pressed="false">INFO</button></div>
+          </div>
+          <div class="stack"><h4>标签页</h4>
+            <div class="tabs">
+              <div class="tablist" role="tablist" aria-label="示例标签页">
+                <button class="tab" role="tab" id="ds-t1" aria-controls="ds-p1" aria-selected="true">概览</button>
+                <button class="tab" role="tab" id="ds-t2" aria-controls="ds-p2">配置</button>
+                <button class="tab" role="tab" id="ds-t3" aria-controls="ds-p3">日志</button>
+              </div>
+              <div class="tabpanel" role="tabpanel" id="ds-p1" aria-labelledby="ds-t1"><p class="muted">支持鼠标点击和键盘左右方向键、Home、End。</p></div>
+              <div class="tabpanel" role="tabpanel" id="ds-p2" aria-labelledby="ds-t2" hidden><p class="muted">切换时面板带淡入上移动画。</p></div>
+              <div class="tabpanel" role="tabpanel" id="ds-p3" aria-labelledby="ds-t3" hidden><p class="muted">选中项有"凸起"的底色和阴影。</p></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 反馈 ============ -->
+        <section class="doc-section" id="feedback">
+          <header><span class="eyebrow">反馈</span><h2>Toast 与弹窗</h2>
+            <p class="lead">Toast 用于"已经发生的小事"(复制成功、保存完成),4 秒自动消失,鼠标悬停暂停计时;弹窗用于需要用户确认或填写的事。</p></header>
+          <div class="demo-box">
+            <button class="btn btn--secondary" type="button" data-toast-demo="info">信息</button>
+            <button class="btn btn--secondary" type="button" data-toast-demo="success">成功</button>
+            <button class="btn btn--secondary" type="button" data-toast-demo="warning">警告</button>
+            <button class="btn btn--secondary" type="button" data-toast-demo="error">错误</button>
+            <button class="btn btn--primary" type="button" data-modal-open="demo-modal">打开弹窗</button>
+          </div>
+          <div class="grid grid-2">
+            <ul class="list-check"><li><span><strong>Toast 位置:</strong>右下角,最多同时 4 条,手机上铺满底部。</span></li><li><span><strong>读屏友好:</strong>容器为 <code>role="status"</code>,新消息会被朗读。</span></li></ul>
+            <ul class="list-check"><li><span><strong>弹窗:</strong>基于原生 <code>dialog</code>,Esc 关闭、点击遮罩关闭、焦点自动进入并在关闭后归位。</span></li><li><span><strong>表单校验:</strong>错误就地显示,同时给 Toast,并把焦点移回出错字段。</span></li></ul>
+          </div>
+        </section>
+
+        <!-- ============ 动效 ============ -->
+        <section class="doc-section" id="motion">
+          <header><span class="eyebrow">动效</span><h2>快进、慢出,为理解服务</h2>
+            <p class="lead">动画只用来说明"发生了什么":出现、位置变化、状态切换。系统开启"减少动态效果"时全部降级为瞬时。</p></header>
+          <div class="table-wrap"><table class="table"><thead><tr><th>令牌</th><th>值</th><th>用途</th></tr></thead><tbody>
+            <tr><th scope="row"><code>--dur-fast</code></th><td>120ms</td><td>悬停、按下反馈</td></tr>
+            <tr><th scope="row"><code>--dur-base</code></th><td>220ms</td><td>颜色、边框、小位移</td></tr>
+            <tr><th scope="row"><code>--dur-slow</code></th><td>420ms</td><td>弹窗、抽屉、标签页内容</td></tr>
+            <tr><th scope="row"><code>--dur-reveal</code></th><td>700ms</td><td>滚动显现(错开 90ms)</td></tr>
+            <tr><th scope="row"><code>--ease-out</code></th><td>cubic-bezier(.2,.8,.2,1)</td><td>默认,进入时先快后慢</td></tr>
+            <tr><th scope="row"><code>--ease-spring</code></th><td>cubic-bezier(.34,1.56,.64,1)</td><td>弹窗与 Toast 的轻微回弹</td></tr>
+          </tbody></table></div>
+          <div class="demo-box"><div class="motion-demo"></div><button class="btn btn--secondary" type="button" data-motion-demo>播放 ease-out</button></div>
+        </section>
+
+        <!-- ============ 可访问性 ============ -->
+        <section class="doc-section" id="a11y">
+          <header><span class="eyebrow">可访问性</span><h2>默认就应该好用</h2></header>
+          <ul class="list-check">
+            <li><span><strong>键盘可达:</strong>所有交互元素可用 Tab 到达,焦点环清晰(2px 主色轮廓)。</span></li>
+            <li><span><strong>跳转链接:</strong>每页第一个可聚焦元素是"跳到主要内容"。</span></li>
+            <li><span><strong>语义结构:</strong>地标区域、标题层级、表格表头(<code>scope</code>)、图标的 <code>aria-hidden</code> 与按钮的 <code>aria-label</code>。</span></li>
+            <li><span><strong>主题:</strong>跟随系统亮暗偏好,手动切换会被记住,首屏前设置避免闪烁。</span></li>
+            <li><span><strong>减少动态效果:</strong>尊重 <code>prefers-reduced-motion</code>。</span></li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer__bottom" style="margin-top:0;border-top:0;padding-top:0"><span>© <span data-year>2026</span> Cairn · 设计规范</span><span><a href="index.html">返回首页</a></span></div>
+    </div>
+  </footer>
+
+  <dialog class="modal" id="demo-modal" aria-labelledby="dm-title">
+    <div class="modal__panel">
+      <div class="modal__head">
+        <div><h3 id="dm-title">确认删除这个数据源?</h3><p>删除后,新日志不会再被接收;已写入的日志不受影响。</p></div>
+        <button class="icon-btn" type="button" data-modal-close aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal__foot">
+        <button class="btn btn--ghost" type="button" data-modal-close>取消</button>
+        <button class="btn btn--primary" type="button" data-modal-close onclick="Cairn.toast({title:'数据源已删除',type:'success'})">确认删除</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="assets/js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+/* 文档页(由 scripts/build_docs.py 生成)的排版 */
+.docs-layout { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: var(--space-12); padding-block: var(--space-10) var(--space-24); align-items: start; }
+.docs-layout .toc { position: sticky; top: calc(var(--nav-h) + var(--space-6)); display: grid; gap: var(--space-1); font-size: var(--fs-sm); }
+.docs-layout .toc__title { font-size: var(--fs-xs); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--text-faint); font-weight: var(--fw-semibold); padding-left: var(--space-4); margin-bottom: var(--space-2); }
+.docs-layout .toc a { display: block; padding: var(--space-2) var(--space-4); border-left: 2px solid var(--border); color: var(--text-muted); }
+.docs-layout .toc a:hover { color: var(--text); text-decoration: none; border-color: var(--border-strong); }
+.docs-layout .toc a[aria-current="page"] { color: var(--accent-text); border-color: var(--accent); font-weight: var(--fw-semibold); background: linear-gradient(90deg, var(--accent-soft), transparent); }
+.prose { min-width: 0; max-width: 52rem; display: grid; gap: var(--space-4); line-height: 1.8; }
+.prose h1 { font-size: var(--fs-3xl); letter-spacing: var(--ls-display); margin-bottom: var(--space-2); }
+.prose h2 { font-size: var(--fs-2xl); margin-top: var(--space-10); padding-top: var(--space-6); border-top: 1px solid var(--border); scroll-margin-top: calc(var(--nav-h) + var(--space-4)); }
+.prose h3 { font-size: var(--fs-xl); margin-top: var(--space-6); scroll-margin-top: calc(var(--nav-h) + var(--space-4)); }
+.prose h4 { font-size: var(--fs-lg); margin-top: var(--space-4); }
+.prose p, .prose li { color: var(--text-muted); }
+.prose strong { color: var(--text); }
+.prose ul, .prose ol { display: grid; gap: var(--space-2); padding-left: 1.4rem; }
+.prose ul { list-style: disc; } .prose ol { list-style: decimal; }
+.prose li.sub { margin-left: 1.25rem; }
+.prose code { font-family: var(--font-mono); font-size: 0.875em; background: var(--surface-2); border: 1px solid var(--border); padding: 0.1em 0.4em; border-radius: 6px; color: var(--text); }
+.prose blockquote { margin: 0; padding: var(--space-4) var(--space-5); border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 var(--radius-md) var(--radius-md) 0; color: var(--text); }
+.prose hr { border: 0; border-top: 1px solid var(--border); margin-block: var(--space-6); }
+.prose .table { font-size: var(--fs-sm); }
+.prose .table td, .prose .table th { vertical-align: top; }
+.prose a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 64em) {
+  .docs-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+  .docs-layout .toc { position: static; grid-auto-flow: column; overflow-x: auto; gap: var(--space-2); padding-bottom: var(--space-2); }
+  .docs-layout .toc__title { display: none; }
+  .docs-layout .toc a { border-left: 0; border-bottom: 2px solid var(--border); white-space: nowrap; padding-inline: var(--space-3); }
+}

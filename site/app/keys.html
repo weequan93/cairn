@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>密钥 · Cairn 控制台(演示)</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#faf9f7">
+  <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <script>
+    (function () {
+      var t; try { t = localStorage.getItem('cairn-theme'); } catch (e) {}
+      if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-app-page="keys">
+<main id="main">
+
+  <div class="page-head">
+    <div><h1>密钥</h1><p>写入 token 只能写入日志;AI 只读 key 只能查询,可以限定 service 和时间范围。两类密钥分开管理,便于审计和吊销。</p></div>
+    <div class="page-head__actions"><button class="btn btn--primary" type="button" id="btn-new-key"><svg class="i"><use href="#i-lock"/></svg>创建密钥</button></div>
+  </div>
+  <div class="callout"><svg class="i"><use href="#i-info"/></svg><p>密钥创建后只显示一次完整内容,服务端只保存哈希。丢失后无法找回,只能轮换。</p></div>
+  <div id="keys-root"></div>
+
+</main>
+
+<dialog class="modal" id="key-modal" aria-labelledby="km-title">
+  <div class="modal__panel modal__panel--wide">
+    <div class="modal__head"><div><h3 id="km-title">创建密钥</h3><p>范围越小越安全:只给它需要的权限。</p></div><button class="icon-btn" type="button" data-km-close aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <form id="key-form" novalidate>
+      <div class="field"><label>类型</label>
+        <div class="segmented" id="km-type" role="group" aria-label="密钥类型"><button type="button" data-type="ai_read" aria-pressed="true">AI 只读 key</button><button type="button" data-type="write" aria-pressed="false">写入 token</button></div>
+        <span class="field__hint" id="km-type-hint">给 Claude Code、Cursor 等 AI 助手通过 MCP 查询日志用,只读,有独立限额。</span></div>
+      <div class="field"><label for="km-name">名称<span class="req">*</span></label><input class="input" id="km-name" placeholder="例如 Claude Code · 排障" maxlength="48"><span class="field__error" data-err="name"></span></div>
+      <div class="field"><label>可访问的 service</label><div class="chips" id="km-services" role="group" aria-label="选择 service"></div><span class="field__hint">不选表示全部 service</span></div>
+      <div class="field" id="km-since-wrap"><label for="km-since">可访问的最早时间</label><select class="select input" id="km-since"><option value="1">最近 1 天</option><option value="7" selected>最近 7 天</option><option value="30">最近 30 天</option><option value="">不限制</option></select></div>
+      <div class="field"><label for="km-rate">速率限制(每分钟请求数)</label><input class="input" id="km-rate" type="number" min="1" max="100000" value="60"><span class="field__error" data-err="rate"></span></div>
+      <div class="field"><label for="km-exp">到期</label><select class="select input" id="km-exp"><option value="30">30 天后</option><option value="90">90 天后</option><option value="">永不过期</option></select></div>
+      <div class="modal__foot"><button class="btn btn--ghost" type="button" data-km-close>取消</button><button class="btn btn--primary" type="submit">创建</button></div>
+    </form>
+  </div>
+</dialog>
+<script src="../assets/js/app-data.js"></script>
+<script src="../assets/js/app-shell.js"></script>
+<script src="../assets/js/main.js"></script>
+<script src="../assets/js/app-keys.js"></script>
+</body>
+</html>

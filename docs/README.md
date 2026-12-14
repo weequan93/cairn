@@ -10,7 +10,7 @@ Cairn 是一个 AI 原生的开放可观测性平台:单二进制、低资源占
 
 ## 文档目录
 
-章节编号为全文统一编号(1 到 9),拆成多个文件只为便于维护。
+章节编号为全文统一编号(1 到 11),拆成多个文件只为便于维护。
 
 | 文件 | 章节 | 内容 |
 | --- | --- | --- |
@@ -20,6 +20,12 @@ Cairn 是一个 AI 原生的开放可观测性平台:单二进制、低资源占
 | [04-reliability-security-ops.md](04-reliability-security-ops.md) | 6 | 持久性、资源预算、边界、安全与鉴权、自身运维、容量与成本模型、测试与基准 |
 | [05-ingestion.md](05-ingestion.md) | 7 | 接入原则、场景与方式、非技术用户引导、Driver 与 SDK、写入服务要求、用户自有格式处理 |
 | [06-review-and-roadmap.md](06-review-and-roadmap.md) | 8、9 | 11 项问题评审、MVP 路线图与待决策项 |
+| [07-console-requirements.md](07-console-requirements.md) | 10 | 自助控制台需求:接入向导、日志检索、密钥、解析规则、存储留存、合规与审计 |
+| [08-console-technical-design.md](08-console-technical-design.md) | 11 | 控制面 API、数据模型、安全设计,以及 `site/app/` 静态原型的实现方案 |
+
+## 生成网页版
+
+`python3 scripts/build_docs.py` 会把这些文档生成到 `site/docs/`,供官网和控制台演示里的链接使用。
 
 ## 阅读顺序
 

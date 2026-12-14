@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>解析规则 · Cairn 控制台(演示)</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#faf9f7">
+  <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <script>
+    (function () {
+      var t; try { t = localStorage.getItem('cairn-theme'); } catch (e) {}
+      if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-app-page="parsers">
+<main id="main">
+
+  <div class="page-head">
+    <div><h1>解析规则</h1><p>每个人的日志格式都不一样。Cairn 先无损保存原文,再按规则解析成字段;解析失败的日志不会丢,只会被标记。</p></div>
+  </div>
+  <section class="panel" aria-labelledby="pr-list-t"><div class="panel__head"><div><h2 id="pr-list-t">已有规则</h2><p>按数据源或 service 绑定,启用前必须回测</p></div></div><div class="panel__body panel__body--flush scroll-x" id="pr-list"></div></section>
+  <section class="panel" aria-labelledby="pr-new-t">
+    <div class="panel__head"><div><h2 id="pr-new-t">新建规则</h2><p>粘贴 1 到 20 行样本,右侧会实时显示解析结果</p></div><div class="segmented" id="pr-kind" role="group" aria-label="格式"><button type="button" data-kind="json" aria-pressed="false">JSON</button><button type="button" data-kind="logfmt" aria-pressed="false">logfmt</button><button type="button" data-kind="nginx" aria-pressed="true">nginx</button><button type="button" data-kind="regex" aria-pressed="false">正则</button></div></div>
+    <div class="panel__body">
+      <div class="parser-grid">
+        <div class="stack">
+          <div class="field"><label for="pr-sample">样本日志</label><textarea class="textarea sample-input" id="pr-sample" spellcheck="false" aria-describedby="pr-detect"></textarea><span class="field__hint" id="pr-detect" aria-live="polite"></span></div>
+          <div class="field" id="pr-regex-wrap" hidden><label for="pr-regex">正则(用命名分组提取字段)</label><input class="input mono" id="pr-regex" spellcheck="false" placeholder="^(?&lt;ip&gt;\S+) .* (?&lt;status&gt;\d{3})"><span class="field__error" id="pr-regex-err"></span></div>
+          <button class="btn btn--secondary btn--sm" type="button" id="pr-gen" style="width:fit-content"><svg class="i"><use href="#i-sparkle"/></svg>根据样本生成正则(演示)</button><span class="field__hint">演示:按第一行的结构推断,不是真正的 AI。生成后请检查预览并回测。</span>
+        </div>
+        <div class="stack"><div class="muted" style="font-size:var(--fs-xs)" id="pr-summary" aria-live="polite"></div><div class="panel" style="box-shadow:none"><div class="panel__body panel__body--flush scroll-x" id="pr-preview" style="max-height:20rem;overflow:auto"></div></div></div>
+      </div>
+      <div class="log-toolbar__row" style="border-top:1px solid var(--border);padding-top:var(--space-4)">
+        <div class="field" style="min-width:10rem"><label for="pr-name">规则名称</label><input class="input" id="pr-name" value="nginx 访问日志(新)" maxlength="40"></div>
+        <div class="field" style="min-width:10rem"><label for="pr-bound">绑定到</label><select class="select input" id="pr-bound"></select></div>
+        <div style="flex:1"></div>
+        <div class="stack" style="min-width:13rem"><div class="meter" aria-hidden="true"><i id="pr-meter" style="width:0"></i></div><span class="field__hint" id="pr-bt-text">启用前需要回测,成功率不低于 95%</span></div>
+        <button class="btn btn--secondary" type="button" id="pr-backtest">回测</button><button class="btn btn--primary" type="button" id="pr-enable" disabled>启用规则</button>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script src="../assets/js/app-data.js"></script>
+<script src="../assets/js/app-shell.js"></script>
+<script src="../assets/js/main.js"></script>
+<script src="../assets/js/app-parsers.js"></script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cairn · 总体架构与存储 · Cairn 文档</title>
+  <meta name="theme-color" content="#faf9f7"><link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <script>(function(){var t;try{t=localStorage.getItem('cairn-theme')}catch(e){}if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)})();</script>
+  <link rel="stylesheet" href="../assets/css/tokens.css"><link rel="stylesheet" href="../assets/css/styles.css"><link rel="stylesheet" href="../assets/css/docs.css">
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="nav"><div class="container nav__inner">
+  <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>Cairn<span class="brand__cn">文档</span></a>
+  <nav class="nav__links" aria-label="主导航"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html" aria-current="page">文档</a></nav>
+  <div class="nav__actions"><button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题"><svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg></button><button class="icon-btn nav__toggle" type="button" data-nav-toggle aria-label="打开菜单" aria-expanded="false" aria-controls="nav-menu"></button></div>
+</div></header>
+<div class="nav__menu" id="nav-menu"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html">文档</a></div>
+<div class="container docs-layout">
+  <aside aria-label="文档目录"><nav class="toc"><div class="toc__title">文档</div><a href="index.html">Cairn(寻迹)</a><a href="01-background-and-requirements.html">Cairn · 背景、目标与需求</a><a href="02-architecture-and-storage.html" aria-current="page">Cairn · 总体架构与存储</a><a href="03-query-and-ai-gateway.html">Cairn · 查询与 AI 网关</a><a href="04-reliability-security-ops.html">Cairn · 可靠性、安全与运维</a><a href="05-ingestion.html">Cairn · 接入与采集</a><a href="06-review-and-roadmap.html">Cairn · 问题评审与 MVP 路线图</a><a href="07-console-requirements.html">10. 自助控制台需求</a><a href="08-console-technical-design.html">11. 自助控制台技术设计</a></nav></aside>
+  <main id="main" class="prose"><h1 id="cairn-总体架构与存储">Cairn · 总体架构与存储</h1>
+<blockquote>《Cairn(寻迹)需求与技术方案》的一部分,章节编号沿用全文编号,目录见 <a href="index.html">README</a>。</blockquote>
+<h2 id="3-总体架构">3. 总体架构</h2>
+<div class="code"><div class="code__bar"><span>Mermaid 图(源码)</span></div><pre>flowchart TD
+  SRC[&quot;业务应用 / OTel / Vector&quot;] --&gt; L1[&quot;① 接入与 Schema 层&lt;br/&gt;协议:OTLP、ES Bulk、NDJSON&lt;br/&gt;混合 Schema:强类型列 + attributes&lt;br/&gt;内存微批缓冲、预排序、本地 WAL&quot;]
+  L1 --&gt;|&quot;实时写入,秒级可见&quot;| HOT[&quot;② 存储 · 本地热存储&lt;br/&gt;WAL:顺序追加,Zstd 流式压缩&lt;br/&gt;近 15 分钟的小 Parquet 文件&quot;]
+  L1 --&gt;|&quot;攒满设定大小或超时后上传&quot;| S3[&quot;② 存储 · S3 / R2 / MinIO&lt;br/&gt;Hive 分区 + Parquet + Zstd&lt;br/&gt;后台 Compaction 合并为 128 到 256MB&quot;]
+  S3 --&gt;|&quot;上传后登记&quot;| CAT[&quot;元数据目录(SQLite)&lt;br/&gt;文件路径、min_ts / max_ts、统计信息&quot;]
+  HOT --&gt;|&quot;读取热数据&quot;| Q[&quot;③ 查询层(嵌入式 DuckDB)&lt;br/&gt;热冷数据拼成一个视图&lt;br/&gt;结果集缓存 + Parquet 字节块缓存&quot;]
+  CAT --&gt;|&quot;先剪枝,再读 Parquet&quot;| Q
+  Q --&gt; UI[&quot;④ 人类 Web 控制台&lt;br/&gt;直方图、JSON 树、Trace 联动、NL2SQL&quot;]
+  Q --&gt; AI[&quot;④ AI 网关 + MCP Server&lt;br/&gt;schema 自省、强制时间窗、LIMIT 与截断、只读沙箱&quot;]
+  style AI fill:#e8f0fe,stroke:#1a73e8,stroke-width:2px</pre></div>
+<p><em>总体架构 · 四层解耦,热冷分离</em></p>
+<p>数据自上而下流动:写入先进本地 WAL 与热存储,攒满后刷到 S3 并登记目录;查询层把两者拼成一张表;人类与 AI 走同一个查询层,AI 入口多一层网关护栏(图中高亮部分),这是与现有日志产品的主要差异点。</p>
+<h2 id="4-存储与元数据">4. 存储与元数据</h2>
+<p>数据以标准 Parquet 文件落在 S3,文件的位置、时间范围和统计信息记在本地轻量目录里,查询时先剪枝再读文件。</p>
+<h3 id="4-1-文件布局">4.1 文件布局</h3>
+<ul><li>分区路径:<code>service/year=YYYY/month=MM/day=DD/hour=HH/</code>,文件为 <code>.parquet</code>,压缩编码 Zstd。</li><li>内存攒批刷盘前按 <code>(service, timestamp)</code> 排序,提高 RLE 与字典压缩率。</li><li>首版刷入 S3 的单文件较小(几 MB 到几十 MB,以实测为准);后台合并后目标 128MB 到 256MB。</li><li>为 <code>trace_id</code>、<code>user_id</code> 等高选择性列开启 Parquet Bloom Filter。</li></ul>
+<h3 id="4-2-混合-schema">4.2 混合 Schema</h3>
+<div class="table-wrap"><table class="table"><thead><tr><th>列</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>timestamp</code></td><td>TIMESTAMP</td><td>事件时间,分区与排序依据</td></tr><tr><td><code>level</code></td><td>枚举字符串</td><td>字典编码</td></tr><tr><td><code>service</code></td><td>枚举字符串</td><td>分区键,字典编码</td></tr><tr><td><code>trace_id</code></td><td>字符串</td><td>开启 Bloom Filter</td></tr><tr><td><code>message</code></td><td>字符串</td><td>超过 4KB 时同时写 <code>msg_preview</code></td></tr><tr><td><code>msg_preview</code></td><td>字符串</td><td>大 <code>message</code> 的摘要,列表查询默认只返回它</td></tr><tr><td><code>attributes</code></td><td>JSON 字符串</td><td>所有其他动态字段,无损序列化,免疫 Schema 漂移</td></tr></tbody></table></div>
+<h3 id="4-3-元数据目录">4.3 元数据目录</h3>
+<p>嵌入式 SQLite(或 DuckLake 协议)记录每个 Parquet 文件的 S3 路径、<code>min_ts</code> / <code>max_ts</code>、行数和枚举值分布。查询先查本地目录剪枝,避免对 S3 发起昂贵且缓慢的 <code>LIST</code> 请求。</p>
+<h3 id="4-4-compaction">4.4 Compaction</h3>
+<p>后台协程定时将同一小时内的多个小文件合并为一个大文件,并删除旧碎片。目标是同时解决两件事:写入时不产生过多 S3 PUT 请求,查询时不被大量小文件的 Footer 读取拖慢。</p>
+<h3 id="4-5-全文检索旁路索引">4.5 全文检索旁路索引</h3>
+<p>Parquet Bloom Filter 只支持整值等值判断,只用于 <code>trace_id</code> 等整值列。对 <code>message</code> 的关键词检索,为每个 Row Group 另存 token(或 n-gram)的 Bloom 摘要,登记在元数据目录里;查询时先用摘要排除肯定不含关键词的 Row Group,再读 Parquet。token 与 n-gram 的取舍在阶段 4 用真实日志评估。</p>
+<h3 id="4-6-一致性与幂等">4.6 一致性与幂等</h3>
+<ul><li><strong>Compaction 原子切换</strong>:新文件上传成功后,在一个目录事务里登记新文件并把旧文件标为待删;旧文件延迟删除,晚于最长查询时间;查询只读目录中有效状态的文件。</li><li><strong>上传幂等</strong>:文件名由 WAL 分段 ID 确定,重启重放产生同名文件并覆盖;目录登记在上传成功之后。</li><li><strong>排序键</strong>:文件内按 <code>(service, timestamp)</code> 排序,<code>level</code> 靠字典编码;实际压缩率用真实日志对比后再定。</li><li><strong>attributes 列</strong>:首版存 JSON 字符串,高频出现的键提升为独立列,过滤走独立列。</li><li><strong>大字段</strong>:超过 4KB 的 <code>message</code> 另存为压缩 blob(NDJSON + Zstd,带偏移),主表只存 <code>msg_preview</code> 与 blob 引用,<code>fetch_full_payload</code> 按引用读取。</li></ul>
+<h3 id="4-7-迟到与乱序数据">4.7 迟到与乱序数据</h3>
+<p>分区按事件时间 <code>timestamp</code> 划分,不按接收时间;迟到数据落进它自己的历史分区,由 Compaction 合并回该分区的大文件。</p>
+<ul><li><strong>缓冲分桶</strong>:写入缓冲按 <code>(service, 事件小时)</code> 分桶,一个批次可能跨多个小时分区,刷盘时每个分区各写一个文件。</li><li><strong>迟到通道</strong>:晚于当前小时超过迟到窗口(默认 1 小时,可配置)的数据进入独立缓冲,按定时或攒满刷盘,不与实时数据争抢内存。</li><li><strong>目录记录</strong>:每个文件同时记录事件时间范围和接收时间范围;查询按事件时间剪枝,热数据视图也按文件的事件时间范围判断。</li><li><strong>异常时间戳</strong>:超出 <code>[现在 - 保留期, 现在 + 1 天]</code> 的事件时间改用接收时间,原值存入 <code>attributes.ts_raw</code> 并标记,防止错误时钟制造大量远古或未来分区。</li><li><strong>回填历史数据</strong>:走 7.2 的历史导入,直接按目标分区生成文件,不经过实时缓冲。</li><li><strong>待实测</strong>:迟到数据占比与由此产生的小文件数量,据此调整迟到窗口和 Compaction 频率。</li></ul>
+<h3 id="4-8-保留与删除">4.8 保留与删除</h3>
+<p>Parquet 文件不可变,因此删除分两类,成本差别很大。</p>
+<div class="table-wrap"><table class="table"><thead><tr><th>类型</th><th>做法</th><th>成本</th></tr></thead><tbody><tr><td>按时间到期删除</td><td>按 service 和分区设置保留期;到期后在目录事务里标记整分区文件,延迟删除 S3 对象</td><td>低,只删文件</td></tr><tr><td>按内容删除(合规请求,如删除某用户的日志)</td><td>删除标记 + 重写文件</td><td>高,需重写匹配的文件</td></tr></tbody></table></div>
+<p>按内容删除的流程:</p>
+<ol><li>在目录登记删除谓词(列、值、时间范围)。</li><li>查询层自动附加过滤,该数据立即对所有查询不可见。</li><li>后台任务只重写可能命中的文件(用 Bloom Filter 和时间范围缩小范围),去掉匹配行,按 4.6 的原子切换替换旧文件。</li><li>物理删除旧对象,并清理结果集缓存、字节块缓存和可能残留的 WAL 分段。</li><li>记录删除审计:谓词、发起人、完成时间。</li></ol>
+<p>限制与前提:</p>
+<ul><li>谓词列没有 Bloom Filter 或索引时,要扫描范围内的全部文件,重写成本会很高;常见删除维度(如 <code>user_id</code>)应提前建立此类列。</li><li>S3 桶若开启版本控制或生命周期保留,旧版本会继续存在;桶属于用户,文档需明确告知用户需要自行配置。</li><li>写入时对已知敏感字段脱敏(服务端规则),可以减少事后删除的需要。</li><li>合规删除的完成时限(SLA)待定。</li></ul>
+<h3 id="4-9-日志-id">4.9 日志 ID</h3>
+<p><code>log_id</code> 同时服务于去重、WAL 重放和 <code>fetch_full_payload</code>,因此必须是确定且带时间信息的。</p>
+<ul><li><strong>构成</strong>:接收时间(毫秒)+ 写入节点 ID + 序号。同一条日志从 WAL 重放时得到相同的 ID,重复写入因此可被识别。</li><li><strong>SDK 路径</strong>:SDK 自带 <code>log_id</code>(推荐时间有序的 UUID),作为幂等键;缺失时由服务端按上述规则生成。</li><li><strong>去重范围</strong>:只在窗口内去重,即最近若干个 WAL 分段加上 <code>Idempotency-Key</code> 覆盖的请求;不做全局永久去重,成本过高。超出窗口的重复可能入库,文档需明确这一边界。</li><li><strong>按 ID 定位</strong>:ID 前缀里的接收时间与目录中每个文件的接收时间范围(见 4.7)匹配,用来剪枝,不依赖事件时间分区。<code>fetch_full_payload</code> 据此找到文件,再读取 blob 引用。</li></ul><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/02-architecture-and-storage.md</code> 生成。设计阶段文档,数值均为占位假设。</p></main>
+</div>
+<script src="../assets/js/main.js"></script>
+</body></html>
