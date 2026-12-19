@@ -12,15 +12,65 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 )
 
 type oidcProvider struct {
-	Issuer   string
-	Audience string
-	Keys     map[string]*rsa.PublicKey
+	Issuer                string
+	Audience              string
+	Keys                  map[string]*rsa.PublicKey
+	AuthorizationEndpoint string
+	TokenEndpoint         string
+}
+
+type oidcDiscovery struct {
+	Issuer                string `json:"issuer"`
+	AuthorizationEndpoint string `json:"authorization_endpoint"`
+	TokenEndpoint         string `json:"token_endpoint"`
+	JWKSURI               string `json:"jwks_uri"`
+}
+
+func parseOIDCDiscovery(raw []byte, expectedIssuer string) (oidcDiscovery, error) {
+	var d oidcDiscovery
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return d, errors.New("invalid OIDC discovery document")
+	}
+	issuer, err := url.Parse(d.Issuer)
+	if err != nil || d.Issuer != expectedIssuer || issuer.Scheme != "https" || issuer.Host == "" || d.AuthorizationEndpoint == "" || d.TokenEndpoint == "" || d.JWKSURI == "" {
+		return d, errors.New("OIDC discovery issuer or endpoints are invalid")
+	}
+	for _, endpoint := range []string{d.AuthorizationEndpoint, d.TokenEndpoint, d.JWKSURI} {
+		u, err := url.Parse(endpoint)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+			return d, errors.New("OIDC discovery endpoint must be HTTPS")
+		}
+	}
+	return d, nil
+}
+
+func parseOIDCJWKS(raw []byte) (map[string]*rsa.PublicKey, error) {
+	var doc struct {
+		Keys []map[string]any `json:"keys"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil || len(doc.Keys) == 0 {
+		return nil, errors.New("invalid OIDC JWKS")
+	}
+	keys := make(map[string]*rsa.PublicKey, len(doc.Keys))
+	for _, item := range doc.Keys {
+		kid, ok := item["kid"].(string)
+		if !ok || kid == "" {
+			return nil, errors.New("OIDC JWK missing kid")
+		}
+		key, err := rsaPublicKeyFromJWK(item)
+		if err != nil {
+			return nil, err
+		}
+		keys[kid] = key
+	}
+	return keys, nil
 }
 
 type oidcClaims struct {

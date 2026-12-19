@@ -49,3 +49,23 @@ func TestOIDCIDTokenVerification(t *testing.T) {
 		t.Fatal("state not encoded")
 	}
 }
+
+func TestOIDCDiscoveryAndJWKSParsing(t *testing.T) {
+	key, err := generateOIDCTestKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc := base64.RawURLEncoding.EncodeToString
+	raw, _ := json.Marshal(map[string]any{"keys": []map[string]any{{"kid": "one", "kty": "RSA", "n": enc(key.N.Bytes()), "e": enc([]byte{1, 0, 1})}}})
+	keys, err := parseOIDCJWKS(raw)
+	if err != nil || keys["one"] == nil {
+		t.Fatalf("JWKS parse failed: %v", err)
+	}
+	doc := []byte(`{"issuer":"https://issuer.test","authorization_endpoint":"https://issuer.test/auth","token_endpoint":"https://issuer.test/token","jwks_uri":"https://issuer.test/keys"}`)
+	if _, err := parseOIDCDiscovery(doc, "https://issuer.test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parseOIDCDiscovery(doc, "https://other.test"); err == nil {
+		t.Fatal("issuer mismatch accepted")
+	}
+}
