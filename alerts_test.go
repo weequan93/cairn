@@ -26,6 +26,13 @@ func TestTenantAlertRulesAndEvaluation(t *testing.T) {
 	if err != nil || state != "firing" || value != 3 {
 		t.Fatalf("firing evaluation: state=%s value=%d err=%v", state, value, err)
 	}
+	if _, _, err := a.evaluateAlert("tenant_default", id, now.Add(2*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	var eventCount int
+	if err := s.catalog.QueryRow("SELECT count(*) FROM alert_events WHERE rule_id=?", id).Scan(&eventCount); err != nil || eventCount != 1 {
+		t.Fatalf("cooldown was not idempotent: count=%d err=%v", eventCount, err)
+	}
 	if err := s.catalog.QueryRow("SELECT tenant_id,state FROM alert_events WHERE rule_id=?", id).Scan(new(string), new(string)); err != nil {
 		t.Fatal(err)
 	}

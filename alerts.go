@@ -78,8 +78,9 @@ func (a *application) alertRules(_ http.ResponseWriter, r *http.Request) (any, e
 func (a *application) evaluateAlert(tenant, ruleID string, now time.Time) (string, int64, error) {
 	var metric string
 	var window int
+	var cooldown int
 	var threshold, recovery int64
-	if err := a.catalog.QueryRow(`SELECT metric,window_minutes,threshold,recovery FROM alert_rules WHERE id=? AND tenant_id=? AND enabled=1`, ruleID, tenant).Scan(&metric, &window, &threshold, &recovery); err != nil {
+	if err := a.catalog.QueryRow(`SELECT metric,window_minutes,threshold,recovery,cooldown_minutes FROM alert_rules WHERE id=? AND tenant_id=? AND enabled=1`, ruleID, tenant).Scan(&metric, &window, &threshold, &recovery, &cooldown); err != nil {
 		return "", 0, err
 	}
 	var value int64
@@ -92,7 +93,16 @@ func (a *application) evaluateAlert(tenant, ruleID string, now time.Time) (strin
 	} else if recovery > 0 && value <= recovery {
 		state = "resolved"
 	}
-	_, err := a.catalog.Exec(`INSERT OR IGNORE INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES(?,?,?,?,?,?,?)`, newID("alert_event"), tenant, ruleID, state, value, now.UnixMilli(), fmt.Sprintf("%s=%d", metric, value))
+	var previousState string
+	var previousAt int64
+	err := a.catalog.QueryRow(`SELECT state,occurred_at FROM alert_events WHERE tenant_id=? AND rule_id=? ORDER BY occurred_at DESC,id DESC LIMIT 1`, tenant, ruleID).Scan(&previousState, &previousAt)
+	if err != nil && err != sql.ErrNoRows {
+		return "", 0, err
+	}
+	if err == nil && previousState == state && now.Sub(time.UnixMilli(previousAt)) < time.Duration(cooldown)*time.Minute {
+		return state, value, nil
+	}
+	_, err = a.catalog.Exec(`INSERT OR IGNORE INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES(?,?,?,?,?,?,?)`, newID("alert_event"), tenant, ruleID, state, value, now.UnixMilli(), fmt.Sprintf("%s=%d", metric, value))
 	return state, value, err
 }
 
