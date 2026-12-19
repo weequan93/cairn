@@ -422,7 +422,7 @@ func (s *store) stage(seg segment) (manifest, error) {
 		// Avoid filename collisions for case-distinct services on macOS.
 		rel := filepath.Join(dir, seg.ID+"-"+digest(events[0].Service)[:16]+".parquet")
 		file := filepath.Join(tmp, rel)
-		p := part{Path: filepath.Join("segments", seg.ID, rel), Service: events[0].Service, Start: events[0].Timestamp, End: events[0].Timestamp}
+		p := part{Path: filepath.Join("segments", seg.ID, rel), Service: events[0].Service, Tenant: seg.Tenant, Start: events[0].Timestamp, End: events[0].Timestamp}
 		p.ReceivedAt = m.ReceivedAt
 		p.ReceivedTo = max(seg.ReceivedTo, p.ReceivedAt)
 		p.summarize(events)
