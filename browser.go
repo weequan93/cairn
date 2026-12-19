@@ -76,7 +76,7 @@ func (a *application) preflight(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UnixMilli()
 	var ok bool
 	err := a.catalog.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM api_keys k,json_each(k.origins) o
-      WHERE k.type='write' AND k.revoked_at=0 AND (k.expires_at=0 OR k.expires_at>?) AND (k.grace_until=0 OR k.grace_until>?) AND o.value=?)`, now, now, origin).Scan(&ok)
+		WHERE k.type='write' AND k.revoked_at=0 AND (k.expires_at=0 OR k.expires_at>?) AND (k.grace_until=0 OR k.grace_until>?) AND o.value=?)`, now, now, origin).Scan(&ok)
 	if err != nil {
 		writeFailure(w, err)
 		return

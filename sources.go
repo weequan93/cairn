@@ -210,7 +210,7 @@ func (a *application) sourcePage(tenant string, limit, offset int) ([]source, er
 	rows, err := a.catalog.Query(`SELECT s.id,s.name,s.scenario,s.service,s.env,s.token_id,s.created_at,s.last_seen_at,COALESCE(sum(t.accepted),0),COALESCE(sum(t.failed),0),
  s.timezone,CASE WHEN k.id IS NULL OR k.revoked_at!=0 THEN 'revoked' WHEN k.expires_at>0 AND k.expires_at<=? THEN 'expired' ELSE 'active' END,
  coalesce(json_extract(k.origins,'$[0]'),'')
- FROM sources s LEFT JOIN api_keys k ON k.id=s.token_id LEFT JOIN traffic t ON t.source_id=s.id AND t.minute>?
+ FROM sources s LEFT JOIN api_keys k ON k.id=s.token_id AND k.tenant_id=s.tenant_id LEFT JOIN traffic t ON t.source_id=s.id AND t.tenant_id=s.tenant_id AND t.minute>?
  WHERE s.tenant_id=? GROUP BY s.id ORDER BY s.created_at DESC,s.id LIMIT ? OFFSET ?`, time.Now().UnixMilli(), time.Now().Unix()/60-1440, tenant, limit, offset)
 	if err != nil {
 		return nil, err

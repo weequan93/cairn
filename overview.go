@@ -143,7 +143,7 @@ func (a *application) overview(_ http.ResponseWriter, r *http.Request) (any, err
 	var total, online int
 	now := time.Now()
 	err = a.catalog.QueryRow(`SELECT count(*),count(*) FILTER (WHERE s.last_seen_at>=? AND k.revoked_at=0
- AND (k.expires_at=0 OR k.expires_at>?)) FROM sources s LEFT JOIN api_keys k ON k.id=s.token_id
+			AND (k.expires_at=0 OR k.expires_at>?)) FROM sources s LEFT JOIN api_keys k ON k.id=s.token_id AND k.tenant_id=s.tenant_id
  WHERE s.tenant_id=?`, now.Add(-15*time.Minute).UnixMilli(), now.UnixMilli(), identity(r.Context()).TenantID).Scan(&total, &online)
 	if err != nil {
 		return nil, err
