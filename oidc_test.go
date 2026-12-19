@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -67,5 +68,22 @@ func TestOIDCDiscoveryAndJWKSParsing(t *testing.T) {
 	}
 	if _, err := parseOIDCDiscovery(doc, "https://other.test"); err == nil {
 		t.Fatal("issuer mismatch accepted")
+	}
+}
+
+func TestOIDCAuthorizeURLContainsBoundParameters(t *testing.T) {
+	u, err := buildOIDCAuthorizeURL("https://issuer.test/auth", "client", "https://cairn.test/callback", "state-1", "nonce-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := url.Parse(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := parsed.Query()
+	for key, want := range map[string]string{"response_type": "code", "client_id": "client", "redirect_uri": "https://cairn.test/callback", "scope": "openid profile email", "state": "state-1", "nonce": "nonce-1"} {
+		if q.Get(key) != want {
+			t.Fatalf("%s=%q", key, q.Get(key))
+		}
 	}
 }

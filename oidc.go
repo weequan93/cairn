@@ -33,6 +33,22 @@ type oidcDiscovery struct {
 	JWKSURI               string `json:"jwks_uri"`
 }
 
+func buildOIDCAuthorizeURL(endpoint, clientID, redirectURL, state, nonce string) (string, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || clientID == "" || redirectURL == "" || state == "" || nonce == "" {
+		return "", errors.New("invalid OIDC authorization request")
+	}
+	q := u.Query()
+	q.Set("response_type", "code")
+	q.Set("client_id", clientID)
+	q.Set("redirect_uri", redirectURL)
+	q.Set("scope", "openid profile email")
+	q.Set("state", state)
+	q.Set("nonce", nonce)
+	u.RawQuery = q.Encode()
+	return u.String(), nil
+}
+
 func parseOIDCDiscovery(raw []byte, expectedIssuer string) (oidcDiscovery, error) {
 	var d oidcDiscovery
 	if err := json.Unmarshal(raw, &d); err != nil {
