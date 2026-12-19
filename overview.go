@@ -14,7 +14,7 @@ type point struct {
 	Compressed int64     `json:"compressed_bytes"`
 }
 
-func (s *store) trend(n, minutes int) ([]point, error) {
+func (s *store) trend(tenant string, n, minutes int) ([]point, error) {
 	// A moving 24 h or 30 d window ending with the current minute.
 	first := time.Now().UTC().Truncate(time.Minute).Add(time.Minute - time.Duration(n*minutes)*time.Minute)
 	series := make([]point, n)
@@ -23,7 +23,7 @@ func (s *store) trend(n, minutes int) ([]point, error) {
 	}
 	start := first.Unix() / 60
 	rows, err := s.catalog.Query(`SELECT (minute-?)/? AS bucket,sum(accepted),sum(errors),sum(raw_bytes),sum(compressed_bytes)
- FROM traffic WHERE minute>=? AND minute<? GROUP BY bucket`, start, minutes, start, start+int64(n*minutes))
+	 FROM traffic WHERE tenant_id=? AND minute>=? AND minute<? GROUP BY bucket`, start, minutes, tenant, start, start+int64(n*minutes))
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +78,7 @@ func (a *application) usageInfo(_ http.ResponseWriter, r *http.Request) (any, er
 	if err != nil {
 		return nil, err
 	}
-	out.Trend, err = a.trend(30, 1440)
+	out.Trend, err = a.trend(identity(r.Context()).TenantID, 30, 1440)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +111,7 @@ FROM usage_events WHERE tenant_id=? GROUP BY 1,2 ORDER BY 1 DESC,2`, identity(r.
 }
 
 func (a *application) overview(_ http.ResponseWriter, r *http.Request) (any, error) {
-	series, err := a.trend(24, 60)
+	series, err := a.trend(identity(r.Context()).TenantID, 24, 60)
 	if err != nil {
 		return nil, err
 	}
