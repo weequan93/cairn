@@ -502,7 +502,7 @@ func (s *store) loadFiles() error {
 }
 
 func insertManifest(tx *sql.Tx, id string, m manifest) error {
-	if _, err := tx.Exec("INSERT INTO segments(id,received_at) VALUES(?,?)", id, m.ReceivedAt); err != nil {
+	if _, err := tx.Exec("INSERT INTO segments(id,tenant_id,received_at) VALUES(?,?,?)", id, tenantOrDefault(m.Tenant), m.ReceivedAt); err != nil {
 		return err
 	}
 	return insertParts(tx, id, m)

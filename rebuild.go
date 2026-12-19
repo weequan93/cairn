@@ -468,10 +468,10 @@ func rebuild(ctx context.Context, c configuration, b *s3Bucket, out io.Writer) e
 			if err != nil {
 				return fmt.Errorf("%s: %w", key, err)
 			}
-			if _, err = tx.Exec("INSERT OR IGNORE INTO segments(id,received_at) VALUES(?,?)", p.segmentID(), p.ReceivedAt); err != nil {
+			if _, err = tx.Exec("INSERT OR IGNORE INTO segments(id,tenant_id,received_at) VALUES(?,?,?)", p.segmentID(), tenantOrDefault(p.Tenant), p.ReceivedAt); err != nil {
 				return err
 			}
-			return insertParts(tx, p.segmentID(), manifest{ReceivedAt: p.ReceivedAt, Files: []part{p}, Keys: keys})
+			return insertParts(tx, p.segmentID(), manifest{ReceivedAt: p.ReceivedAt, Tenant: p.Tenant, Files: []part{p}, Keys: keys})
 		})
 		if err != nil {
 			return err
