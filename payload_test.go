@@ -184,7 +184,7 @@ func TestLegacyPayloadUpgrade(t *testing.T) {
 	s.close()
 	s = testStore(t, dir)
 	var version int
-	if err := s.catalog.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 9 {
+	if err := s.catalog.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 10 {
 		t.Fatal("catalog migration", err, version)
 	}
 	for _, table := range []string{"segments", "files", "traffic", "parser_traffic", "sources", "api_keys", "key_usage", "parsers", "parser_versions", "deletions", "deletion_files", "audit_log"} {

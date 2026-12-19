@@ -173,7 +173,7 @@ func (s *store) openCatalog() error {
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 9 {
+	if version > 10 {
 		return fmt.Errorf("unsupported catalog schema v%d", version)
 	}
 	if version == 1 {
@@ -268,6 +268,14 @@ INSERT OR IGNORE INTO writer_leases(id,epoch,owner,acquired_at,heartbeat_at) VAL
 		if err = inTx(db, func(tx *sql.Tx) error {
 			_, err := tx.Exec(`CREATE TABLE IF NOT EXISTS tenant_quotas(tenant_id TEXT PRIMARY KEY REFERENCES tenants(id), events_monthly INTEGER NOT NULL DEFAULT 0, bytes_monthly INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);
 INSERT OR IGNORE INTO tenant_quotas(tenant_id,updated_at) VALUES('tenant_default',unixepoch()*1000); PRAGMA user_version=9`)
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	if version > 0 && version < 10 {
+		if err = inTx(db, func(tx *sql.Tx) error {
+			_, err := tx.Exec(`CREATE TABLE IF NOT EXISTS billing_prices(tenant_id TEXT NOT NULL, month TEXT NOT NULL, metric TEXT NOT NULL, unit_price REAL NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(tenant_id,month,metric)); PRAGMA user_version=10`)
 			return err
 		}); err != nil {
 			return err
