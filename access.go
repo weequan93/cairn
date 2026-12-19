@@ -320,7 +320,7 @@ func (a *application) checkSession(r *http.Request, admin bool) (principal, erro
 		delete(a.sessions, key)
 		return principal{}, errLogin
 	}
-	if admin && sess.role != "admin" {
+	if admin && sess.role != "admin" && sess.role != "owner" {
 		return principal{}, forbidden()
 	}
 	if r.Method != "GET" && r.Method != "HEAD" && subtle.ConstantTimeCompare([]byte(sess.csrf), []byte(r.Header.Get("X-Cairn-CSRF"))) != 1 {

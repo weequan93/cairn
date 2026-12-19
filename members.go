@@ -32,6 +32,9 @@ func (a *application) members(_ http.ResponseWriter, r *http.Request) (any, erro
 }
 
 func (a *application) addMember(_ http.ResponseWriter, r *http.Request) (any, error) {
+	if p := identity(r.Context()); p.Type != "admin" && p.Type != "owner" {
+		return nil, forbidden()
+	}
 	var in tenantMember
 	if err := bodyJSON(r, &in); err != nil {
 		return nil, err
