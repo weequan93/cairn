@@ -54,12 +54,20 @@ type part struct {
 	SHA256                                       string
 	Trigrams, Traces, Logs, Users                bloom
 	Blobs                                        []sidecar
-	Path, Service                                string
+	Path, Service, Tenant                        string
 	Start, End                                   time.Time
 	Bytes                                        int64
 }
 
 type parserCounts struct{ Accepted, Failed int }
+
+func tenantFromParts(files []part) string {
+	if len(files) == 0 {
+		return ""
+	}
+	return files[0].Tenant
+}
+
 type manifest struct {
 	Parsers                 map[string]parserCounts `json:",omitempty"`
 	ReceivedAt              int64

@@ -405,7 +405,7 @@ func validatePart(segmentID string, p part) error {
 }
 
 func (s *store) loadFiles() error {
-	rows, err := s.catalog.Query("SELECT segment, metadata, uploaded_at FROM files WHERE retired_at=0 ORDER BY rowid")
+	rows, err := s.catalog.Query("SELECT segment, metadata, uploaded_at, tenant_id FROM files WHERE retired_at=0 ORDER BY rowid")
 	if err != nil {
 		return err
 	}
@@ -414,7 +414,8 @@ func (s *store) loadFiles() error {
 	for rows.Next() {
 		var id, raw string
 		var uploaded int64
-		if err = rows.Scan(&id, &raw, &uploaded); err != nil {
+		var tenant string
+		if err = rows.Scan(&id, &raw, &uploaded, &tenant); err != nil {
 			return err
 		}
 		var p part
@@ -425,6 +426,7 @@ func (s *store) loadFiles() error {
 			return err
 		}
 		p.UploadedAt = uploaded
+		p.Tenant = tenant
 		files = append(files, p)
 	}
 	if err = rows.Err(); err != nil {

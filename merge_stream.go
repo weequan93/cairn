@@ -214,7 +214,7 @@ func (s *store) writeGroups(ctx context.Context, files []part, dir, path string,
 func (s *store) rewriteLarge(ctx context.Context, files []part, groupLimit int64) error {
 	id := newID("rewrite")
 	stage := s.path(".stage-" + id)
-	p := part{Service: files[0].Service, ReceivedAt: files[0].ReceivedAt}
+	p := part{Service: files[0].Service, Tenant: files[0].Tenant, ReceivedAt: files[0].ReceivedAt}
 	for _, input := range files {
 		if input.Service != p.Service || !input.Start.Truncate(time.Hour).Equal(files[0].Start.Truncate(time.Hour)) {
 			return errors.New("mixed partition in archive merge")
@@ -263,7 +263,7 @@ func (s *store) rewriteLarge(ctx context.Context, files []part, groupLimit int64
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	m := manifest{ReceivedAt: p.ReceivedAt, Raw: p.RawBytes, Compressed: p.totalBytes(), Files: []part{p}}
+	m := manifest{ReceivedAt: p.ReceivedAt, Tenant: tenantFromParts(files), Raw: p.RawBytes, Compressed: p.totalBytes(), Files: []part{p}}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	if err = os.Rename(stage, s.path("segments", id)); err != nil {
