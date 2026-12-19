@@ -173,7 +173,7 @@ func (s *store) openCatalog() error {
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 6 {
+	if version > 7 {
 		return fmt.Errorf("unsupported catalog schema v%d", version)
 	}
 	if version == 1 {
@@ -223,6 +223,31 @@ func (s *store) openCatalog() error {
 				return err
 			}
 			return s.importLegacy(tx)
+		}); err != nil {
+			return err
+		}
+	}
+	if version > 0 && version < 7 {
+		if err = inTx(db, func(tx *sql.Tx) error {
+			if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS tenants(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'active');
+INSERT OR IGNORE INTO tenants(id,name,created_at) VALUES('tenant_default','Default',unixepoch()*1000);`); err != nil {
+				return err
+			}
+			for _, table := range []string{"segments", "files", "traffic", "parser_traffic", "sources", "api_keys", "key_usage", "parsers", "parser_versions", "deletions", "deletion_files", "audit_log"} {
+				var exists bool
+				if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info(?) WHERE name='tenant_id')", table).Scan(&exists); err != nil {
+					return err
+				}
+				if !exists {
+					if _, err := tx.Exec("ALTER TABLE " + table + " ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'tenant_default'"); err != nil {
+						return err
+					}
+				}
+			}
+			if _, err := tx.Exec("CREATE INDEX IF NOT EXISTS tenants_by_status ON tenants(status); CREATE INDEX IF NOT EXISTS audit_by_tenant ON audit_log(tenant_id,ts); PRAGMA user_version=7"); err != nil {
+				return err
+			}
+			return nil
 		}); err != nil {
 			return err
 		}

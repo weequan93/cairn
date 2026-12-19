@@ -72,7 +72,7 @@ func newApplication(s *store, o appOptions) *application {
 	}
 	for kind, key := range map[string]string{"write": o.WriteToken, "ai_read": o.ReadToken} {
 		if key != "" {
-			a.bootstrap[digest(key)] = principal{ID: "env_" + kind, Type: kind, Rate: 6000}
+			a.bootstrap[digest(key)] = principal{ID: "env_" + kind, Type: kind, TenantID: "tenant_default", Rate: 6000}
 		}
 	}
 	o.AdminPassword, o.ViewerPassword, o.ReadToken, o.WriteToken = "", "", "", ""
@@ -81,12 +81,12 @@ func newApplication(s *store, o appOptions) *application {
 }
 
 type principal struct {
-	Zone                              *time.Location
-	Browser                           bool
-	ID, Type, IP, CSRF, SourceID, Env string
-	Services                          []string
-	Since                             time.Time
-	Rate                              int
+	Zone                                        *time.Location
+	Browser                                     bool
+	ID, Type, IP, CSRF, SourceID, Env, TenantID string
+	Services                                    []string
+	Since                                       time.Time
+	Rate                                        int
 }
 
 func (p principal) allows(service string) bool {
@@ -273,7 +273,7 @@ func (a *application) login(w http.ResponseWriter, r *http.Request) (any, error)
 	}
 	sid := randomText(32)
 	now := time.Now()
-	p := principal{ID: in.Username, Type: in.Username, CSRF: randomText(32), IP: ip}
+	p := principal{ID: in.Username, Type: in.Username, TenantID: "tenant_default", CSRF: randomText(32), IP: ip}
 	if err := logAction(a.catalog, p, "login", p.ID, "Signed in"); err != nil {
 		return nil, err
 	}
@@ -329,7 +329,7 @@ func (a *application) checkSession(r *http.Request, admin bool) (principal, erro
 		return principal{}, err
 	}
 	sess.used = now
-	return principal{ID: sess.role, Type: sess.role, IP: ipOf(r.RemoteAddr), CSRF: sess.csrf}, nil
+	return principal{ID: sess.role, Type: sess.role, TenantID: "tenant_default", IP: ipOf(r.RemoteAddr), CSRF: sess.csrf}, nil
 }
 
 type endpoint func(http.ResponseWriter, *http.Request) (any, error)
@@ -379,7 +379,7 @@ func (a *application) verifyRequest(token, kind, ip string, request *http.Reques
 		if status := k.Status; status != "active" && status != "grace" {
 			return principal{}, denied
 		}
-		p = principal{ID: k.ID, Type: k.Type, SourceID: k.SourceID, Services: k.Services, Rate: k.Rate}
+		p = principal{ID: k.ID, Type: k.Type, TenantID: k.TenantID, SourceID: k.SourceID, Services: k.Services, Rate: k.Rate}
 		if len(k.Origins) > 0 {
 			if request == nil || !browserEndpoint(request) || len(request.Header.Values("Origin")) != 1 || !slices.Contains(k.Origins, request.Header.Get("Origin")) {
 				return principal{}, forbidden()
@@ -477,7 +477,11 @@ func logAction(db executor, p principal, action, obj, detail string) error {
 	if p.ID == "" {
 		p.ID = "system"
 	}
-	_, err := db.Exec("INSERT INTO audit_log(ts,actor,action,object,detail,source_ip) VALUES(?,?,?,?,?,?)", time.Now().UnixMilli(), p.ID, action, obj, detail, p.IP)
+	tenant := p.TenantID
+	if tenant == "" {
+		tenant = "tenant_default"
+	}
+	_, err := db.Exec("INSERT INTO audit_log(tenant_id,ts,actor,action,object,detail,source_ip) VALUES(?,?,?,?,?,?,?)", tenant, time.Now().UnixMilli(), p.ID, action, obj, detail, p.IP)
 	if err != nil {
 		return fmt.Errorf("audit %s: %w", action, err)
 	}

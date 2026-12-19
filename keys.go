@@ -26,6 +26,7 @@ type keySpec struct {
 type apiKey struct {
 	keySpec
 	ID          string     `json:"id"`
+	TenantID    string     `json:"tenant_id"`
 	Prefix      string     `json:"prefix"`
 	Last4       string     `json:"last4"`
 	SourceID    string     `json:"source_id,omitempty"`
@@ -113,7 +114,7 @@ func (in *keySpec) validate() error {
 	return nil
 }
 
-const keyFields = `id,name,type,prefix,last4,services,since,since_days,rate_limit,created_at,expires_at,source_id,revoked_at,rotated_from,grace_until,last_used_at,last_ip,origins,
+const keyFields = `id,tenant_id,name,type,prefix,last4,services,since,since_days,rate_limit,created_at,expires_at,source_id,revoked_at,rotated_from,grace_until,last_used_at,last_ip,origins,
  COALESCE((SELECT SUM(calls) FROM key_usage WHERE key_id=api_keys.id AND minute>unixepoch()/60-1440),0)`
 
 type scanner interface{ Scan(...any) error }
@@ -122,7 +123,7 @@ func scanKey(row scanner) (apiKey, error) {
 	var k apiKey
 	var services, origins string
 	var since, created, expires, revoked, grace, used int64
-	if err := row.Scan(&k.ID, &k.Name, &k.Type, &k.Prefix, &k.Last4, &services, &since, &k.SinceDays, &k.Rate, &created, &expires, &k.SourceID, &revoked, &k.RotatedFrom, &grace, &used, &k.LastIP, &origins, &k.Uses); err != nil {
+	if err := row.Scan(&k.ID, &k.TenantID, &k.Name, &k.Type, &k.Prefix, &k.Last4, &services, &since, &k.SinceDays, &k.Rate, &created, &expires, &k.SourceID, &revoked, &k.RotatedFrom, &grace, &used, &k.LastIP, &origins, &k.Uses); err != nil {
 		return k, err
 	}
 	if err := json.Unmarshal([]byte(origins), &k.Origins); err != nil {
@@ -170,13 +171,13 @@ func issueKey(tx *sql.Tx, in keySpec, source, old string) (apiKey, string, error
 		prefix = "cairn_h_"
 	}
 	secret := prefix + randomText(32)
-	k := apiKey{keySpec: in, ID: newID("key"), Prefix: secret[:12], Last4: secret[len(secret)-4:], SourceID: source, RotatedFrom: old, Status: "active", Created: time.Now().UTC()}
+	k := apiKey{keySpec: in, ID: newID("key"), TenantID: "tenant_default", Prefix: secret[:12], Last4: secret[len(secret)-4:], SourceID: source, RotatedFrom: old, Status: "active", Created: time.Now().UTC()}
 	services, err := json.Marshal(k.Services)
 	if err != nil {
 		return apiKey{}, "", err
 	}
-	_, err = tx.Exec(`INSERT INTO api_keys(id,name,type,prefix,last4,hash,services,since,since_days,rate_limit,created_at,expires_at,source_id,rotated_from,origins)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, k.ID, k.Name, k.Type, k.Prefix, k.Last4, digest(secret), string(services), millis(k.Since), k.SinceDays, k.Rate, k.Created.UnixMilli(), millis(k.Expires), source, old, asText(append([]string{}, k.Origins...)))
+	_, err = tx.Exec(`INSERT INTO api_keys(id,tenant_id,name,type,prefix,last4,hash,services,since,since_days,rate_limit,created_at,expires_at,source_id,rotated_from,origins)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, k.ID, k.TenantID, k.Name, k.Type, k.Prefix, k.Last4, digest(secret), string(services), millis(k.Since), k.SinceDays, k.Rate, k.Created.UnixMilli(), millis(k.Expires), source, old, asText(append([]string{}, k.Origins...)))
 	return k, secret, err
 }
 

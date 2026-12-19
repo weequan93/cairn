@@ -184,8 +184,17 @@ func TestLegacyPayloadUpgrade(t *testing.T) {
 	s.close()
 	s = testStore(t, dir)
 	var version int
-	if err := s.catalog.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 6 {
+	if err := s.catalog.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 7 {
 		t.Fatal("catalog migration", err, version)
+	}
+	for _, table := range []string{"segments", "files", "traffic", "parser_traffic", "sources", "api_keys", "key_usage", "parsers", "parser_versions", "deletions", "deletion_files", "audit_log"} {
+		var missing int
+		if err := s.catalog.QueryRow("SELECT count(*) FROM "+table+" WHERE tenant_id IS NULL OR tenant_id != 'tenant_default'").Scan(&missing); err != nil {
+			t.Fatal("tenant migration", table, err)
+		}
+		if missing != 0 {
+			t.Fatal("tenant migration left rows outside default tenant", table, missing)
+		}
 	}
 	assertRecoveredPayload(t, s, old)
 	added := old

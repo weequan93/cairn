@@ -1,13 +1,18 @@
 -- Times in the catalog are UTC Unix milliseconds. The Parquet timestamp
 -- remains a UTC TIMESTAMP with microsecond precision.
+CREATE TABLE IF NOT EXISTS tenants (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active'
+);
+INSERT OR IGNORE INTO tenants(id,name,created_at) VALUES('tenant_default','Default',unixepoch()*1000);
 CREATE TABLE IF NOT EXISTS settings (
     name TEXT PRIMARY KEY, value TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS segments (
-    id TEXT PRIMARY KEY, received_at INTEGER NOT NULL
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), received_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS files (
-    path TEXT PRIMARY KEY, segment TEXT NOT NULL REFERENCES segments(id),
+    path TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), segment TEXT NOT NULL REFERENCES segments(id),
     service TEXT NOT NULL, min_us INTEGER NOT NULL, max_us INTEGER NOT NULL,
     metadata TEXT NOT NULL, uploaded_at INTEGER NOT NULL DEFAULT 0,
     retired_at INTEGER NOT NULL DEFAULT 0, replacement TEXT NOT NULL DEFAULT ''
@@ -19,25 +24,25 @@ CREATE TABLE IF NOT EXISTS recent (
     seq INTEGER PRIMARY KEY, fingerprints BLOB NOT NULL CHECK (length(fingerprints)%33=0)
 );
 CREATE TABLE IF NOT EXISTS traffic (
-    minute INTEGER NOT NULL, source_id TEXT NOT NULL,
+    minute INTEGER NOT NULL, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), source_id TEXT NOT NULL,
     accepted INTEGER NOT NULL, errors INTEGER NOT NULL, failed INTEGER NOT NULL,
     raw_bytes INTEGER NOT NULL, compressed_bytes INTEGER NOT NULL,
     PRIMARY KEY(minute,source_id)
 );
 CREATE TABLE IF NOT EXISTS parser_traffic (
-    minute INTEGER NOT NULL, parser_id TEXT NOT NULL,
+    minute INTEGER NOT NULL, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), parser_id TEXT NOT NULL,
     accepted INTEGER NOT NULL, failed INTEGER NOT NULL,
     PRIMARY KEY(parser_id,minute)
 );
 CREATE TABLE IF NOT EXISTS sources (
-    id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, scenario TEXT NOT NULL,
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), name TEXT NOT NULL UNIQUE, scenario TEXT NOT NULL,
     service TEXT NOT NULL, env TEXT NOT NULL, token_id TEXT NOT NULL,
     timezone TEXT NOT NULL DEFAULT 'UTC',
     created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL DEFAULT 0,
     first_log TEXT NOT NULL DEFAULT '', first_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS api_keys (
-    id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL,
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), name TEXT NOT NULL, type TEXT NOT NULL,
     prefix TEXT NOT NULL, last4 TEXT NOT NULL, hash TEXT NOT NULL UNIQUE,
     services TEXT NOT NULL, origins TEXT NOT NULL DEFAULT '[]', since INTEGER NOT NULL DEFAULT 0,
     since_days INTEGER NOT NULL DEFAULT 0, rate_limit INTEGER NOT NULL,
@@ -48,35 +53,35 @@ CREATE TABLE IF NOT EXISTS api_keys (
 );
 CREATE INDEX IF NOT EXISTS keys_by_source ON api_keys(source_id);
 CREATE TABLE IF NOT EXISTS key_usage (
-    key_id TEXT NOT NULL, minute INTEGER NOT NULL, source_ip TEXT NOT NULL,
+    key_id TEXT NOT NULL, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), minute INTEGER NOT NULL, source_ip TEXT NOT NULL,
     calls INTEGER NOT NULL, PRIMARY KEY(key_id, minute, source_ip)
 );
 CREATE TABLE IF NOT EXISTS parsers (
-    id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, service TEXT NOT NULL,
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), name TEXT NOT NULL UNIQUE, service TEXT NOT NULL,
     source_id TEXT NOT NULL, current_version INTEGER NOT NULL,
     active_version INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS parser_versions (
-    parser_id TEXT NOT NULL REFERENCES parsers(id) ON DELETE CASCADE,
+    parser_id TEXT NOT NULL REFERENCES parsers(id) ON DELETE CASCADE, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id),
     version INTEGER NOT NULL, spec TEXT NOT NULL, created_at INTEGER NOT NULL,
     tested INTEGER NOT NULL DEFAULT 0, passed INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY(parser_id,version)
 );
 CREATE TABLE IF NOT EXISTS deletions (
-    id TEXT PRIMARY KEY, predicate TEXT NOT NULL, status TEXT NOT NULL,
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), predicate TEXT NOT NULL, status TEXT NOT NULL,
     created_by TEXT NOT NULL, created_at INTEGER NOT NULL, hidden_at INTEGER NOT NULL,
     completed_at INTEGER NOT NULL DEFAULT 0, matched_files INTEGER NOT NULL,
     matched_bytes INTEGER NOT NULL, matched_rows INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS deletion_files (
-    deletion_id TEXT NOT NULL REFERENCES deletions(id), path TEXT NOT NULL,
+    deletion_id TEXT NOT NULL REFERENCES deletions(id), tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), path TEXT NOT NULL,
     hidden_ids TEXT NOT NULL, PRIMARY KEY(deletion_id,path)
 );
 CREATE TABLE IF NOT EXISTS audit_log (
-    id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, actor TEXT NOT NULL,
+    id INTEGER PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), ts INTEGER NOT NULL, actor TEXT NOT NULL,
     action TEXT NOT NULL, object TEXT NOT NULL, detail TEXT NOT NULL,
     source_ip TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS audit_by_action ON audit_log(action,ts);
 CREATE INDEX IF NOT EXISTS audit_by_actor ON audit_log(actor,ts);
-PRAGMA user_version = 6;
+PRAGMA user_version = 7;
