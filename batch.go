@@ -103,6 +103,9 @@ func (s *store) ingest(b batch, key string) (receipt, error) {
 func (s *store) commitRequests(requests []*writeRequest) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
+	if err := s.assertWriterLease(); err != nil {
+		return err
+	}
 	if err := s.recoverWAL(); err != nil {
 		return err
 	}

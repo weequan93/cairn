@@ -62,6 +62,17 @@ func TestReplay(t *testing.T) {
 	}
 }
 
+func TestWriterLeaseRejectsStaleEpoch(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	if _, err := s.catalog.Exec("UPDATE writer_leases SET epoch=epoch+1"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.ingest(batch{events: []event{{ID: "stale", Service: "api", Timestamp: time.Now().UTC(), Message: "blocked", Attributes: "{}"}}}, "")
+	if err == nil || !strings.Contains(err.Error(), "writer lease lost") {
+		t.Fatalf("expected stale writer rejection, got %v", err)
+	}
+}
+
 // Sustained writes to the same hour once left every previous row group in
 // memory. Exercise more than the 128 MB writer limit without relying on host RSS.
 func TestWriterBoundedAcrossPartitions(t *testing.T) {

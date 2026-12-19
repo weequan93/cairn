@@ -8,6 +8,11 @@ INSERT OR IGNORE INTO tenants(id,name,created_at) VALUES('tenant_default','Defau
 CREATE TABLE IF NOT EXISTS settings (
     name TEXT PRIMARY KEY, value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS writer_leases (
+    id INTEGER PRIMARY KEY CHECK(id=1), epoch INTEGER NOT NULL,
+    owner TEXT NOT NULL, acquired_at INTEGER NOT NULL, heartbeat_at INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO writer_leases(id,epoch,owner,acquired_at,heartbeat_at) VALUES(1,0,'',0,0);
 CREATE TABLE IF NOT EXISTS segments (
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), received_at INTEGER NOT NULL
 );
@@ -104,4 +109,4 @@ CREATE TABLE IF NOT EXISTS alert_events (
     UNIQUE(tenant_id,rule_id,state,occurred_at)
 );
 CREATE INDEX IF NOT EXISTS alerts_by_tenant ON alert_rules(tenant_id,enabled);
-PRAGMA user_version = 7;
+PRAGMA user_version = 8;
