@@ -29,12 +29,15 @@ type alertRule struct {
 }
 
 type alertEvent struct {
-	ID         string    `json:"id"`
-	RuleID     string    `json:"rule_id"`
-	State      string    `json:"state"`
-	Value      int64     `json:"value"`
-	OccurredAt time.Time `json:"occurred_at"`
-	Detail     string    `json:"detail"`
+	ID               string    `json:"id"`
+	RuleID           string    `json:"rule_id"`
+	State            string    `json:"state"`
+	Value            int64     `json:"value"`
+	OccurredAt       time.Time `json:"occurred_at"`
+	Detail           string    `json:"detail"`
+	DeliveryStatus   string    `json:"delivery_status,omitempty"`
+	DeliveryAttempts int       `json:"delivery_attempts,omitempty"`
+	DeliveryError    string    `json:"delivery_error,omitempty"`
 }
 
 func (a *application) createAlertRule(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -168,7 +171,7 @@ func (a *application) deliverAlert(eventID, tenant, endpoint, secret, state stri
 }
 
 func (a *application) alertEvents(_ http.ResponseWriter, r *http.Request) (any, error) {
-	rows, err := a.catalog.Query(`SELECT id,rule_id,state,value,occurred_at,detail FROM alert_events WHERE tenant_id=? ORDER BY occurred_at DESC,id DESC LIMIT 200`, identity(r.Context()).TenantID)
+	rows, err := a.catalog.Query(`SELECT e.id,e.rule_id,e.state,e.value,e.occurred_at,e.detail,COALESCE(d.status,''),COALESCE(d.attempts,0),COALESCE(d.last_error,'') FROM alert_events e LEFT JOIN alert_deliveries d ON d.event_id=e.id AND d.tenant_id=e.tenant_id WHERE e.tenant_id=? ORDER BY e.occurred_at DESC,e.id DESC LIMIT 200`, identity(r.Context()).TenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +180,7 @@ func (a *application) alertEvents(_ http.ResponseWriter, r *http.Request) (any, 
 	for rows.Next() {
 		var e alertEvent
 		var ms int64
-		if err := rows.Scan(&e.ID, &e.RuleID, &e.State, &e.Value, &ms, &e.Detail); err != nil {
+		if err := rows.Scan(&e.ID, &e.RuleID, &e.State, &e.Value, &ms, &e.Detail, &e.DeliveryStatus, &e.DeliveryAttempts, &e.DeliveryError); err != nil {
 			return nil, err
 		}
 		e.OccurredAt = time.UnixMilli(ms).UTC()
