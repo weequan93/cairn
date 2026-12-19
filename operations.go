@@ -57,6 +57,9 @@ func (a *application) observeHTTP(next http.Handler) http.Handler {
 }
 
 func (s *store) maintenance(ctx context.Context, periodic bool) error {
+	if err := s.assertWriterLease(); err != nil {
+		return err
+	}
 	if !s.maintenanceMu.TryLock() {
 		return nil
 	}
@@ -218,6 +221,12 @@ func (a *application) metrics(w http.ResponseWriter, r *http.Request) {
 	metric("wal_bytes", "gauge", size)
 	metric("truncated_total", "counter", m.truncated.Load())
 	metric("wal_segments", "gauge", count)
+	leaseHealthy := 0
+	if a.assertWriterLease() == nil {
+		leaseHealthy = 1
+	}
+	metric("writer_lease_healthy", "gauge", leaseHealthy)
+	metric("writer_epoch", "gauge", a.writerEpoch)
 	mirrored, healthy := 0, 0
 	if a.mirror != nil {
 		mirrored = 1
