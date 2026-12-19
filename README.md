@@ -4,7 +4,7 @@ Cairn is a single-writer log server for people and AI agents. One Go executable 
 
 [中文运行指南](docs/09-operations.md) · [接入手册](docs/10-collectors.md) · [API 与 MCP](docs/12-api.md) · [测试与实测结果](docs/11-evaluation.md) · [需求与设计复核](docs/13-requirements-review.md) · [扩展平台路线](docs/14-scale-and-platform-roadmap.md) · [原始方案](docs/README.md)
 
-**Upgrading to 0.2.3** keeps the same SQLite catalog schema (6) as 0.2.1 and 0.2.2. Stop the previous server, use its binary to back up and verify the data, and retain the old configuration and password file separately. A rollback needs the previous binary and a matching pre-upgrade backup. See the [upgrade guide](docs/09-operations.md).
+**Upgrading to 0.2.3** forwards the SQLite catalog through the current schema migrations, including tenant-scoped traffic, parser traffic, and key-usage tables. Stop the previous server, use its binary to back up and verify the data, and retain the old configuration and password file separately. A rollback needs the previous binary and a matching pre-upgrade backup. See the [upgrade guide](docs/09-operations.md).
 
 ## Run locally
 
@@ -45,7 +45,7 @@ For Linux AMD64, use the `linux-amd64` filename in the two download commands and
 
 ### Upgrade to v0.2.3
 
-The SQLite catalog schema remains version 6. Stop the old server before upgrading. Use the old binary to create and verify a backup, and keep the old binary, configuration, `data/admin.password`, and backup together.
+The SQLite catalog is migrated forward to the current version on first startup. Stop the old server before upgrading. Use the old binary to create and verify a backup, and keep the old binary, configuration, `data/admin.password`, and backup together.
 
 ```sh
 ./cairn backup -data ./data -out ./backup-before-0.2.3
