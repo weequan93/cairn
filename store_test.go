@@ -99,6 +99,12 @@ func TestSQLiteLeaseStoreFencesSupersededToken(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	leases := sqliteLeaseStore{db: s.catalog}
 	first := s.writerLease
+	if _, err := leases.Acquire(); err == nil {
+		t.Fatal("active lease takeover accepted")
+	}
+	if _, err := s.catalog.Exec("UPDATE writer_leases SET heartbeat_at=?", time.Now().Add(-leaseTTL-time.Second).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
 	second, err := leases.Acquire()
 	if err != nil {
 		t.Fatal(err)
@@ -110,6 +116,20 @@ func TestSQLiteLeaseStoreFencesSupersededToken(t *testing.T) {
 		t.Fatal("superseded lease heartbeat accepted")
 	}
 	if err := leases.Heartbeat(second); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSQLiteLeaseStoreRejectsActiveOwnerAndAllowsExpiredOwner(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	leases := sqliteLeaseStore{db: s.catalog}
+	if _, err := leases.Acquire(); err == nil {
+		t.Fatal("active lease takeover accepted")
+	}
+	if _, err := s.catalog.Exec("UPDATE writer_leases SET heartbeat_at=?", time.Now().Add(-leaseTTL-time.Second).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := leases.Acquire(); err != nil {
 		t.Fatal(err)
 	}
 }

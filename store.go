@@ -191,7 +191,7 @@ func openWithMirror(dir string, cfg archiveConfig, remote archive, mirror string
 }
 
 func (s *store) acquireWriterLease() error {
-	token, err := (sqliteLeaseStore{db: s.catalog}).Acquire()
+	token, err := (sqliteLeaseStore{db: s.catalog, allowActive: true}).Acquire()
 	s.writerLease = token
 	return err
 }
@@ -201,6 +201,9 @@ func (s *store) assertWriterLease() error {
 }
 
 func (s *store) close() {
+	if s.writerLease.Owner != "" && s.catalog != nil {
+		_ = (sqliteLeaseStore{db: s.catalog}).Release(s.writerLease)
+	}
 	if s.mirror != nil {
 		s.mirror.lock.Close()
 	}
