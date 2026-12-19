@@ -95,7 +95,7 @@ func (a *application) parserPreview(_ http.ResponseWriter, r *http.Request) (any
 const parserFields = `SELECT p.id,p.name,p.service,p.source_id,p.current_version,p.active_version,p.updated_at,v.spec,v.tested,v.passed,
  COALESCE((SELECT SUM(accepted) FROM parser_traffic WHERE parser_id=p.id AND tenant_id=p.tenant_id AND minute>unixepoch()/60-1440),0),
  COALESCE((SELECT SUM(failed) FROM parser_traffic WHERE parser_id=p.id AND tenant_id=p.tenant_id AND minute>unixepoch()/60-1440),0)
- FROM parsers p JOIN parser_versions v ON v.parser_id=p.id AND v.version=p.current_version `
+ FROM parsers p JOIN parser_versions v ON v.parser_id=p.id AND v.tenant_id=p.tenant_id AND v.version=p.current_version `
 
 func parserPassed(tested, passed int) bool { return tested > 0 && passed*100 >= 95*tested }
 func scanParser(row scanner) (parserItem, error) {

@@ -63,7 +63,7 @@ func (a *application) reparse(w http.ResponseWriter, r *http.Request) (any, erro
 	var service, source, raw string
 	id := r.PathValue("id")
 	err := a.catalog.QueryRowContext(ctx, `SELECT p.service,p.source_id,v.spec FROM parsers p
-        JOIN parser_versions v ON v.parser_id=p.id WHERE p.id=? AND v.version=?`, id, in.Version).Scan(&service, &source, &raw)
+		JOIN parser_versions v ON v.parser_id=p.id AND v.tenant_id=p.tenant_id WHERE p.id=? AND p.tenant_id=? AND v.version=?`, id, identity(ctx).TenantID, in.Version).Scan(&service, &source, &raw)
 	if err != nil {
 		return nil, err
 	}
