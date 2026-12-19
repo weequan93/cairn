@@ -30,6 +30,8 @@ func (a *application) controls(mux *http.ServeMux) {
 	a.api(mux, "PUT /api/v1/quota", true, a.updateTenantQuota)
 	a.api(mux, "GET /api/v1/billing", true, a.billing)
 	a.api(mux, "PUT /api/v1/billing/prices", true, a.updateBillingPrice)
+	a.api(mux, "GET /api/v1/members", true, a.members)
+	a.api(mux, "PUT /api/v1/members/{subject}", true, a.addMember)
 	a.api(mux, "GET /api/v1/alerts", true, a.alertRules)
 	a.api(mux, "POST /api/v1/alerts", true, a.createAlertRule)
 	a.api(mux, "GET /api/v1/alerts/events", true, a.alertEvents)

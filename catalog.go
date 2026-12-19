@@ -173,7 +173,7 @@ func (s *store) openCatalog() error {
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 11 {
+	if version > 12 {
 		return fmt.Errorf("unsupported catalog schema v%d", version)
 	}
 	if version == 1 {
@@ -295,7 +295,15 @@ INSERT OR IGNORE INTO tenant_quotas(tenant_id,updated_at) VALUES('tenant_default
 			return err
 		}
 	}
-	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS usage_events(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', occurred_at INTEGER NOT NULL, metric TEXT NOT NULL, quantity INTEGER NOT NULL, source TEXT NOT NULL, UNIQUE(tenant_id, occurred_at, metric, source)); CREATE INDEX IF NOT EXISTS usage_by_tenant_time ON usage_events(tenant_id, occurred_at, metric)`); err != nil {
+	if version > 0 && version < 12 {
+		if err = inTx(db, func(tx *sql.Tx) error {
+			_, err := tx.Exec(`CREATE TABLE IF NOT EXISTS tenant_memberships(tenant_id TEXT NOT NULL, subject TEXT NOT NULL, role TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(tenant_id,subject)); INSERT OR IGNORE INTO tenant_memberships(tenant_id,subject,role,created_at) VALUES('tenant_default','admin','owner',unixepoch()*1000); PRAGMA user_version=12`)
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS usage_events(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', occurred_at INTEGER NOT NULL, metric TEXT NOT NULL, quantity INTEGER NOT NULL, source TEXT NOT NULL, UNIQUE(tenant_id, occurred_at, metric, source)); CREATE INDEX IF NOT EXISTS usage_by_tenant_time ON usage_events(tenant_id, occurred_at, metric); CREATE TABLE IF NOT EXISTS tenant_memberships(tenant_id TEXT NOT NULL, subject TEXT NOT NULL, role TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(tenant_id,subject)); INSERT OR IGNORE INTO tenant_memberships(tenant_id,subject,role,created_at) VALUES('tenant_default','admin','owner',unixepoch()*1000)`); err != nil {
 		return err
 	}
 	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS alert_rules(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', name TEXT NOT NULL, metric TEXT NOT NULL, window_minutes INTEGER NOT NULL, threshold INTEGER NOT NULL, recovery INTEGER NOT NULL DEFAULT 0, cooldown_minutes INTEGER NOT NULL DEFAULT 15, severity TEXT NOT NULL DEFAULT 'warning', enabled INTEGER NOT NULL DEFAULT 1, webhook_url TEXT NOT NULL DEFAULT '', webhook_secret TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, UNIQUE(tenant_id,name)); CREATE TABLE IF NOT EXISTS alert_events(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', rule_id TEXT NOT NULL, state TEXT NOT NULL, value INTEGER NOT NULL, occurred_at INTEGER NOT NULL, detail TEXT NOT NULL DEFAULT '', UNIQUE(tenant_id,rule_id,state,occurred_at)); CREATE INDEX IF NOT EXISTS alerts_by_tenant ON alert_rules(tenant_id,enabled); CREATE TABLE IF NOT EXISTS alert_deliveries(event_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', attempts INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', last_error TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL)`); err != nil {

@@ -5,6 +5,12 @@ CREATE TABLE IF NOT EXISTS tenants (
     status TEXT NOT NULL DEFAULT 'active'
 );
 INSERT OR IGNORE INTO tenants(id,name,created_at) VALUES('tenant_default','Default',unixepoch()*1000);
+CREATE TABLE IF NOT EXISTS tenant_memberships (
+    tenant_id TEXT NOT NULL REFERENCES tenants(id), subject TEXT NOT NULL,
+    role TEXT NOT NULL CHECK(role IN ('owner','admin','operator','viewer')),
+    created_at INTEGER NOT NULL, PRIMARY KEY(tenant_id,subject)
+);
+INSERT OR IGNORE INTO tenant_memberships(tenant_id,subject,role,created_at) VALUES('tenant_default','admin','owner',unixepoch()*1000);
 CREATE TABLE IF NOT EXISTS tenant_quotas (
     tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),
     events_monthly INTEGER NOT NULL DEFAULT 0,
@@ -126,4 +132,4 @@ CREATE TABLE IF NOT EXISTS alert_deliveries (
     event_id TEXT PRIMARY KEY REFERENCES alert_events(id), tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id),
     attempts INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', last_error TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL
 );
-PRAGMA user_version = 11;
+PRAGMA user_version = 12;
