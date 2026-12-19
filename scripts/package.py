@@ -99,6 +99,7 @@ scripts/local_ollama.py
 scripts/smoke.py
 scripts/test_agent_eval.py
 scripts/test_assistant.py
+scripts/cost_baseline.py
 deploy/config.example.json
 deploy/vector/cairn-vector.service
 deploy/vector/http.yaml
