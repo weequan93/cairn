@@ -30,6 +30,10 @@ make network
 ```
 
 - `check` 运行 Go 测试、格式检查、`go vet`、样例配置语法及脚本检查，以及无模型的协议测试。`race` 打开 Go 竞态检测器。`docs` 重建官网文档与内置手册，并检查本地链接、锚点及离线资源。
+
+### v0.2.3 发布包验收
+
+从 [v0.2.3 Release](https://github.com/weequan93/cairn/releases/tag/v0.2.3) 下载与主机匹配的归档和 `.sha256` 文件。macOS Apple Silicon 使用 `darwin-arm64`，64 位 ARM Linux 使用 `linux-arm64`，x86-64 Linux 使用 `linux-amd64`。验证后解压，运行 `./cairn version`，再按 README 的安装步骤启动。升级已有项目前，使用旧二进制执行 `backup` 和 `verify`，保留配置、密码文件和升级前备份。升级后检查 `/readyz`、已有查询和一条新写入。回滚只能使用旧二进制和升级前备份。
 - `quickstart` 在空目录验证初始密码的权限、管理员登录、数据源和只读密钥，以及 README 中实际的 curl 写入与查询命令。随后重启、重试、备份、压实并启动副本，确认密码独立且原日志只出现一次。此项为自动化测试。另从 5 个独立场景页面提取命令，实际发送 HTTP、Loki、Bulk、文件导入和 Syslog 数据，并核对来源与接收计数。
 - `smoke` 对一个旧 SQLite 表执行包含缺失列的查询，写入异常、堆栈关联和请求记录，中止程序、重启、重放，最后通过四个 MCP 工具核对诊断。
 - 源码仓库中可运行 `make package`，再执行 `python3 scripts/test_package.py dist/cairn-0.2.3-darwin-arm64.tar.gz` 检查本机生成的压缩包。替换为实际平台文件名。该脚本会运行包内程序及示例，请只传入自己构建的可信文件。测试通过 `make package-linux` 构建的包时，可在命令末尾加 `--docker-image cairn:verification`，使用本地容器进行验证。需要当前终端可以直接访问 Go 工具与模块缓存。

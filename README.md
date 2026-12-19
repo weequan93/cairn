@@ -19,6 +19,47 @@ go build -o cairn .
 
 Open [the console](http://127.0.0.1:4318/console/) and sign in as `admin`. On a local first run, Cairn creates a random password in `data/admin.password` with mode `0600`. The startup log gives the actual address, data directory and password file path. Keep the directory private on a persistent disk. Stop with Ctrl+C. Run `./cairn help` for commands or `./cairn help upload` for file import options.
 
+### Install the v0.2.3 release package
+
+Download the archive for the machine architecture from the [v0.2.3 release](https://github.com/weequan93/cairn/releases/tag/v0.2.3), verify its checksum, then extract it into a private directory. The three supported archives are `darwin-arm64` for Apple Silicon macOS, `linux-arm64` for 64-bit ARM Linux, and `linux-amd64` for x86-64 Linux. Linux packages require a compatible glibc and libstdc++ runtime built on Debian 13.
+
+```sh
+# macOS Apple Silicon
+curl -LO https://github.com/weequan93/cairn/releases/download/v0.2.3/cairn-0.2.3-darwin-arm64.tar.gz
+curl -LO https://github.com/weequan93/cairn/releases/download/v0.2.3/cairn-0.2.3-darwin-arm64.tar.gz.sha256
+shasum -a 256 -c cairn-0.2.3-darwin-arm64.tar.gz.sha256
+mkdir -p cairn-0.2.3 && tar -xzf cairn-0.2.3-darwin-arm64.tar.gz -C cairn-0.2.3 --strip-components=1
+
+# Linux ARM64 or Linux AMD64
+curl -LO https://github.com/weequan93/cairn/releases/download/v0.2.3/cairn-0.2.3-linux-arm64.tar.gz
+curl -LO https://github.com/weequan93/cairn/releases/download/v0.2.3/cairn-0.2.3-linux-arm64.tar.gz.sha256
+sha256sum -c cairn-0.2.3-linux-arm64.tar.gz.sha256
+mkdir -p cairn-0.2.3 && tar -xzf cairn-0.2.3-linux-arm64.tar.gz -C cairn-0.2.3 --strip-components=1
+
+cd cairn-0.2.3
+./cairn version
+./cairn
+```
+
+For Linux AMD64, use the `linux-amd64` filename in the two download commands and checksum command. Open `http://127.0.0.1:4318/console/`. The first-run administrator password is written to `data/admin.password` with mode `0600`.
+
+### Upgrade to v0.2.3
+
+The SQLite catalog schema remains version 6. Stop the old server before upgrading. Use the old binary to create and verify a backup, and keep the old binary, configuration, `data/admin.password`, and backup together.
+
+```sh
+./cairn backup -data ./data -out ./backup-before-0.2.3
+./cairn verify -data ./backup-before-0.2.3
+```
+
+Replace the executable with the matching v0.2.3 archive, then start it against the existing data directory and verify readiness and an existing query. Rollback requires the old binary and the matching pre-upgrade backup. An older binary must not open a directory that has been upgraded.
+
+```sh
+./cairn -data ./data
+curl -fsS http://127.0.0.1:4318/readyz
+./cairn verify -data ./data
+```
+
 This workspace also supports `make build` using the project-local Go toolchain when present. To use that toolchain directly, run `export PATH="$PWD/.tools/go/bin:$PATH" GOPATH="$PWD/.tools/gopath" GOCACHE="$PWD/.tools/cache"` in the repository root.
 
 1. On **概览**, choose **添加第一个数据源**. Select **HTTP / curl**, set the service to `payments` and save the one-time write token.
