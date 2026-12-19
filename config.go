@@ -28,6 +28,7 @@ type configuration struct {
 	Project        string          `json:"project"`
 	Environment    string          `json:"environment"`
 	PublicURL      string          `json:"public_url"`
+	OIDC           oidcConfig      `json:"oidc"`
 	Cert           string          `json:"tls_cert"`
 	Key            string          `json:"tls_key"`
 	Insecure       bool            `json:"allow_http"`
@@ -39,6 +40,14 @@ type configuration struct {
 	Archive        archiveConfig   `json:"storage"`
 	Output         string          `json:"-"`
 	Selection      string          `json:"-"`
+}
+
+type oidcConfig struct {
+	Issuer       string `json:"issuer"`
+	Audience     string `json:"audience"`
+	ClientID     string `json:"client_id"`
+	RedirectURL  string `json:"redirect_url"`
+	ClientSecret string `json:"-"`
 }
 
 func env(name string, defaultValue string) string {
@@ -94,6 +103,7 @@ func parseConfig(command string, args []string) (configuration, error) {
 	} {
 		*to = env(name, *to)
 	}
+	cfg.OIDC.ClientSecret = env("OIDC_CLIENT_SECRET", "")
 	for name, to := range map[string]*int{
 		"PORT": &cfg.Port, "GRPC_PORT": &cfg.GRPC, "SYSLOG_UDP": &cfg.SyslogUDP, "SYSLOG_TCP": &cfg.SyslogTCP, "SYSLOG_TLS": &cfg.SyslogTLS,
 		"LATE_MINUTES": &cfg.LateMinutes, "HOT_MINUTES": &cfg.Archive.HotMinutes, "CACHE_MB": &cfg.Archive.CacheMB,
@@ -151,6 +161,20 @@ func parseConfig(command string, args []string) (configuration, error) {
 			return cfg, errors.New("public_url must be an HTTP(S) origin")
 		}
 		cfg.PublicURL = strings.TrimRight(cfg.PublicURL, "/")
+	}
+	if cfg.OIDC.Issuer != "" || cfg.OIDC.Audience != "" || cfg.OIDC.ClientID != "" || cfg.OIDC.RedirectURL != "" || cfg.OIDC.ClientSecret != "" {
+		if cfg.OIDC.Issuer == "" || cfg.OIDC.Audience == "" || cfg.OIDC.ClientID == "" || cfg.OIDC.RedirectURL == "" || cfg.OIDC.ClientSecret == "" {
+			return cfg, errors.New("OIDC requires issuer, audience, client_id, redirect_url and CAIRN_OIDC_CLIENT_SECRET")
+		}
+		issuer, err := url.Parse(cfg.OIDC.Issuer)
+		if err != nil || issuer.Scheme != "https" || issuer.Host == "" || issuer.User != nil || issuer.RawQuery != "" || issuer.Fragment != "" {
+			return cfg, errors.New("oidc.issuer must be an HTTPS origin")
+		}
+		redirect, err := url.Parse(cfg.OIDC.RedirectURL)
+		loopback := redirect.Scheme == "http" && (redirect.Hostname() == "127.0.0.1" || redirect.Hostname() == "localhost")
+		if err != nil || redirect.Host == "" || redirect.Scheme != "https" && !loopback || redirect.User != nil || redirect.RawQuery != "" || redirect.Fragment != "" {
+			return cfg, errors.New("oidc.redirect_url must be an HTTPS callback or loopback HTTP callback")
+		}
 	}
 	return cfg, nil
 }
