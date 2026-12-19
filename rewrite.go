@@ -406,29 +406,30 @@ func (s *store) removeRetired(ctx context.Context, p part) error {
 
 func (s *store) finishDeletions() error {
 	return inTx(s.catalog, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT id FROM deletions d WHERE status!='completed'
-   AND NOT EXISTS (SELECT 1 FROM deletion_files f WHERE f.deletion_id=d.id)`)
+		rows, err := tx.Query(`SELECT id,tenant_id FROM deletions d WHERE status!='completed'
+	   AND NOT EXISTS (SELECT 1 FROM deletion_files f WHERE f.deletion_id=d.id AND f.tenant_id=d.tenant_id)`)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
-		var ids []string
+		type completedDeletion struct{ id, tenant string }
+		var ids []completedDeletion
 		for rows.Next() {
-			var id string
-			if err = rows.Scan(&id); err != nil {
+			var item completedDeletion
+			if err = rows.Scan(&item.id, &item.tenant); err != nil {
 				return err
 			}
-			ids = append(ids, id)
+			ids = append(ids, item)
 		}
 		if err = rows.Err(); err != nil {
 			return err
 		}
 		rows.Close()
-		for _, id := range ids {
-			if _, err = tx.Exec("UPDATE deletions SET status='completed', completed_at=? WHERE id=?", time.Now().UnixMilli(), id); err != nil {
+		for _, item := range ids {
+			if _, err = tx.Exec("UPDATE deletions SET status='completed', completed_at=? WHERE id=? AND tenant_id=?", time.Now().UnixMilli(), item.id, item.tenant); err != nil {
 				return err
 			}
-			if err = logAction(tx, principal{}, "deletion_complete", id, "Retired objects removed"); err != nil {
+			if err = logAction(tx, principal{TenantID: item.tenant}, "deletion_complete", item.id, "Retired objects removed"); err != nil {
 				return err
 			}
 		}

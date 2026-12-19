@@ -233,8 +233,8 @@ func (a *application) createDeletion(_ http.ResponseWriter, r *http.Request) (an
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	err = inTx(a.catalog, func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`INSERT INTO deletions(id,predicate,status,created_by,created_at,hidden_at,matched_files,matched_bytes,matched_rows)
-  VALUES(?,?,'registered',?,?,?,?,?,?)`, d.ID, string(raw), d.Actor, now.UnixMilli(), now.UnixMilli(), d.Files, d.Bytes, d.Rows); err != nil {
+		if _, err := tx.Exec(`INSERT INTO deletions(id,tenant_id,predicate,status,created_by,created_at,hidden_at,matched_files,matched_bytes,matched_rows)
+	VALUES(?,?,?,'registered',?,?,?,?,?,?)`, d.ID, actor.TenantID, string(raw), d.Actor, now.UnixMilli(), now.UnixMilli(), d.Files, d.Bytes, d.Rows); err != nil {
 			return err
 		}
 		if err := logAction(tx, actor, "deletion_register", d.ID, string(raw)); err != nil {
@@ -245,10 +245,10 @@ func (a *application) createDeletion(_ http.ResponseWriter, r *http.Request) (an
 			if err != nil {
 				return err
 			}
-			if _, err = tx.Exec("INSERT INTO deletion_files(deletion_id,path,hidden_ids) VALUES(?,?,?)", d.ID, path, string(data)); err != nil {
+			if _, err = tx.Exec("INSERT INTO deletion_files(deletion_id,tenant_id,path,hidden_ids) VALUES(?,?,?,?)", d.ID, actor.TenantID, path, string(data)); err != nil {
 				return err
 			}
-			if _, err = tx.Exec("UPDATE sources SET first_log='' WHERE first_log IN (SELECT value FROM json_each(?))", string(data)); err != nil {
+			if _, err = tx.Exec("UPDATE sources SET first_log='' WHERE tenant_id=? AND first_log IN (SELECT value FROM json_each(?))", actor.TenantID, string(data)); err != nil {
 				return err
 			}
 		}
@@ -275,7 +275,7 @@ func (a *application) deletions(_ http.ResponseWriter, r *http.Request) (any, er
 	}
 	id := r.PathValue("id")
 	rows, err := a.catalog.Query(`SELECT id,predicate,status,created_by,created_at,hidden_at,completed_at,matched_files,matched_bytes,matched_rows
- FROM deletions WHERE (?='' OR id=?) ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`, id, id, limit+1, offset)
+ FROM deletions WHERE tenant_id=? AND (?='' OR id=?) ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`, identity(r.Context()).TenantID, id, id, limit+1, offset)
 	if err != nil {
 		return nil, err
 	}

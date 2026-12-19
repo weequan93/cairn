@@ -45,6 +45,30 @@ func TestDeletionDuringArchiveInterruption(t *testing.T) {
 	exerciseRemoteDeletion(t, archiveConfig{Type: "minio", Bucket: "test"}, bucketFixture())
 }
 
+func TestDeletionIsTenantScoped(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	_, c := adminApp(t, s)
+	if _, err := s.catalog.Exec("INSERT INTO tenants(id,name,status,created_at) VALUES('tenant_other','Other','active',?)", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range []struct{ id, tenant string }{{"del_default", "tenant_default"}, {"del_other", "tenant_other"}} {
+		if _, err := s.catalog.Exec("INSERT INTO deletions(id,tenant_id,predicate,status,created_by,created_at,hidden_at,matched_files,matched_bytes,matched_rows) VALUES(?,?,?,'completed','test',?,?,?,?,?)", item.id, item.tenant, `{}`, time.Now().UnixMilli(), time.Now().UnixMilli(), 0, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := c.request("GET", "deletions", nil)
+	if len(out["items"].([]any)) != 1 {
+		t.Fatal(out)
+	}
+	var tenant string
+	if err := s.catalog.QueryRow("SELECT tenant_id FROM deletions WHERE id='del_default'").Scan(&tenant); err != nil {
+		t.Fatal(err)
+	}
+	if tenant != "tenant_default" {
+		t.Fatalf("deletion tenant: %s", tenant)
+	}
+}
+
 func exerciseRemoteDeletion(t *testing.T, cfg archiveConfig, bucket archive) {
 	t.Helper()
 	ctx := t.Context()
