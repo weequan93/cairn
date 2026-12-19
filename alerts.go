@@ -20,6 +20,15 @@ type alertRule struct {
 	CreatedAt       time.Time `json:"created_at"`
 }
 
+type alertEvent struct {
+	ID         string    `json:"id"`
+	RuleID     string    `json:"rule_id"`
+	State      string    `json:"state"`
+	Value      int64     `json:"value"`
+	OccurredAt time.Time `json:"occurred_at"`
+	Detail     string    `json:"detail"`
+}
+
 func (a *application) createAlertRule(_ http.ResponseWriter, r *http.Request) (any, error) {
 	var in alertRule
 	if err := bodyJSON(r, &in); err != nil {
@@ -85,4 +94,31 @@ func (a *application) evaluateAlert(tenant, ruleID string, now time.Time) (strin
 	}
 	_, err := a.catalog.Exec(`INSERT OR IGNORE INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES(?,?,?,?,?,?,?)`, newID("alert_event"), tenant, ruleID, state, value, now.UnixMilli(), fmt.Sprintf("%s=%d", metric, value))
 	return state, value, err
+}
+
+func (a *application) alertEvents(_ http.ResponseWriter, r *http.Request) (any, error) {
+	rows, err := a.catalog.Query(`SELECT id,rule_id,state,value,occurred_at,detail FROM alert_events WHERE tenant_id=? ORDER BY occurred_at DESC,id DESC LIMIT 200`, identity(r.Context()).TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []alertEvent{}
+	for rows.Next() {
+		var e alertEvent
+		var ms int64
+		if err := rows.Scan(&e.ID, &e.RuleID, &e.State, &e.Value, &ms, &e.Detail); err != nil {
+			return nil, err
+		}
+		e.OccurredAt = time.UnixMilli(ms).UTC()
+		out = append(out, e)
+	}
+	return map[string]any{"items": out}, rows.Err()
+}
+
+func (a *application) evaluateAlertHTTP(_ http.ResponseWriter, r *http.Request) (any, error) {
+	state, value, err := a.evaluateAlert(identity(r.Context()).TenantID, r.PathValue("id"), time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"state": state, "value": value, "evaluated_at": time.Now().UTC()}, nil
 }

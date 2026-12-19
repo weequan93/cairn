@@ -29,6 +29,10 @@ func TestTenantAlertRulesAndEvaluation(t *testing.T) {
 	if err := s.catalog.QueryRow("SELECT tenant_id,state FROM alert_events WHERE rule_id=?", id).Scan(new(string), new(string)); err != nil {
 		t.Fatal(err)
 	}
+	events := c.request("GET", "alerts/events", nil)
+	if len(events["items"].([]any)) != 1 {
+		t.Fatalf("unexpected alert events: %#v", events)
+	}
 	if _, err := s.catalog.Exec("DELETE FROM usage_events WHERE tenant_id=?", "tenant_default"); err != nil {
 		t.Fatal(err)
 	}
