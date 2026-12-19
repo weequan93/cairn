@@ -24,6 +24,7 @@ docs/10-collectors.md
 docs/11-evaluation.md
 docs/12-api.md
 docs/13-requirements-review.md
+docs/14-scale-and-platform-roadmap.md
 docs/connect-http.md
 docs/connect-server.md
 docs/connect-docker.md

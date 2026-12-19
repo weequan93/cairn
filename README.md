@@ -2,7 +2,7 @@
 
 Cairn is a single-writer log server for people and AI agents. One Go executable serves the Chinese [operator console](console/), HTTP APIs, and four read-only MCP tools. It stores UTC hourly partitions as Zstd Parquet, keeps the catalog in SQLite, and uses embedded DuckDB to query local or S3-compatible storage.
 
-[中文运行指南](docs/09-operations.md) · [接入手册](docs/10-collectors.md) · [API 与 MCP](docs/12-api.md) · [测试与实测结果](docs/11-evaluation.md) · [需求与设计复核](docs/13-requirements-review.md) · [原始方案](docs/README.md)
+[中文运行指南](docs/09-operations.md) · [接入手册](docs/10-collectors.md) · [API 与 MCP](docs/12-api.md) · [测试与实测结果](docs/11-evaluation.md) · [需求与设计复核](docs/13-requirements-review.md) · [扩展平台路线](docs/14-scale-and-platform-roadmap.md) · [原始方案](docs/README.md)
 
 **Upgrading to 0.2.3** keeps the same SQLite catalog schema (6) as 0.2.1 and 0.2.2. Stop the previous server, use its binary to back up and verify the data, and retain the old configuration and password file separately. A rollback needs the previous binary and a matching pre-upgrade backup. See the [upgrade guide](docs/09-operations.md).
 
