@@ -14,7 +14,12 @@ type tenantRecord struct {
 }
 
 func (a *application) tenants(_ http.ResponseWriter, r *http.Request) (any, error) {
-	rows, err := a.catalog.Query("SELECT id,name,status,created_at FROM tenants ORDER BY created_at,id")
+	p := identity(r.Context())
+	query, args := "SELECT id,name,status,created_at FROM tenants ORDER BY created_at,id", []any{}
+	if !p.PlatformAdmin {
+		query, args = "SELECT id,name,status,created_at FROM tenants WHERE id=? ORDER BY created_at,id", []any{p.TenantID}
+	}
+	rows, err := a.catalog.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -33,7 +38,7 @@ func (a *application) tenants(_ http.ResponseWriter, r *http.Request) (any, erro
 }
 
 func (a *application) createTenant(_ http.ResponseWriter, r *http.Request) (any, error) {
-	if p := identity(r.Context()); p.Type != "admin" && p.Type != "owner" {
+	if p := identity(r.Context()); !p.PlatformAdmin {
 		return nil, forbidden()
 	}
 	var in tenantRecord
@@ -61,7 +66,7 @@ func (a *application) createTenant(_ http.ResponseWriter, r *http.Request) (any,
 }
 
 func (a *application) updateTenant(_ http.ResponseWriter, r *http.Request) (any, error) {
-	if p := identity(r.Context()); p.Type != "admin" && p.Type != "owner" {
+	if p := identity(r.Context()); !p.PlatformAdmin {
 		return nil, forbidden()
 	}
 	var in struct {

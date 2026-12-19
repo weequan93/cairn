@@ -1,6 +1,13 @@
 package main
 
-import "testing"
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
 
 func TestTenantCreationInitializesQuota(t *testing.T) {
 	s := testStore(t, t.TempDir())
@@ -38,5 +45,33 @@ func TestTenantStatusLifecycle(t *testing.T) {
 	var n int
 	if err := s.catalog.QueryRow("SELECT count(*) FROM audit_log WHERE action='tenant_status_update' AND object='tenant_lifecycle'").Scan(&n); err != nil || n != 2 {
 		t.Fatal(n, err)
+	}
+}
+
+func TestTenantAdminCannotManageOtherTenants(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a := newApplication(s, appOptions{})
+	if _, err := s.catalog.Exec("INSERT INTO tenants(id,name,status,created_at) VALUES('tenant_a','Tenant A','active',?),('tenant_b','Tenant B','active',?)", time.Now().UnixMilli(), time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	sid := randomText(32)
+	a.sessions[digest(sid)] = &session{role: "admin", tenant: "tenant_a", csrf: "csrf", issued: time.Now(), used: time.Now()}
+	h := a.routes()
+	r := httptest.NewRequest("GET", "http://127.0.0.1/api/v1/tenants", nil)
+	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: sid})
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	var out map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || len(out["items"].([]any)) != 1 {
+		t.Fatalf("tenant scope: %d %s", w.Code, w.Body.String())
+	}
+	r = httptest.NewRequest("PUT", "http://127.0.0.1/api/v1/tenants/tenant_b", strings.NewReader(`{"status":"suspended"}`))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("X-Cairn-CSRF", "csrf")
+	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: sid})
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != 403 {
+		t.Fatalf("cross-tenant update status: %d %s", w.Code, w.Body.String())
 	}
 }

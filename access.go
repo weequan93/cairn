@@ -88,6 +88,7 @@ type principal struct {
 	Services                                    []string
 	Since                                       time.Time
 	Rate                                        int
+	PlatformAdmin                               bool
 }
 
 func (p principal) allows(service string) bool {
@@ -97,6 +98,7 @@ func (p principal) allows(service string) bool {
 type session struct {
 	role, csrf   string
 	tenant       string
+	platform     bool
 	issued, used time.Time
 }
 
@@ -296,7 +298,7 @@ func (a *application) login(w http.ResponseWriter, r *http.Request) (any, error)
 	}
 	sid := randomText(32)
 	now := time.Now()
-	p := principal{ID: in.Username, Type: in.Username, TenantID: "tenant_default", CSRF: randomText(32), IP: ip}
+	p := principal{ID: in.Username, Type: in.Username, TenantID: "tenant_default", CSRF: randomText(32), IP: ip, PlatformAdmin: in.Username == "admin"}
 	if err := logAction(a.catalog, p, "login", p.ID, "Signed in"); err != nil {
 		return nil, err
 	}
@@ -313,7 +315,7 @@ func (a *application) login(w http.ResponseWriter, r *http.Request) (any, error)
 	if previous, err := r.Cookie(sessionCookie); err == nil {
 		delete(a.sessions, digest(previous.Value))
 	}
-	a.sessions[digest(sid)] = &session{role: p.Type, tenant: p.TenantID, csrf: p.CSRF, issued: now, used: now}
+	a.sessions[digest(sid)] = &session{role: p.Type, tenant: p.TenantID, platform: p.PlatformAdmin, csrf: p.CSRF, issued: now, used: now}
 	http.SetCookie(w, a.cookie(r, sid, int(sessionLifetime.Seconds())))
 	return a.sessionInfo(p), nil
 }
@@ -356,7 +358,7 @@ func (a *application) checkSession(r *http.Request, admin bool) (principal, erro
 	if tenant == "" {
 		tenant = "tenant_default"
 	}
-	p := principal{ID: sess.role, Type: sess.role, TenantID: tenant, IP: ipOf(r.RemoteAddr), CSRF: sess.csrf}
+	p := principal{ID: sess.role, Type: sess.role, TenantID: tenant, IP: ipOf(r.RemoteAddr), CSRF: sess.csrf, PlatformAdmin: sess.platform}
 	if err := a.requireActiveTenant(p); err != nil {
 		return principal{}, err
 	}
