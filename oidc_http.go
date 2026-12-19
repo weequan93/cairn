@@ -104,15 +104,19 @@ func (a *application) oidcCallback(w http.ResponseWriter, r *http.Request) (any,
 	if err != nil {
 		return nil, failure(401, "OIDC_TOKEN", "OIDC token validation failed", "Restart the sign-in flow.")
 	}
+	tenant := claims.Tenant
+	if tenant == "" {
+		tenant = "tenant_default"
+	}
 	var role string
-	if err := a.catalog.QueryRow("SELECT role FROM tenant_memberships WHERE tenant_id=? AND subject=?", "tenant_default", claims.Subject).Scan(&role); err != nil {
+	if err := a.catalog.QueryRow("SELECT role FROM tenant_memberships WHERE tenant_id=? AND subject=?", tenant, claims.Subject).Scan(&role); err != nil {
 		return nil, forbidden()
 	}
-	p := principal{ID: claims.Subject, Type: role, TenantID: "tenant_default", IP: ipOf(r.RemoteAddr), CSRF: randomText(32)}
+	p := principal{ID: claims.Subject, Type: role, TenantID: tenant, IP: ipOf(r.RemoteAddr), CSRF: randomText(32)}
 	sid := randomText(32)
 	now := time.Now()
 	a.sessionMu.Lock()
-	a.sessions[digest(sid)] = &session{role: role, csrf: p.CSRF, issued: now, used: now}
+	a.sessions[digest(sid)] = &session{role: role, tenant: tenant, csrf: p.CSRF, issued: now, used: now}
 	a.sessionMu.Unlock()
 	http.SetCookie(w, a.cookie(r, sid, int(sessionLifetime.Seconds())))
 	_ = logAction(a.catalog, p, "oidc_login", claims.Subject, "OIDC sign-in")

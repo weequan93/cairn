@@ -96,6 +96,7 @@ func (p principal) allows(service string) bool {
 
 type session struct {
 	role, csrf   string
+	tenant       string
 	issued, used time.Time
 }
 
@@ -250,7 +251,11 @@ func decodeRequest(body io.Reader, dest any) error {
 }
 
 func (a *application) sessionInfo(p principal) map[string]any {
-	return map[string]any{"role": p.Type, "csrf": p.CSRF, "project": a.options.Project, "environment": a.options.Environment, "public_url": a.options.PublicURL, "local_model": a.options.Assistant.Model != ""}
+	tenant := p.TenantID
+	if tenant == "" {
+		tenant = "tenant_default"
+	}
+	return map[string]any{"role": p.Type, "tenant_id": tenant, "csrf": p.CSRF, "project": a.options.Project, "environment": a.options.Environment, "public_url": a.options.PublicURL, "local_model": a.options.Assistant.Model != ""}
 }
 func (a *application) cookie(r *http.Request, id string, maxAge int) *http.Cookie {
 	return &http.Cookie{Name: sessionCookie, Value: id, Path: "/api/v1/", HttpOnly: true, Secure: a.options.SecureCookies || r.TLS != nil, SameSite: http.SameSiteLaxMode, MaxAge: maxAge}
@@ -291,7 +296,7 @@ func (a *application) login(w http.ResponseWriter, r *http.Request) (any, error)
 	if previous, err := r.Cookie(sessionCookie); err == nil {
 		delete(a.sessions, digest(previous.Value))
 	}
-	a.sessions[digest(sid)] = &session{role: p.Type, csrf: p.CSRF, issued: now, used: now}
+	a.sessions[digest(sid)] = &session{role: p.Type, tenant: p.TenantID, csrf: p.CSRF, issued: now, used: now}
 	http.SetCookie(w, a.cookie(r, sid, int(sessionLifetime.Seconds())))
 	return a.sessionInfo(p), nil
 }
@@ -330,7 +335,11 @@ func (a *application) checkSession(r *http.Request, admin bool) (principal, erro
 		return principal{}, err
 	}
 	sess.used = now
-	return principal{ID: sess.role, Type: sess.role, TenantID: "tenant_default", IP: ipOf(r.RemoteAddr), CSRF: sess.csrf}, nil
+	tenant := sess.tenant
+	if tenant == "" {
+		tenant = "tenant_default"
+	}
+	return principal{ID: sess.role, Type: sess.role, TenantID: tenant, IP: ipOf(r.RemoteAddr), CSRF: sess.csrf}, nil
 }
 
 type endpoint func(http.ResponseWriter, *http.Request) (any, error)

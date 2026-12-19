@@ -96,6 +96,7 @@ type oidcClaims struct {
 	Nonce    string `json:"nonce"`
 	Expires  int64  `json:"exp"`
 	Issued   int64  `json:"iat"`
+	Tenant   string `json:"tenant_id"`
 }
 
 func decodeBase64URL(value string) ([]byte, error) { return base64.RawURLEncoding.DecodeString(value) }

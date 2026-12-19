@@ -140,11 +140,11 @@ func TestOwnerSessionHasAdminAccess(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	a := newApplication(s, appOptions{})
 	sid := randomText(32)
-	a.sessions[digest(sid)] = &session{role: "owner", csrf: "csrf", issued: time.Now(), used: time.Now()}
+	a.sessions[digest(sid)] = &session{role: "owner", tenant: "tenant_custom", csrf: "csrf", issued: time.Now(), used: time.Now()}
 	r := httptest.NewRequest("GET", "http://127.0.0.1/api/v1/usage", nil)
 	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: sid})
 	p, err := a.checkSession(r, true)
-	if err != nil || p.Type != "owner" {
+	if err != nil || p.Type != "owner" || p.TenantID != "tenant_custom" {
 		t.Fatalf("owner rejected: %#v %v", p, err)
 	}
 }

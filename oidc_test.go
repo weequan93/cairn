@@ -33,9 +33,9 @@ func TestOIDCIDTokenVerification(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	token := signedTestJWT(t, key, map[string]any{"iss": "https://issuer.test", "sub": "user-1", "aud": []string{"cairn"}, "nonce": "n-1", "exp": now.Add(5 * time.Minute).Unix(), "iat": now.Unix()})
+	token := signedTestJWT(t, key, map[string]any{"iss": "https://issuer.test", "sub": "user-1", "tenant_id": "tenant_custom", "aud": []string{"cairn"}, "nonce": "n-1", "exp": now.Add(5 * time.Minute).Unix(), "iat": now.Unix()})
 	claims, err := verifyOIDCIDToken(token, oidcProvider{Issuer: "https://issuer.test", Audience: "cairn", Keys: map[string]*rsa.PublicKey{"one": &key.PublicKey}}, "n-1", now)
-	if err != nil || claims.Subject != "user-1" {
+	if err != nil || claims.Subject != "user-1" || claims.Tenant != "tenant_custom" {
 		t.Fatalf("valid token rejected: %#v %v", claims, err)
 	}
 	for _, badNonce := range []string{"wrong", ""} {
