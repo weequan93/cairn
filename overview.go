@@ -41,13 +41,19 @@ func (s *store) trend(n, minutes int) ([]point, error) {
 }
 
 type usage struct {
-	Rows       int64   `json:"rows"`
-	Files      int     `json:"files"`
-	Raw        int64   `json:"raw_bytes"`
-	Compressed int64   `json:"compressed_bytes"`
-	Price      float64 `json:"price_per_gb"`
-	Estimate   float64 `json:"estimated_monthly"`
-	Trend      []point `json:"trend,omitempty"`
+	Rows       int64        `json:"rows"`
+	Files      int          `json:"files"`
+	Raw        int64        `json:"raw_bytes"`
+	Compressed int64        `json:"compressed_bytes"`
+	Price      float64      `json:"price_per_gb"`
+	Estimate   float64      `json:"estimated_monthly"`
+	Trend      []point      `json:"trend,omitempty"`
+	Billing    []usageMonth `json:"billing,omitempty"`
+}
+
+type usageMonth struct {
+	Month   string           `json:"month"`
+	Metrics map[string]int64 `json:"metrics"`
 }
 
 func (s *store) usageSummary() (usage, error) {
@@ -73,7 +79,35 @@ func (a *application) usageInfo(_ http.ResponseWriter, r *http.Request) (any, er
 		return nil, err
 	}
 	out.Trend, err = a.trend(30, 1440)
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	rows, err := a.catalog.Query(`SELECT strftime('%Y-%m', occurred_at/1000, 'unixepoch'), metric, sum(quantity)
+FROM usage_events WHERE tenant_id=? GROUP BY 1,2 ORDER BY 1 DESC,2`, identity(r.Context()).TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	months := map[string]*usageMonth{}
+	var order []string
+	for rows.Next() {
+		var month, metric string
+		var quantity int64
+		if err := rows.Scan(&month, &metric, &quantity); err != nil {
+			return nil, err
+		}
+		m := months[month]
+		if m == nil {
+			m = &usageMonth{Month: month, Metrics: map[string]int64{}}
+			months[month] = m
+			order = append(order, month)
+		}
+		m.Metrics[metric] = quantity
+	}
+	for _, month := range order {
+		out.Billing = append(out.Billing, *months[month])
+	}
+	return out, rows.Err()
 }
 
 func (a *application) overview(_ http.ResponseWriter, r *http.Request) (any, error) {
