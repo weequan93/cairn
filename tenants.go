@@ -1,0 +1,61 @@
+package main
+
+import (
+	"database/sql"
+	"net/http"
+	"time"
+)
+
+type tenantRecord struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (a *application) tenants(_ http.ResponseWriter, r *http.Request) (any, error) {
+	rows, err := a.catalog.Query("SELECT id,name,status,created_at FROM tenants ORDER BY created_at,id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []tenantRecord{}
+	for rows.Next() {
+		var t tenantRecord
+		var ms int64
+		if err := rows.Scan(&t.ID, &t.Name, &t.Status, &ms); err != nil {
+			return nil, err
+		}
+		t.CreatedAt = time.UnixMilli(ms).UTC()
+		out = append(out, t)
+	}
+	return map[string]any{"items": out}, rows.Err()
+}
+
+func (a *application) createTenant(_ http.ResponseWriter, r *http.Request) (any, error) {
+	if p := identity(r.Context()); p.Type != "admin" && p.Type != "owner" {
+		return nil, forbidden()
+	}
+	var in tenantRecord
+	if err := bodyJSON(r, &in); err != nil {
+		return nil, err
+	}
+	if !validName(in.ID, 100) || !validName(in.Name, 200) || in.Status != "active" && in.Status != "suspended" {
+		return nil, invalid("Invalid tenant")
+	}
+	now := time.Now().UTC()
+	err := inTx(a.catalog, func(tx *sql.Tx) error {
+		if _, err := tx.Exec("INSERT INTO tenants(id,name,status,created_at) VALUES(?,?,?,?)", in.ID, in.Name, in.Status, now.UnixMilli()); err != nil {
+			return conflict(err, "Tenant")
+		}
+		if _, err := tx.Exec("INSERT INTO tenant_quotas(tenant_id,updated_at) VALUES(?,?)", in.ID, now.UnixMilli()); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("INSERT INTO tenant_memberships(tenant_id,subject,role,created_at) VALUES(?,?,?,?)", in.ID, identity(r.Context()).ID, "owner", now.UnixMilli()); err != nil {
+			return err
+		}
+		return logAction(tx, identity(r.Context()), "tenant_create", in.ID, in.Name)
+	})
+	in.CreatedAt = now
+	return in, err
+}
