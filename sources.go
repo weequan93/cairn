@@ -135,7 +135,7 @@ func (a *application) reissueSource(_ http.ResponseWriter, r *http.Request) (any
 		if err := tx.QueryRow("SELECT token_id,service,scenario FROM sources WHERE id=? AND tenant_id=?", id, tenant).Scan(&token, &service, &scenario); err != nil {
 			return err
 		}
-		old, err := scanKey(tx.QueryRow("SELECT "+keyFields+" FROM api_keys WHERE id=?", token))
+		old, err := scanKey(tx.QueryRow("SELECT "+keyFields+" FROM api_keys WHERE id=? AND tenant_id=?", token, tenant))
 		if err != nil {
 			return err
 		}

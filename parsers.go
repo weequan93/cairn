@@ -254,7 +254,7 @@ func (a *application) backtest(_ http.ResponseWriter, r *http.Request) (any, err
 		return nil, failure(422, "NO_SAMPLES", "No eligible stored events for this binding", "Send sample events to the selected source and retry.")
 	}
 	err = inTx(a.catalog, func(tx *sql.Tx) error {
-		result, err := tx.Exec("UPDATE parser_versions SET tested=?,passed=? WHERE parser_id=? AND version=?", total, passed, id, item.Version)
+		result, err := tx.Exec("UPDATE parser_versions SET tested=?,passed=? WHERE parser_id=? AND version=? AND tenant_id=?", total, passed, id, item.Version, identity(ctx).TenantID)
 		if err != nil {
 			return err
 		}
@@ -338,10 +338,10 @@ func (a *application) changeParser(_ http.ResponseWriter, r *http.Request) (any,
 	return map[string]any{"active_version": active}, err
 }
 
-func (s *store) activeRules(source string) (map[string]compiledRule, error) {
+func (s *store) activeRules(source, tenant string) (map[string]compiledRule, error) {
 	rows, err := s.catalog.Query(`SELECT p.id,p.service,p.source_id,p.active_version,v.spec FROM parsers p
  JOIN parser_versions v ON v.parser_id=p.id AND v.version=p.active_version
- WHERE p.source_id='' OR p.source_id=?`, source)
+ WHERE p.tenant_id=? AND (p.source_id='' OR p.source_id=?)`, tenant, source)
 	if err != nil {
 		return nil, err
 	}

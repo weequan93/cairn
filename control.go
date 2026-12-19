@@ -89,7 +89,7 @@ func (s *store) bindBatch(b *batch, p principal) error {
 		return forbidden()
 	}
 	b.sourceID = p.SourceID
-	rules, err := s.activeRules(p.SourceID)
+	rules, err := s.activeRules(p.SourceID, p.TenantID)
 	if err != nil {
 		return err
 	}
