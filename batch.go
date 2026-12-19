@@ -114,7 +114,7 @@ func (s *store) commitRequests(requests []*writeRequest) error {
 		return err
 	}
 	received := time.Now().UnixMilli()
-	seg := segment{ID: fmt.Sprintf("%013d-%s", received, hex.EncodeToString(nonce[:])), Source: requests[0].batch.sourceID, ReceivedAt: received}
+	seg := segment{ID: fmt.Sprintf("%013d-%s", received, hex.EncodeToString(nonce[:])), Source: requests[0].batch.sourceID, Tenant: requests[0].batch.tenantID, ReceivedAt: received}
 	seen := map[string]bool{}
 	keys := map[string]bool{}
 	parts := map[string]bool{}

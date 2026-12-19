@@ -50,12 +50,12 @@ CREATE TABLE IF NOT EXISTS traffic (
     minute INTEGER NOT NULL, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), source_id TEXT NOT NULL,
     accepted INTEGER NOT NULL, errors INTEGER NOT NULL, failed INTEGER NOT NULL,
     raw_bytes INTEGER NOT NULL, compressed_bytes INTEGER NOT NULL,
-    PRIMARY KEY(minute,source_id)
+    PRIMARY KEY(minute,source_id,tenant_id)
 );
 CREATE TABLE IF NOT EXISTS parser_traffic (
     minute INTEGER NOT NULL, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), parser_id TEXT NOT NULL,
     accepted INTEGER NOT NULL, failed INTEGER NOT NULL,
-    PRIMARY KEY(parser_id,minute)
+    PRIMARY KEY(parser_id,minute,tenant_id)
 );
 CREATE TABLE IF NOT EXISTS sources (
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), name TEXT NOT NULL UNIQUE, scenario TEXT NOT NULL,
@@ -132,4 +132,4 @@ CREATE TABLE IF NOT EXISTS alert_deliveries (
     event_id TEXT PRIMARY KEY REFERENCES alert_events(id), tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id),
     attempts INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', last_error TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL
 );
-PRAGMA user_version = 12;
+PRAGMA user_version = 13;

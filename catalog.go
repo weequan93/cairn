@@ -17,6 +17,13 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+func tenantOrDefault(tenant string) string {
+	if tenant == "" {
+		return "tenant_default"
+	}
+	return tenant
+}
+
 //go:embed schema.sql
 var catalogSchema string
 
@@ -173,7 +180,7 @@ func (s *store) openCatalog() error {
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 12 {
+	if version > 13 {
 		return fmt.Errorf("unsupported catalog schema v%d", version)
 	}
 	if version == 1 {
@@ -299,6 +306,24 @@ INSERT OR IGNORE INTO tenant_quotas(tenant_id,updated_at) VALUES('tenant_default
 		if err = inTx(db, func(tx *sql.Tx) error {
 			_, err := tx.Exec(`CREATE TABLE IF NOT EXISTS tenant_memberships(tenant_id TEXT NOT NULL, subject TEXT NOT NULL, role TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(tenant_id,subject)); INSERT OR IGNORE INTO tenant_memberships(tenant_id,subject,role,created_at) VALUES('tenant_default','admin','owner',unixepoch()*1000); PRAGMA user_version=12`)
 			return err
+		}); err != nil {
+			return err
+		}
+	}
+	if version > 0 && version < 13 {
+		if err = inTx(db, func(tx *sql.Tx) error {
+			if _, err := tx.Exec(`CREATE TABLE traffic_v13 AS SELECT * FROM traffic;
+CREATE TABLE parser_traffic_v13 AS SELECT * FROM parser_traffic;
+DROP TABLE traffic;
+DROP TABLE parser_traffic;
+ALTER TABLE traffic_v13 RENAME TO traffic;
+ALTER TABLE parser_traffic_v13 RENAME TO parser_traffic;
+CREATE UNIQUE INDEX traffic_tenant_key ON traffic(minute,source_id,tenant_id);
+CREATE UNIQUE INDEX parser_traffic_tenant_key ON parser_traffic(parser_id,minute,tenant_id);
+PRAGMA user_version=13`); err != nil {
+				return err
+			}
+			return nil
 		}); err != nil {
 			return err
 		}
@@ -447,8 +472,8 @@ func insertParts(tx *sql.Tx, id string, m manifest) error {
 		if err != nil {
 			return err
 		}
-		if _, err = tx.Exec(`INSERT INTO files(path,segment,service,min_us,max_us,metadata,uploaded_at) VALUES(?,?,?,?,?,?,?)`,
-			p.Path, id, p.Service, p.Start.UnixMicro(), p.End.UnixMicro(), string(raw), p.UploadedAt); err != nil {
+		if _, err = tx.Exec(`INSERT INTO files(path,tenant_id,segment,service,min_us,max_us,metadata,uploaded_at) VALUES(?,?,?,?,?,?,?,?)`,
+			p.Path, tenantOrDefault(m.Tenant), id, p.Service, p.Start.UnixMicro(), p.End.UnixMicro(), string(raw), p.UploadedAt); err != nil {
 			return err
 		}
 	}
@@ -461,22 +486,22 @@ func insertParts(tx *sql.Tx, id string, m manifest) error {
 		return nil
 	} // Rewrites and migrations do not count as fresh traffic.
 	for parserID, stat := range m.Parsers {
-		if _, err := tx.Exec(`INSERT INTO parser_traffic(minute,parser_id,accepted,failed) VALUES(?,?,?,?)
- ON CONFLICT(parser_id,minute) DO UPDATE SET accepted=accepted+excluded.accepted,failed=failed+excluded.failed`,
-			m.ReceivedAt/60000, parserID, stat.Accepted, stat.Failed); err != nil {
+		if _, err := tx.Exec(`INSERT INTO parser_traffic(minute,parser_id,accepted,failed,tenant_id) VALUES(?,?,?,?,?)
+ ON CONFLICT(parser_id,minute,tenant_id) DO UPDATE SET accepted=accepted+excluded.accepted,failed=failed+excluded.failed`,
+			m.ReceivedAt/60000, parserID, stat.Accepted, stat.Failed, tenantOrDefault(m.Tenant)); err != nil {
 			return err
 		}
 	}
-	if _, err := tx.Exec(`INSERT INTO traffic(minute,source_id,accepted,errors,failed,raw_bytes,compressed_bytes)
- VALUES(?,?,?,?,?,?,?) ON CONFLICT(minute,source_id) DO UPDATE SET
+	if _, err := tx.Exec(`INSERT INTO traffic(minute,source_id,accepted,errors,failed,raw_bytes,compressed_bytes,tenant_id)
+ VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(minute,source_id,tenant_id) DO UPDATE SET
  accepted=accepted+excluded.accepted, errors=errors+excluded.errors,failed=failed+excluded.failed,
  raw_bytes=raw_bytes+excluded.raw_bytes,compressed_bytes=compressed_bytes+excluded.compressed_bytes`,
-		m.ReceivedAt/60000, m.Source, m.Count, m.Errors, m.Failed, m.Raw, m.Compressed); err != nil {
+		m.ReceivedAt/60000, m.Source, m.Count, m.Errors, m.Failed, m.Raw, m.Compressed, tenantOrDefault(m.Tenant)); err != nil {
 		return err
 	}
 	if m.Source != "" {
 		_, err := tx.Exec(`UPDATE sources SET last_seen_at=?,first_log=CASE WHEN first_at=0 THEN ? ELSE first_log END,
-   first_at=CASE WHEN first_at=0 THEN ? ELSE first_at END WHERE id=?`, m.ReceivedAt, m.FirstID, m.ReceivedAt, m.Source)
+		first_at=CASE WHEN first_at=0 THEN ? ELSE first_at END WHERE id=? AND tenant_id=?`, m.ReceivedAt, m.FirstID, m.ReceivedAt, m.Source, tenantOrDefault(m.Tenant))
 		return err
 	}
 	return nil

@@ -29,11 +29,11 @@ const (
 )
 
 type segment struct {
-	Keys                   []string `json:",omitempty"`
-	ID, Key, Source        string
-	ReceivedAt, ReceivedTo int64
-	Rewriting              bool
-	Events                 []event
+	Keys                    []string `json:",omitempty"`
+	ID, Key, Source, Tenant string
+	ReceivedAt, ReceivedTo  int64
+	Rewriting               bool
+	Events                  []event
 }
 
 type sidecar struct {
@@ -61,13 +61,13 @@ type part struct {
 
 type parserCounts struct{ Accepted, Failed int }
 type manifest struct {
-	Parsers               map[string]parserCounts `json:",omitempty"`
-	ReceivedAt            int64
-	Source, FirstID       string
-	Count, Errors, Failed int
-	Raw, Compressed       int64
-	Files                 []part
-	Keys                  []string
+	Parsers                 map[string]parserCounts `json:",omitempty"`
+	ReceivedAt              int64
+	Source, FirstID, Tenant string
+	Count, Errors, Failed   int
+	Raw, Compressed         int64
+	Files                   []part
+	Keys                    []string
 }
 
 type store struct {
@@ -366,7 +366,7 @@ func (s *store) prepare(seg segment) (manifest, error) {
 }
 
 func (s *store) stage(seg segment) (manifest, error) {
-	m := manifest{ReceivedAt: seg.ReceivedAt, Source: seg.Source}
+	m := manifest{ReceivedAt: seg.ReceivedAt, Source: seg.Source, Tenant: seg.Tenant}
 	if m.ReceivedAt == 0 {
 		m.ReceivedAt = time.Now().UnixMilli()
 	}

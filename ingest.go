@@ -43,6 +43,7 @@ type receipt struct {
 type batch struct {
 	history, late bool
 	sourceID      string
+	tenantID      string
 	events        []event
 	size          int
 	receipt
