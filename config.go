@@ -297,7 +297,7 @@ func localPassword(dir string) (string, string, error) {
 	return pass, file, nil
 }
 func (c configuration) accounts() (appOptions, string, error) {
-	opts := appOptions{Assistant: c.Assistant, Project: c.Project, Environment: c.Environment, PublicURL: c.PublicURL, SecureCookies: c.Cert != "" || strings.HasPrefix(c.PublicURL, "https://")}
+	opts := appOptions{Assistant: c.Assistant, Project: c.Project, Environment: c.Environment, PublicURL: c.PublicURL, SecureCookies: c.Cert != "" || strings.HasPrefix(c.PublicURL, "https://"), OIDC: c.OIDC}
 	for name, to := range map[string]*string{"ADMIN_PASSWORD": &opts.AdminPassword, "VIEWER_PASSWORD": &opts.ViewerPassword, "WRITE_TOKEN": &opts.WriteToken, "READ_TOKEN": &opts.ReadToken} {
 		v, err := secret(name)
 		if err != nil {

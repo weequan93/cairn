@@ -4,7 +4,7 @@
 
 ## 当前边界
 
-当前版本已经完成默认租户迁移、租户成员和 owner/admin/operator/viewer 角色数据、请求身份租户字段、主要控制面查询隔离、不可变用量事件、按月用量聚合、租户范围的告警规则触发/恢复基础、告警事件查询和签名 Webhook 投递重试、租户月度事件和字节配额、按月价格版本账单重放、OIDC 配置完整性、HTTPS 回调校验、RS256 issuer/audience/nonce/时间验证、HMAC state 校验和授权 URL 构造、目录内持久 writer epoch、写入发布前二次 epoch 校验、陈旧 epoch 拒绝和 readiness 摘除。OIDC discovery 接入、授权码回调、SSO subject 到成员映射和跨主机条件租约、自动故障切换仍未完成。WAL 镜像和归档恢复提供单节点故障后的恢复路径。`scripts/cost_baseline.py` 只把本地 benchmark 的实测字节和吞吐整理成可复现记录，不填写云厂商价格，也不替代生产计价。
+当前版本已经完成默认租户迁移、租户成员和 owner/admin/operator/viewer 角色数据、请求身份租户字段、主要控制面查询隔离、不可变用量事件、按月用量聚合、租户范围的告警规则触发/恢复基础、告警事件查询和签名 Webhook 投递重试、租户月度事件和字节配额、按月价格版本账单重放、OIDC discovery、授权 URL、authorization code 回调、RS256 issuer/audience/nonce/时间验证、JWKS 加载、HMAC state 校验和 SSO subject 到成员角色映射、目录内持久 writer epoch、写入发布前二次 epoch 校验、陈旧 epoch 拒绝和 readiness 摘除。跨主机条件租约和自动故障切换仍未完成。WAL 镜像和归档恢复提供单节点故障后的恢复路径。`scripts/cost_baseline.py` 只把本地 benchmark 的实测字节和吞吐整理成可复现记录，不填写云厂商价格，也不替代生产计价。
 
 ## 目标架构
 

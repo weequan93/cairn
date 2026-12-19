@@ -8,6 +8,8 @@ import (
 
 func (a *application) controls(mux *http.ServeMux) {
 	a.api(mux, "POST /api/v1/login", false, a.login)
+	a.api(mux, "GET /api/v1/login/oidc", false, a.oidcStart)
+	a.api(mux, "GET /api/v1/login/oidc/callback", false, a.oidcCallback)
 	a.api(mux, "POST /api/v1/logout", false, a.logout)
 	a.api(mux, "GET /api/v1/session", false, func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return a.sessionInfo(identity(r.Context())), nil

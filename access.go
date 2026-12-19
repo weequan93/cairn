@@ -39,6 +39,7 @@ type appOptions struct {
 	AdminPassword, ViewerPassword   string
 	WriteToken, ReadToken           string
 	SecureCookies                   bool
+	OIDC                            oidcConfig
 }
 
 type application struct {
@@ -338,7 +339,7 @@ func (a *application) api(mux *http.ServeMux, pattern string, admin bool, handle
 	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-		if pattern != "POST /api/v1/login" {
+		if pattern != "POST /api/v1/login" && pattern != "GET /api/v1/login/oidc" && pattern != "GET /api/v1/login/oidc/callback" {
 			p, err := a.checkSession(r, admin)
 			if err != nil {
 				writeFailure(w, err)
