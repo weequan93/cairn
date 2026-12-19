@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=65"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cairn-logs"
+version = "0.2.3"
+description = "Bounded, asynchronous NDJSON logging for Cairn"
+requires-python = ">=3.10"
+
+[tool.setuptools]
+packages = ["cairn_logs"]

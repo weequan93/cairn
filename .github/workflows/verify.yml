@@ -1,0 +1,52 @@
+name: Verify
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: make docs && git diff --exit-code -- site/docs console/guide
+      - run: make check race network smoke incident-test incident-chains quickstart package-test
+      - run: python3 scripts/test_investigate.py --retry-grid
+      - run: make fuzz FUZZTIME=10s
+
+  clients:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - run: npm ci --prefix tests --ignore-scripts
+      - run: make sdks cloud
+      - run: python3 scripts/test_native_integrations.py --suite logback
+      - run: tests/node_modules/.bin/playwright-core install --with-deps chromium firefox webkit
+      - run: |
+          make accessibility prototype
+          for browser in firefox webkit; do
+            UI_BROWSER="$browser" make browser prototype || exit 1
+          done

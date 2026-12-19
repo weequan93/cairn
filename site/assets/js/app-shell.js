@@ -41,7 +41,8 @@
     const root = document.createElement('div'); root.className = 'app'; root.id = 'app';
     root.innerHTML = `
       <aside class="app__side" id="app-side" aria-label="控制台导航">
-        <a class="brand" href="../index.html" aria-label="返回 Cairn 官网">
+        <button class="icon-btn app__menu-btn" type="button" data-side-close aria-label="关闭导航">${ico('x')}</button>
+        <a class="brand" href="../index.html" aria-label="Cairn 控制台，返回官网">
           <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>
           Cairn<span class="brand__cn">控制台</span>
         </a>
@@ -79,22 +80,53 @@
     const skip = document.createElement('a'); skip.className = 'skip-link'; skip.href = '#main'; skip.textContent = '跳到主要内容'; document.body.prepend(skip);
 
     /* 侧栏抽屉(手机) */
-    const open = (v) => { root.classList.toggle('is-side-open', v); const b = $('[data-side-open]'); b.setAttribute('aria-expanded', String(v)); document.documentElement.style.overflow = v ? 'hidden' : ''; };
-    root.addEventListener('click', (e) => { if (e.target.closest('[data-side-open]')) open(true); else if (e.target.closest('[data-side-close]') || (e.target.closest('.side-link') && root.classList.contains('is-side-open'))) open(false); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && root.classList.contains('is-side-open')) { open(false); $('[data-side-open]').focus(); } });
+    const small = matchMedia('(max-width: 64em)');
+    const menu = $('[data-side-open]');
+    const toggleSide = (show) => {
+      // In WebKit the menu can be visible before the media query event fires.
+      const narrow = menu.getClientRects().length > 0;
+      const open = narrow && show;
+      const wasOpen = root.classList.contains('is-side-open');
+      root.classList.toggle('is-side-open', open);
+      menu.setAttribute('aria-expanded', String(open));
+      $('.app__main').inert = skip.inert = open;
+      $('#app-side').inert = narrow && !open;
+      document.documentElement.style.overflow = open ? 'hidden' : '';
+      if (open && !wasOpen) $('#app-side button[data-side-close]').focus();
+      else if (!open && wasOpen && narrow) menu.focus();
+    };
+    toggleSide(false);
+    small.addEventListener('change', () => toggleSide(root.classList.contains('is-side-open')));
+    root.addEventListener('click', (e) => {
+      if (e.target.closest('[data-side-open]')) toggleSide(true);
+      else if (e.target.closest('[data-side-close], .side-link')) toggleSide(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && root.classList.contains('is-side-open')) toggleSide(false);
+    });
 
     /* 帮助菜单 */
     const help = $('#help-menu');
+    const toggleHelp = (open) => {
+      help.classList.toggle('is-open', open);
+      $('[data-help-toggle]', help).setAttribute('aria-expanded', String(open));
+    };
     help.addEventListener('click', (e) => {
       const t = e.target.closest('[data-help-toggle]');
-      if (t) { const v = !help.classList.contains('is-open'); help.classList.toggle('is-open', v); t.setAttribute('aria-expanded', String(v)); return; }
+      if (t) { toggleHelp(!help.classList.contains('is-open')); return; }
       if (e.target.closest('[data-demo-reset]')) {
-        help.classList.remove('is-open');
+        toggleHelp(false);
+        $('[data-help-toggle]', help).focus();
         confirmDialog({ title: '重置演示数据?', body: '新建的数据源、密钥、规则和删除请求会被清除,恢复到初始示例。', confirmText: '重置', danger: true }).then((ok) => { if (ok) { window.CairnDemo.reset(); Cairn.toast({ title: '演示数据已重置', type: 'success' }); setTimeout(() => location.reload(), 500); } });
       }
     });
-    document.addEventListener('click', (e) => { if (!help.contains(e.target)) { help.classList.remove('is-open'); } });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') help.classList.remove('is-open'); });
+    document.addEventListener('click', (e) => { if (!help.contains(e.target)) toggleHelp(false); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && help.classList.contains('is-open')) {
+        toggleHelp(false);
+        $('[data-help-toggle]', help).focus();
+      }
+    });
   }
 
   /* ---------- 动态弹窗 ---------- */
@@ -138,10 +170,15 @@
       chk.addEventListener('change', () => { done.disabled = !chk.checked; });
       dlg.addEventListener('click', (e) => {
         if (e.target.closest('[data-dlg-copy]')) Cairn.copy(secret, '密钥已复制');
-        if (e.target.closest('[data-dlg-done]') && chk.checked) { destroy(dlg); resolve(true); }
-        if (e.target.closest('[data-dlg-cancel]') || e.target === dlg) { if (!chk.checked) Cairn.toast({ title: '请先确认已保存密钥', message: '关闭后将无法再次查看完整密钥', type: 'warning' }); }
+        if (e.target.closest('[data-dlg-done], [data-dlg-cancel]') || e.target === dlg) finish();
       });
-      dlg.addEventListener('dismiss', () => { if (!chk.checked) Cairn.toast({ title: '请先确认已保存密钥', type: 'warning' }); });
+      function finish() {
+        if (!chk.checked) return Cairn.toast({ title: '请先确认已保存密钥', message: '关闭后将无法再次查看完整密钥', type: 'warning' });
+        $('.secret-box span', dlg).textContent = '';
+        destroy(dlg);
+        resolve(true);
+      }
+      dlg.addEventListener('dismiss', finish);
       Cairn.modal.open(dlg.id);
     });
   }

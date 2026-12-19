@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "cairn.agent.name" . }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "cairn.agent.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "cairn.agent.labels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "cairn.agent.labels" . | nindent 8 }}
+        vector.dev/exclude: "true"
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "cairn.agent.name" . }}
+      terminationGracePeriodSeconds: 45
+      nodeSelector:
+        {{- toYaml .Values.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.tolerations | nindent 8 }}
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: vector
+          image: {{ printf "%s:%s" .Values.image.repository .Values.image.tag | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              sed "s|__CAIRN_NODE__|$NODE_NAME|" /etc/cairn/vector.yaml > /tmp/vector.yaml
+              exec vector --config /tmp/vector.yaml
+          env:
+            - name: CAIRN_SERVICE
+              value: {{ .Values.service | quote }}
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          securityContext:
+            # Read node log files. No privileged mode or runtime socket.
+            runAsUser: 0
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["DAC_READ_SEARCH"]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /etc/cairn, readOnly: true}
+            - {name: secret, mountPath: /run/secrets, readOnly: true}
+            - {name: logs, mountPath: /var/log/pods, readOnly: true}
+            - {name: state, mountPath: /var/lib/cairn-vector}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "cairn.agent.name" . }}
+        - name: secret
+          secret:
+            secretName: {{ required "Set existingSecret to a write-token Secret name" .Values.existingSecret | quote }}
+            defaultMode: 0400
+            items:
+              - key: {{ .Values.secretKey | quote }}
+                path: cairn_token
+        - name: logs
+          hostPath:
+            path: /var/log/pods
+            type: Directory
+        - name: state
+          hostPath:
+            path: /var/lib/cairn-vector/{{ .Release.Namespace }}/{{ .Release.Name }}
+            type: DirectoryOrCreate
+        - name: tmp
+          emptyDir:
+            sizeLimit: 8Mi

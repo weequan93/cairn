@@ -1,0 +1,253 @@
+[
+  {
+    "case": "migration",
+    "model": "qwen3:4b",
+    "correct": false,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 11.43,
+    "tool_bytes": 2575,
+    "input_tokens": 15484,
+    "output_tokens": 526,
+    "payload_fields": [
+      "attributes.payload_in_sidecar",
+      "attributes.payload_in_sidecar",
+      "attributes.payload_in_sidecar",
+      "attributes.payload_in_sidecar",
+      "attributes.payload_in_sidecar"
+    ],
+    "stop": "call_limit",
+    "mode": "discovery"
+  },
+  {
+    "case": "constraint",
+    "model": "qwen3:4b",
+    "correct": false,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 9.68,
+    "tool_bytes": 2579,
+    "input_tokens": 15399,
+    "output_tokens": 502,
+    "payload_fields": [
+      "attributes.payload",
+      "attributes.payload",
+      "attributes.payload",
+      "attributes.payload",
+      "attributes.payload"
+    ],
+    "stop": "call_limit",
+    "mode": "discovery"
+  },
+  {
+    "case": "archive",
+    "model": "qwen3:4b",
+    "correct": false,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 9.42,
+    "tool_bytes": 2583,
+    "input_tokens": 15460,
+    "output_tokens": 491,
+    "payload_fields": [
+      "attributes.payload",
+      "attributes.payload",
+      "attributes.payload",
+      "attributes.payload",
+      "attributes.payload"
+    ],
+    "stop": "call_limit",
+    "mode": "discovery"
+  },
+  {
+    "case": "migration",
+    "model": "qwen3:4b",
+    "correct": false,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 10.03,
+    "tool_bytes": 2579,
+    "input_tokens": 15511,
+    "output_tokens": 534,
+    "payload_fields": [
+      "attributes.payload_in_sidecar",
+      "attributes.payload_in_sidecar",
+      "attributes.payload_in_sidecar",
+      "attributes.payload_in_sidecar",
+      "attributes.payload_in_sidecar"
+    ],
+    "stop": "call_limit",
+    "mode": "discovery"
+  },
+  {
+    "case": "constraint",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 8.9,
+    "tool_bytes": 2505,
+    "input_tokens": 13322,
+    "output_tokens": 466,
+    "payload_fields": [
+      "attributes.payload",
+      "attributes.payload",
+      "attributes.error",
+      "attributes.error"
+    ],
+    "mode": "discovery"
+  },
+  {
+    "case": "archive",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 7.35,
+    "tool_bytes": 2252,
+    "input_tokens": 9193,
+    "output_tokens": 384,
+    "payload_fields": [
+      "attributes.error",
+      "attributes.error"
+    ],
+    "mode": "discovery"
+  },
+  {
+    "case": "migration",
+    "model": "qwen3:4b",
+    "correct": false,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 9.84,
+    "tool_bytes": 2580,
+    "input_tokens": 15397,
+    "output_tokens": 509,
+    "payload_fields": [
+      "attributes.payload",
+      "attributes.payload",
+      "attributes.payload",
+      "attributes.payload",
+      "attributes.error"
+    ],
+    "stop": "call_limit",
+    "mode": "discovery"
+  },
+  {
+    "case": "constraint",
+    "model": "qwen3:4b",
+    "correct": false,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 9.59,
+    "tool_bytes": 2577,
+    "input_tokens": 15314,
+    "output_tokens": 493,
+    "payload_fields": [
+      "attributes.payload",
+      "attributes.payload",
+      "attributes.payload",
+      "attributes.payload",
+      "attributes.payload"
+    ],
+    "stop": "call_limit",
+    "mode": "discovery"
+  },
+  {
+    "case": "archive",
+    "model": "qwen3:4b",
+    "correct": false,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 10.06,
+    "tool_bytes": 2583,
+    "input_tokens": 15460,
+    "output_tokens": 528,
+    "payload_fields": [
+      "attributes.payload_in_sidecar",
+      "attributes.payload_in_sidecar",
+      "attributes.payload_in_sidecar",
+      "attributes.payload_in_sidecar",
+      "attributes.payload_in_sidecar"
+    ],
+    "stop": "call_limit",
+    "mode": "discovery"
+  }
+]

@@ -1,0 +1,12 @@
+{
+  "name": "@cairn/logs",
+  "version": "0.2.3",
+  "description": "Asynchronous Cairn logging for Node.js, Pino and Winston",
+  "type": "commonjs",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "engines": { "node": ">=18" },
+  "files": ["index.js", "index.d.ts"],
+  "peerDependencies": { "winston-transport": "^4.0.0" },
+  "peerDependenciesMeta": { "winston-transport": { "optional": true } }
+}

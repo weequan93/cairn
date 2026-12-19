@@ -1,0 +1,12 @@
+/.tools/
+/cairn
+/data/
+__pycache__/
+*.py[cod]
+*.egg-info/
+node_modules/
+sdk/java/target/
+sdk/python/build/
+.env
+*.local.json
+dist/

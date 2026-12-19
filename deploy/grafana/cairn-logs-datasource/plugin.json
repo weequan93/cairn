@@ -1,0 +1,29 @@
+{
+  "$schema": "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/developers/plugins/plugin.schema.json",
+  "type": "datasource",
+  "name": "Cairn Logs",
+  "id": "cairn-logs-datasource",
+  "logs": true,
+  "metrics": false,
+  "backend": false,
+  "alerting": false,
+  "annotations": false,
+  "info": {
+    "description": "Query Cairn logs and traces within the Grafana time range.",
+    "author": {"name": "Cairn"},
+    "keywords": ["cairn", "logs", "parquet"],
+    "logos": {"small": "logo.svg", "large": "logo.svg"},
+    "screenshots": [],
+    "version": "0.2.1",
+    "updated": "2026-12-15"
+  },
+  "routes": [
+    {
+      "path": "query",
+      "method": "POST",
+      "url": "{{ .JsonData.endpoint }}/v1/query",
+      "headers": [{"name": "Authorization", "content": "Bearer {{ .SecureJsonData.token }}"}]
+    }
+  ],
+  "dependencies": {"grafanaDependency": ">=13.2.0", "plugins": []}
+}

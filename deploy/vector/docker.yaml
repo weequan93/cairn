@@ -1,0 +1,10 @@
+# Opt in only the application containers that should send their stdout.
+# docker_logs is best effort. Use CAIRN_VECTOR_BUFFER=disk for an optional local queue.
+acknowledgements:
+  enabled: false
+sources:
+  application:
+    type: docker_logs
+    include_labels:
+      - "cairn.collect=true"
+    auto_partial_merge: true

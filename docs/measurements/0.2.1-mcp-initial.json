@@ -1,0 +1,146 @@
+[
+  {
+    "case": "migration",
+    "model": "qwen3:4b",
+    "correct": false,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 14.19,
+    "tool_bytes": 6231,
+    "input_tokens": 3879,
+    "output_tokens": 184
+  },
+  {
+    "case": "constraint",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "error_object",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 4.18,
+    "tool_bytes": 6248,
+    "input_tokens": 3908,
+    "output_tokens": 185
+  },
+  {
+    "case": "archive",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 4.23,
+    "tool_bytes": 6234,
+    "input_tokens": 3880,
+    "output_tokens": 186
+  },
+  {
+    "case": "migration",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "error_object",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 4.23,
+    "tool_bytes": 6235,
+    "input_tokens": 3899,
+    "output_tokens": 185
+  },
+  {
+    "case": "constraint",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "error_object",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 4.21,
+    "tool_bytes": 6248,
+    "input_tokens": 3901,
+    "output_tokens": 184
+  },
+  {
+    "case": "archive",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 4.31,
+    "tool_bytes": 6234,
+    "input_tokens": 3928,
+    "output_tokens": 187
+  },
+  {
+    "case": "migration",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "error_object",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 4.15,
+    "tool_bytes": 6235,
+    "input_tokens": 3862,
+    "output_tokens": 180
+  },
+  {
+    "case": "constraint",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "error_object",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 4.2,
+    "tool_bytes": 6248,
+    "input_tokens": 3888,
+    "output_tokens": 184
+  },
+  {
+    "case": "archive",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 4.26,
+    "tool_bytes": 6234,
+    "input_tokens": 3896,
+    "output_tokens": 186
+  }
+]

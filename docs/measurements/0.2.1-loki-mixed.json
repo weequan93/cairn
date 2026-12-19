@@ -1,0 +1,24 @@
+{
+  "corpus": "mixed",
+  "events_per_server": 150000,
+  "retained_events_per_server": 150000,
+  "log_line_bytes": 45513499,
+  "push_bytes": 56182284,
+  "push_sha256": "333e7892436573c88a097c6e266967420f8a27e62d793e40c8d5895c4e12e901",
+  "cairn": {
+    "data": 7444159,
+    "catalog": 2691072,
+    "total": 10135618,
+    "partitions": 3
+  },
+  "loki_image": "grafana/loki:3.7.0",
+  "loki": {
+    "chunks": 8328644,
+    "shipped_index": 722,
+    "tsdb-shipper-active": 1314,
+    "wal": 49512448
+  },
+  "loki_total": 57843128,
+  "data_ratio_cairn_over_loki": 0.894,
+  "local_ratio_cairn_over_loki": 0.175
+}

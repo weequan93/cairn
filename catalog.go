@@ -1,0 +1,457 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	_ "github.com/mattn/go-sqlite3"
+	"golang.org/x/sys/unix"
+)
+
+//go:embed schema.sql
+var catalogSchema string
+
+// Maintenance opens the writer for recovery and migrations. Before doing that,
+// distinguish a real empty project from a path typo or an unrelated SQLite DB.
+func existingStore(ctx context.Context, dir string, requireArchive bool) error {
+	root, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(root, "catalog.sqlite")
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		if _, markerErr := os.Stat(filepath.Join(root, ".catalog-v1")); markerErr == nil {
+			return errors.New("catalog missing: restore the SQLite backup before opening this directory")
+		}
+		// Only a real pre-catalog manifest can authorize the legacy migration.
+		if !requireArchive && !strings.ContainsAny(root, "*?[]") {
+			entries, readErr := os.ReadDir(filepath.Join(root, "segments"))
+			if readErr != nil && !os.IsNotExist(readErr) {
+				return readErr
+			}
+			for _, entry := range entries {
+				if !entry.IsDir() {
+					continue
+				}
+				path := filepath.Join(root, "segments", entry.Name(), "manifest.json")
+				if m, e := os.Lstat(path); e == nil && m.Mode().IsRegular() && m.Size() > 0 {
+					raw, err := os.ReadFile(path)
+					if err != nil {
+						return err
+					}
+					var legacy manifest
+					if json.Unmarshal(raw, &legacy) == nil && len(legacy.Files) != 0 && validatePart(entry.Name(), legacy.Files[0]) == nil {
+						return nil
+					}
+				}
+			}
+		}
+		return fmt.Errorf("no Cairn catalog at %q, check -data", root)
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() < 512 {
+		return fmt.Errorf("invalid catalog at %q", path)
+	}
+	u := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro&_query_only=on"}
+	db, err := sql.Open("sqlite3", u.String())
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var version, tables int
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('files','segments','settings','audit_log')").Scan(&tables); err != nil {
+		return err
+	}
+	if version < 1 || tables != 4 {
+		return fmt.Errorf("unrecognized Cairn catalog at %q", path)
+	}
+	if requireArchive {
+		var bound bool
+		if err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM settings WHERE name='archive_target')").Scan(&bound); err != nil {
+			return err
+		}
+		if !bound {
+			return errors.New("local catalog has no archive, check -config before maintenance")
+		}
+	}
+	return nil
+}
+
+func inTx(db *sql.DB, f func(*sql.Tx) error) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = f(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+type executor interface {
+	Exec(string, ...any) (sql.Result, error)
+}
+
+func setSetting(db executor, name string, value any) error {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	_, err = db.Exec("INSERT OR REPLACE INTO settings(name,value) VALUES(?,?)", name, string(raw))
+	return err
+}
+
+func (s *store) setting(name string, out any) error {
+	var v string
+	err := s.catalog.QueryRow("SELECT value FROM settings WHERE name=?", name).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal([]byte(v), out)
+}
+
+// SQLite derives journal permissions from the main file. Reserve the file
+// before opening SQLite so that even its first write is owner-only. Old
+// catalogs can have mode 0644 when created by a previous release.
+func privateCatalog(path string, fresh bool) error {
+	flags := os.O_CREATE | os.O_RDWR | unix.O_NOFOLLOW
+	if fresh {
+		flags |= os.O_EXCL
+	}
+	file, err := os.OpenFile(path, flags, 0600)
+	if err != nil {
+		return err
+	}
+	info, err := file.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = errors.New("expected a regular SQLite catalog")
+	}
+	if err == nil && info.Mode().Perm()&0077 != 0 {
+		err = file.Chmod(0600)
+	}
+	return errors.Join(err, file.Close())
+}
+
+func (s *store) openCatalog() error {
+	dbpath := s.path("catalog.sqlite")
+	marker := s.path(".catalog-v1")
+	_, marked := os.Stat(marker)
+	if _, err := os.Stat(dbpath); os.IsNotExist(err) && marked == nil {
+		return errors.New("catalog missing: restore the SQLite backup before opening this directory")
+	}
+	if err := privateCatalog(dbpath, false); err != nil {
+		return err
+	}
+	u := url.URL{Scheme: "file", Path: dbpath}
+	db, err := sql.Open("sqlite3", u.String()+"?_busy_timeout=5000&_foreign_keys=on&_journal_mode=WAL&_synchronous=FULL&_txlock=immediate")
+	if err != nil {
+		return err
+	}
+	s.catalog = db
+	// One short SQLite transaction at a time. No network or DuckDB I/O inside a transaction.
+	db.SetMaxOpenConns(1)
+	var version int
+	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	if version > 6 {
+		return fmt.Errorf("unsupported catalog schema v%d", version)
+	}
+	if version == 1 {
+		if err = inTx(db, func(tx *sql.Tx) error {
+			_, err := tx.Exec("ALTER TABLE files ADD COLUMN replacement TEXT NOT NULL DEFAULT ''; PRAGMA user_version=2")
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	if version == 1 || version == 2 {
+		if err = inTx(db, func(tx *sql.Tx) error {
+			_, err := tx.Exec("ALTER TABLE api_keys ADD COLUMN origins TEXT NOT NULL DEFAULT '[]'; PRAGMA user_version=3")
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	// Migrate before accepting writes. upgradeRecent also executes the
+	// current schema, so both changes must commit together for v1-v3.
+	if version > 0 && version < 6 {
+		if err = inTx(db, func(tx *sql.Tx) error {
+			var hasZone bool
+			if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info('sources') WHERE name='timezone')").Scan(&hasZone); err != nil {
+				return err
+			}
+			if !hasZone {
+				if _, err := tx.Exec("ALTER TABLE sources ADD COLUMN timezone TEXT NOT NULL DEFAULT 'UTC'"); err != nil {
+					return err
+				}
+			}
+			if version < 4 {
+				return upgradeRecent(tx)
+			}
+			_, err := tx.Exec(catalogSchema)
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	if version == 0 {
+		if marked == nil {
+			return errors.New("catalog is empty: restore the SQLite backup")
+		}
+		if err = inTx(db, func(tx *sql.Tx) error {
+			if _, err := tx.Exec(catalogSchema); err != nil {
+				return err
+			}
+			return s.importLegacy(tx)
+		}); err != nil {
+			return err
+		}
+	}
+	if os.IsNotExist(marked) {
+		if err = persist(marker, []byte("Cairn v1\n")); err != nil {
+			return err
+		}
+	}
+	if err = s.loadFiles(); err != nil {
+		return err
+	}
+	return s.loadRecent()
+}
+
+// Upgrade pre-catalog data once. Subsequently only committed catalog rows
+// are authoritative, so an abandoned rewrite can never reappear on restart.
+func (s *store) importLegacy(tx *sql.Tx) error {
+	dirs, err := os.ReadDir(s.path("segments"))
+	if err != nil {
+		return err
+	}
+	for _, d := range dirs {
+		if !d.IsDir() {
+			continue
+		}
+		raw, err := os.ReadFile(s.path("segments", d.Name(), "manifest.json"))
+		if err != nil {
+			return err
+		}
+		var m manifest
+		if err = json.Unmarshal(raw, &m); err != nil {
+			return err
+		}
+		for i, f := range m.Files {
+			if err = validatePart(d.Name(), f); err != nil {
+				return err
+			}
+			p, _, err := s.inspectPart(context.Background(), f.Path, nil)
+			if err != nil {
+				return err
+			}
+			m.Files[i] = p
+			m.ReceivedAt = max(m.ReceivedAt, p.ReceivedAt)
+		}
+		if err = insertManifest(tx, d.Name(), m); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validatePart(segmentID string, p part) error {
+	if !filepath.IsLocal(segmentID) || filepath.Base(segmentID) != segmentID || segmentID == "." ||
+		!filepath.IsLocal(p.Path) || filepath.Clean(p.Path) != p.Path ||
+		!strings.HasPrefix(p.Path, "segments/"+segmentID+"/") || !strings.HasSuffix(p.Path, ".parquet") ||
+		strings.ContainsAny(p.Path, "*?[]") || p.Service == "" || p.Start.After(p.End) {
+		return fmt.Errorf("invalid file metadata in segment %q", segmentID)
+	}
+	for _, b := range p.Blobs {
+		if strings.HasSuffix(b.Name, packSuffix) {
+			if len(p.Blobs) != 1 || b.Name != digest(p.Path)+packSuffix || b.Bytes <= 0 || b.Bytes > maxPackedBytes || len(b.SHA256) != 64 {
+				return errors.New("invalid packed sidecar")
+			}
+			continue
+		}
+		if len(b.Name) != len(".json.zst")+64 || !strings.HasSuffix(b.Name, ".json.zst") ||
+			filepath.Base(b.Name) != b.Name || strings.ContainsAny(b.Name, "*?[]") {
+			return errors.New("invalid sidecar name")
+		}
+	}
+	return p.validateLayout()
+}
+
+func (s *store) loadFiles() error {
+	rows, err := s.catalog.Query("SELECT segment, metadata, uploaded_at FROM files WHERE retired_at=0 ORDER BY rowid")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var files []part
+	for rows.Next() {
+		var id, raw string
+		var uploaded int64
+		if err = rows.Scan(&id, &raw, &uploaded); err != nil {
+			return err
+		}
+		var p part
+		if err = json.Unmarshal([]byte(raw), &p); err != nil {
+			return err
+		}
+		if err = validatePart(id, p); err != nil {
+			return err
+		}
+		p.UploadedAt = uploaded
+		files = append(files, p)
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	rows.Close()
+	masks, err := s.catalog.Query(`SELECT d.path,d.hidden_ids FROM deletion_files d JOIN files f ON d.path=f.path WHERE f.retired_at=0`)
+	if err != nil {
+		return err
+	}
+	defer masks.Close()
+	hidden := map[string][]string{}
+	for masks.Next() {
+		var path, raw string
+		if err = masks.Scan(&path, &raw); err != nil {
+			return err
+		}
+		var ids []string
+		if err = json.Unmarshal([]byte(raw), &ids); err != nil {
+			return err
+		}
+		hidden[path] = append(hidden[path], ids...)
+	}
+	if err = masks.Err(); err != nil {
+		return err
+	}
+	s.files = files
+	s.hidden = hidden
+	return nil
+}
+
+func insertManifest(tx *sql.Tx, id string, m manifest) error {
+	if _, err := tx.Exec("INSERT INTO segments(id,received_at) VALUES(?,?)", id, m.ReceivedAt); err != nil {
+		return err
+	}
+	return insertParts(tx, id, m)
+}
+
+func insertParts(tx *sql.Tx, id string, m manifest) error {
+	for _, p := range m.Files {
+		if err := validatePart(id, p); err != nil {
+			return err
+		}
+		raw, err := json.Marshal(p)
+		if err != nil {
+			return err
+		}
+		if _, err = tx.Exec(`INSERT INTO files(path,segment,service,min_us,max_us,metadata,uploaded_at) VALUES(?,?,?,?,?,?,?)`,
+			p.Path, id, p.Service, p.Start.UnixMicro(), p.End.UnixMicro(), string(raw), p.UploadedAt); err != nil {
+			return err
+		}
+	}
+	if len(m.Keys) > 0 {
+		if err := appendRecent(tx, m.Keys); err != nil {
+			return err
+		}
+	}
+	if m.Count == 0 {
+		return nil
+	} // Rewrites and migrations do not count as fresh traffic.
+	for parserID, stat := range m.Parsers {
+		if _, err := tx.Exec(`INSERT INTO parser_traffic(minute,parser_id,accepted,failed) VALUES(?,?,?,?)
+ ON CONFLICT(parser_id,minute) DO UPDATE SET accepted=accepted+excluded.accepted,failed=failed+excluded.failed`,
+			m.ReceivedAt/60000, parserID, stat.Accepted, stat.Failed); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`INSERT INTO traffic(minute,source_id,accepted,errors,failed,raw_bytes,compressed_bytes)
+ VALUES(?,?,?,?,?,?,?) ON CONFLICT(minute,source_id) DO UPDATE SET
+ accepted=accepted+excluded.accepted, errors=errors+excluded.errors,failed=failed+excluded.failed,
+ raw_bytes=raw_bytes+excluded.raw_bytes,compressed_bytes=compressed_bytes+excluded.compressed_bytes`,
+		m.ReceivedAt/60000, m.Source, m.Count, m.Errors, m.Failed, m.Raw, m.Compressed); err != nil {
+		return err
+	}
+	if m.Source != "" {
+		_, err := tx.Exec(`UPDATE sources SET last_seen_at=?,first_log=CASE WHEN first_at=0 THEN ? ELSE first_log END,
+   first_at=CASE WHEN first_at=0 THEN ? ELSE first_at END WHERE id=?`, m.ReceivedAt, m.FirstID, m.ReceivedAt, m.Source)
+		return err
+	}
+	return nil
+}
+
+// install atomically switches the active file set and publishes exactly the
+// same change to in-process readers. Caller holds writeMu. Rewrites may have
+// no replacement (deleting all records in a file).
+func (s *store) install(id string, m manifest, old []part, extra ...func(*sql.Tx) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	retired := map[string]bool{}
+	err := inTx(s.catalog, func(tx *sql.Tx) error {
+		if id != "" {
+			if err := insertManifest(tx, id, m); err != nil {
+				return err
+			}
+		}
+		now := time.Now().UnixMilli()
+		for _, p := range old {
+			r, err := tx.Exec("UPDATE files SET retired_at=?,replacement=? WHERE path=? AND retired_at=0", now, id, p.Path)
+			if err != nil {
+				return err
+			}
+			if n, _ := r.RowsAffected(); n != 1 {
+				return errors.New("stale rewrite")
+			}
+			retired[p.Path] = true
+		}
+		for _, commit := range extra {
+			if err := commit(tx); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if len(retired) > 0 {
+		active := make([]part, 0, len(s.files))
+		for _, p := range s.files {
+			if !retired[p.Path] {
+				active = append(active, p)
+			} else {
+				delete(s.hidden, p.Path)
+			}
+		}
+		s.files = active
+	}
+	s.register(m)
+	// Only an interrupted publication needs the staging manifest. After
+	// commit the catalog owns the file summaries and bounded fingerprints.
+	if id != "" {
+		_ = os.Remove(s.path("segments", id, "manifest.json"))
+	}
+	s.revision++
+	s.results.clear()
+	return nil
+}

@@ -1,0 +1,73 @@
+{{- $endpoint := required "Set endpoint to the Cairn HTTPS origin" .Values.endpoint -}}
+{{- if not (regexMatch "^https://[A-Za-z0-9._-]+(:[0-9]+)?/?$" $endpoint) -}}
+{{- fail "Set endpoint to an HTTPS origin without a path" -}}
+{{- end -}}
+{{- if not (regexMatch "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$" (required "Set a scoped service name" .Values.service)) -}}
+{{- fail "Invalid service name" -}}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "cairn.agent.name" . }}
+  namespace: {{ .Release.Namespace | quote }}
+data:
+  vector.yaml: |
+    data_dir: /var/lib/cairn-vector
+    secret:
+      inputs:
+        type: directory
+        path: /run/secrets
+        remove_trailing_whitespace: true
+    sources:
+      application:
+        type: kubernetes_logs
+        self_node_name: "__CAIRN_NODE__"
+        extra_label_selector: {{ required "Set a pod label selector" .Values.podSelector | quote }}
+        auto_partial_merge: true
+        max_line_bytes: 524288
+    transforms:
+      normalize:
+        type: remap
+        inputs: [application]
+        source: |
+          .service = get_env_var!("CAIRN_SERVICE")
+          .log_id = uuid_v4()
+    sinks:
+      cairn:
+        type: http
+        inputs: [normalize]
+        uri: {{ printf "%s/ingest/ndjson" (trimSuffix "/" $endpoint) | quote }}
+        method: post
+        auth:
+          strategy: bearer
+          token: "SECRET[inputs.cairn_token]"
+        request:
+          headers:
+            Content-Type: application/x-ndjson
+          concurrency: 1
+          timeout_secs: 30
+        encoding:
+          codec: json
+        framing:
+          method: newline_delimited
+        compression: gzip
+        batch:
+          max_bytes: 1048576
+          max_events: 500
+          timeout_secs: 0.5
+        # kubernetes_logs cannot confirm delivery to the source.
+        acknowledgements:
+          enabled: false
+        buffer:
+          {{- if eq .Values.bufferType "disk" }}
+          type: disk
+          max_size: {{ .Values.bufferBytes | int64 }}
+          {{- else if eq .Values.bufferType "memory" }}
+          type: memory
+          max_events: 256
+          {{- else }}
+          {{- fail "Set bufferType to memory or disk" }}
+          {{- end }}
+          when_full: block
+        healthcheck:
+          enabled: false

@@ -25,7 +25,7 @@
           <div class="panel__body panel__body--flush">${d.sources.slice(0, 5).map((s) => `<div style="display:flex;justify-content:space-between;gap:var(--space-3);padding:var(--space-4) var(--space-5);border-bottom:1px solid var(--border)"><div><strong style="font-size:var(--fs-sm)">${esc(s.name)}</strong><div class="cell-sub" style="color:var(--text-faint);font-size:var(--fs-xs)">${esc(SCENARIOS[s.scenario] || s.scenario)} · ${s.last_seen_at ? ago(s.last_seen_at) + '收到' : '尚未收到'}</div></div><span class="status ${STATUS[s.status][0]}">${STATUS[s.status][1]}</span></div>`).join('')}</div></section>
       </div>
       <section class="panel" aria-labelledby="ov-aud-t"><div class="panel__head"><h2 id="ov-aud-t">最近审计</h2><a class="btn btn--link btn--sm" href="compliance.html#audit">查看全部</a></div>
-        <div class="panel__body panel__body--flush scroll-x"><table class="data-table"><thead><tr><th>时间</th><th>类型</th><th>内容</th><th>操作人</th></tr></thead><tbody>
+        <div class="panel__body panel__body--flush scroll-x"><table class="data-table"><thead><tr><th scope="col">时间</th><th scope="col">类型</th><th scope="col">内容</th><th scope="col">操作人</th></tr></thead><tbody>
           ${d.audit.map((a) => { const t = AUD[a.type] || [a.type, '']; return `<tr><td class="mono" style="white-space:nowrap">${stamp(a.ts)}</td><td><span class="badge ${t[1]} audit-type">${esc(t[0])}</span></td><td>${esc(a.detail)}</td><td>${esc(a.actor)}</td></tr>`; }).join('')}
         </tbody></table></div></section>`;
     const pts = d.series.map((p) => ({ v: p.n, tick: `${String(new Date(p.t).getHours()).padStart(2, '0')}:00`, label: `${String(new Date(p.t).getHours()).padStart(2, '0')}:00` }));

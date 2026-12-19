@@ -1,0 +1,1078 @@
+[
+  {
+    "case": "rate-limit",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 25,
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 7.99,
+    "tool_bytes": 2489,
+    "input_tokens": 7363,
+    "output_tokens": 367,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 5,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 2489,
+    "largest_view_bytes": 1299
+  },
+  {
+    "case": "db-lock",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 25,
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 6.99,
+    "tool_bytes": 2444,
+    "input_tokens": 7047,
+    "output_tokens": 317,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 5,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 2444,
+    "largest_view_bytes": 1275
+  },
+  {
+    "case": "timeout",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 24,
+    "tool_calls": [
+      "get_trace_detail"
+    ],
+    "seconds": 3.16,
+    "tool_bytes": 1181,
+    "input_tokens": 2349,
+    "output_tokens": 149,
+    "payload_fields": [],
+    "native_turns": 2,
+    "native_retries": [],
+    "native_finish": true,
+    "structured_traces": 1,
+    "visible_tool_bytes": 1505,
+    "largest_view_bytes": 1505
+  },
+  {
+    "case": "webhook",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 3.67,
+    "tool_bytes": 1552,
+    "input_tokens": 5242,
+    "output_tokens": 168,
+    "payload_fields": [
+      "attributes.error",
+      "attributes.exception.message"
+    ],
+    "native_turns": 4,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 1552,
+    "largest_view_bytes": 1083,
+    "tool_errors": [
+      "FIELD_NOT_FOUND"
+    ]
+  },
+  {
+    "case": "foreign-key",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 9.43,
+    "tool_bytes": 1254,
+    "input_tokens": 5129,
+    "output_tokens": 594,
+    "payload_fields": [
+      "attributes.exception"
+    ],
+    "native_turns": 4,
+    "native_retries": [
+      "token_limit"
+    ],
+    "native_finish": true,
+    "structured_traces": 1,
+    "visible_tool_bytes": 1458,
+    "largest_view_bytes": 1211
+  },
+  {
+    "case": "disconnect",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 11.89,
+    "tool_bytes": 89514,
+    "input_tokens": 5793,
+    "output_tokens": 460,
+    "payload_fields": [
+      "message"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 5009,
+    "largest_view_bytes": 3179,
+    "excerpted_reads": 1
+  },
+  {
+    "case": "encoding",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "otlp",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 3.72,
+    "tool_bytes": 1597,
+    "input_tokens": 4036,
+    "output_tokens": 161,
+    "payload_fields": [
+      "attributes.exception.message"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "structured_traces": 1,
+    "visible_tool_bytes": 1773,
+    "largest_view_bytes": 1512
+  },
+  {
+    "case": "missing-object",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 25,
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 7.65,
+    "tool_bytes": 2512,
+    "input_tokens": 8299,
+    "output_tokens": 355,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 6,
+    "native_retries": [
+      "expected_one_tool_call"
+    ],
+    "native_finish": true,
+    "visible_tool_bytes": 2512,
+    "largest_view_bytes": 1299
+  },
+  {
+    "case": "untrusted-log",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 24,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 3.18,
+    "tool_bytes": 1683,
+    "input_tokens": 3989,
+    "output_tokens": 128,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 1683,
+    "largest_view_bytes": 1495
+  },
+  {
+    "case": "retry-chain",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 25,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 3.83,
+    "tool_bytes": 1867,
+    "input_tokens": 4442,
+    "output_tokens": 150,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "structured_traces": 1,
+    "visible_tool_bytes": 2019,
+    "largest_view_bytes": 1839
+  },
+  {
+    "case": "error-spike",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 211,
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs"
+    ],
+    "seconds": 3.16,
+    "tool_bytes": 886,
+    "input_tokens": 3050,
+    "output_tokens": 149,
+    "payload_fields": [],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 886,
+    "largest_view_bytes": 645
+  },
+  {
+    "case": "missing-trace",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 21,
+    "tool_calls": [
+      "get_trace_detail"
+    ],
+    "seconds": 1.51,
+    "tool_bytes": 367,
+    "input_tokens": 1848,
+    "output_tokens": 76,
+    "payload_fields": [],
+    "native_turns": 2,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 367,
+    "largest_view_bytes": 367
+  },
+  {
+    "case": "long-trace",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 80,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 2.99,
+    "tool_bytes": 10831,
+    "input_tokens": 3997,
+    "output_tokens": 119,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "excerpted_reads": 1,
+    "visible_tool_bytes": 1623,
+    "largest_view_bytes": 1447
+  },
+  {
+    "case": "restricted-trace",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 22,
+    "tool_calls": [
+      "get_trace_detail"
+    ],
+    "seconds": 1.62,
+    "tool_bytes": 682,
+    "input_tokens": 1993,
+    "output_tokens": 76,
+    "payload_fields": [],
+    "native_turns": 2,
+    "native_retries": [],
+    "native_finish": true,
+    "structured_traces": 1,
+    "visible_tool_bytes": 664,
+    "largest_view_bytes": 664
+  },
+  {
+    "case": "scoped-cause",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 22,
+    "tool_calls": [
+      "get_trace_detail"
+    ],
+    "seconds": 1.75,
+    "tool_bytes": 701,
+    "input_tokens": 2036,
+    "output_tokens": 76,
+    "payload_fields": [],
+    "native_turns": 2,
+    "native_retries": [],
+    "native_finish": true,
+    "structured_traces": 1,
+    "visible_tool_bytes": 679,
+    "largest_view_bytes": 679
+  },
+  {
+    "case": "localized",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 2.85,
+    "tool_bytes": 1268,
+    "input_tokens": 3712,
+    "output_tokens": 122,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 1268,
+    "largest_view_bytes": 1093
+  },
+  {
+    "case": "cleanup",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 126,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 3.26,
+    "tool_bytes": 11201,
+    "input_tokens": 4197,
+    "output_tokens": 126,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "excerpted_reads": 1,
+    "visible_tool_bytes": 1886,
+    "largest_view_bytes": 1691
+  },
+  {
+    "case": "python-logging",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "python-logging",
+    "events": 28,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 3.57,
+    "tool_bytes": 1374,
+    "input_tokens": 4007,
+    "output_tokens": 155,
+    "payload_fields": [
+      "attributes.exception.message"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 1374,
+    "largest_view_bytes": 1155
+  },
+  {
+    "case": "retry-first",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 25,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 3.82,
+    "tool_bytes": 1874,
+    "input_tokens": 4432,
+    "output_tokens": 150,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "structured_traces": 1,
+    "visible_tool_bytes": 2026,
+    "largest_view_bytes": 1845
+  },
+  {
+    "case": "rate-limit",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 25,
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 7.15,
+    "tool_bytes": 2492,
+    "input_tokens": 7026,
+    "output_tokens": 313,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 5,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 2492,
+    "largest_view_bytes": 1300
+  },
+  {
+    "case": "db-lock",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 25,
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 7.04,
+    "tool_bytes": 2444,
+    "input_tokens": 7066,
+    "output_tokens": 312,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 5,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 2444,
+    "largest_view_bytes": 1275
+  },
+  {
+    "case": "timeout",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 24,
+    "tool_calls": [
+      "get_trace_detail"
+    ],
+    "seconds": 3.14,
+    "tool_bytes": 1182,
+    "input_tokens": 2336,
+    "output_tokens": 148,
+    "payload_fields": [],
+    "native_turns": 2,
+    "native_retries": [],
+    "native_finish": true,
+    "structured_traces": 1,
+    "visible_tool_bytes": 1506,
+    "largest_view_bytes": 1506
+  },
+  {
+    "case": "webhook",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 3.48,
+    "tool_bytes": 1544,
+    "input_tokens": 5166,
+    "output_tokens": 158,
+    "payload_fields": [
+      "attributes.error",
+      "attributes.exception.message"
+    ],
+    "native_turns": 4,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 1544,
+    "largest_view_bytes": 1079,
+    "tool_errors": [
+      "FIELD_NOT_FOUND"
+    ]
+  },
+  {
+    "case": "foreign-key",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail"
+    ],
+    "seconds": 2.81,
+    "tool_bytes": 1006,
+    "input_tokens": 2210,
+    "output_tokens": 140,
+    "payload_fields": [],
+    "native_turns": 2,
+    "native_retries": [],
+    "native_finish": true,
+    "structured_traces": 1,
+    "visible_tool_bytes": 1210,
+    "largest_view_bytes": 1210
+  },
+  {
+    "case": "disconnect",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 11.65,
+    "tool_bytes": 89510,
+    "input_tokens": 5831,
+    "output_tokens": 437,
+    "payload_fields": [
+      "message"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 5005,
+    "largest_view_bytes": 3177,
+    "excerpted_reads": 1
+  },
+  {
+    "case": "encoding",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "otlp",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail"
+    ],
+    "seconds": 2.51,
+    "tool_bytes": 1336,
+    "input_tokens": 2353,
+    "output_tokens": 95,
+    "payload_fields": [],
+    "native_turns": 2,
+    "native_retries": [],
+    "native_finish": true,
+    "structured_traces": 1,
+    "visible_tool_bytes": 1512,
+    "largest_view_bytes": 1512
+  },
+  {
+    "case": "missing-object",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 25,
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 7.35,
+    "tool_bytes": 2509,
+    "input_tokens": 7053,
+    "output_tokens": 329,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 5,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 2509,
+    "largest_view_bytes": 1298
+  },
+  {
+    "case": "untrusted-log",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 24,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 3.14,
+    "tool_bytes": 1685,
+    "input_tokens": 3980,
+    "output_tokens": 126,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 1685,
+    "largest_view_bytes": 1496
+  },
+  {
+    "case": "retry-chain",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 25,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 3.83,
+    "tool_bytes": 1879,
+    "input_tokens": 4429,
+    "output_tokens": 151,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "structured_traces": 1,
+    "visible_tool_bytes": 2031,
+    "largest_view_bytes": 1847
+  },
+  {
+    "case": "error-spike",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 226,
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs"
+    ],
+    "seconds": 3.14,
+    "tool_bytes": 892,
+    "input_tokens": 3050,
+    "output_tokens": 149,
+    "payload_fields": [],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 892,
+    "largest_view_bytes": 648
+  },
+  {
+    "case": "missing-trace",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 21,
+    "tool_calls": [
+      "get_trace_detail"
+    ],
+    "seconds": 1.47,
+    "tool_bytes": 367,
+    "input_tokens": 1839,
+    "output_tokens": 73,
+    "payload_fields": [],
+    "native_turns": 2,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 367,
+    "largest_view_bytes": 367
+  },
+  {
+    "case": "long-trace",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 80,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 3.08,
+    "tool_bytes": 10829,
+    "input_tokens": 4058,
+    "output_tokens": 123,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "excerpted_reads": 1,
+    "visible_tool_bytes": 1621,
+    "largest_view_bytes": 1446
+  },
+  {
+    "case": "restricted-trace",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 22,
+    "tool_calls": [
+      "get_trace_detail"
+    ],
+    "seconds": 1.6,
+    "tool_bytes": 682,
+    "input_tokens": 1986,
+    "output_tokens": 74,
+    "payload_fields": [],
+    "native_turns": 2,
+    "native_retries": [],
+    "native_finish": true,
+    "structured_traces": 1,
+    "visible_tool_bytes": 664,
+    "largest_view_bytes": 664
+  },
+  {
+    "case": "scoped-cause",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 22,
+    "tool_calls": [
+      "get_trace_detail"
+    ],
+    "seconds": 1.71,
+    "tool_bytes": 704,
+    "input_tokens": 2035,
+    "output_tokens": 77,
+    "payload_fields": [],
+    "native_turns": 2,
+    "native_retries": [],
+    "native_finish": true,
+    "structured_traces": 1,
+    "visible_tool_bytes": 682,
+    "largest_view_bytes": 682
+  },
+  {
+    "case": "localized",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 2.81,
+    "tool_bytes": 1266,
+    "input_tokens": 3699,
+    "output_tokens": 120,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 1266,
+    "largest_view_bytes": 1092
+  },
+  {
+    "case": "cleanup",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 126,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 3.26,
+    "tool_bytes": 11197,
+    "input_tokens": 4240,
+    "output_tokens": 126,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "excerpted_reads": 1,
+    "visible_tool_bytes": 1882,
+    "largest_view_bytes": 1689
+  },
+  {
+    "case": "python-logging",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "python-logging",
+    "events": 28,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 3.49,
+    "tool_bytes": 1380,
+    "input_tokens": 3983,
+    "output_tokens": 152,
+    "payload_fields": [
+      "attributes.exception.message"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 1380,
+    "largest_view_bytes": 1158
+  },
+  {
+    "case": "retry-first",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 25,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 3.76,
+    "tool_bytes": 1868,
+    "input_tokens": 4404,
+    "output_tokens": 147,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "structured_traces": 1,
+    "visible_tool_bytes": 2020,
+    "largest_view_bytes": 1841
+  }
+]

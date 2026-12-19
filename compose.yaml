@@ -1,0 +1,29 @@
+services:
+  cairn:
+    build:
+      context: .
+    image: cairn:local
+    command: ["serve", "-allow-http"]
+    ports:
+      - "127.0.0.1:${CAIRN_PORT:-4318}:4318"
+    environment:
+      CAIRN_ADMIN_PASSWORD: "${CAIRN_ADMIN_PASSWORD:?Set a unique administrator password}"
+      CAIRN_PROJECT: "${CAIRN_PROJECT:-Cairn}"
+      CAIRN_ENV: "${CAIRN_ENV:-local}"
+      CAIRN_VIEWER_PASSWORD: "${CAIRN_VIEWER_PASSWORD:-}"
+      CAIRN_WRITE_TOKEN: "${CAIRN_WRITE_TOKEN:-}"
+      CAIRN_READ_TOKEN: "${CAIRN_READ_TOKEN:-}"
+      CAIRN_METRICS_TOKEN: "${CAIRN_METRICS_TOKEN:-}"
+    volumes:
+      - data:/var/lib/cairn
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 45s
+    restart: unless-stopped
+    cpus: 1.0
+    mem_limit: 1g
+volumes:
+  data: {}

@@ -1,0 +1,47 @@
+[
+  {
+    "case": "migration",
+    "model": "qwen3:4b",
+    "correct": false,
+    "answer_format": "plain",
+    "tool_calls": [],
+    "seconds": 29.57,
+    "tool_bytes": 0,
+    "input_tokens": 856,
+    "output_tokens": 2048,
+    "payload_fields": [],
+    "stop": "expected_one_tool_call",
+    "mode": "native",
+    "native_limit": 2048
+  },
+  {
+    "case": "constraint",
+    "model": "qwen3:4b",
+    "correct": false,
+    "answer_format": "plain",
+    "tool_calls": [],
+    "seconds": 29.28,
+    "tool_bytes": 0,
+    "input_tokens": 856,
+    "output_tokens": 2048,
+    "payload_fields": [],
+    "stop": "expected_one_tool_call",
+    "mode": "native",
+    "native_limit": 2048
+  },
+  {
+    "case": "archive",
+    "model": "qwen3:4b",
+    "correct": false,
+    "answer_format": "plain",
+    "tool_calls": [],
+    "seconds": 31.57,
+    "tool_bytes": 0,
+    "input_tokens": 856,
+    "output_tokens": 2048,
+    "payload_fields": [],
+    "stop": "expected_one_tool_call",
+    "mode": "native",
+    "native_limit": 2048
+  }
+]

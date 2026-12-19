@@ -1,0 +1,31 @@
+[
+  {
+    "case": "long-trace",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 128020,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 5.0,
+    "tool_bytes": 69796,
+    "input_tokens": 4774,
+    "output_tokens": 119,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "excerpted_reads": 1,
+    "visible_tool_bytes": 4245,
+    "largest_view_bytes": 4070
+  }
+]

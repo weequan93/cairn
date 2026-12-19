@@ -1,0 +1,3405 @@
+{
+  "model": "qwen3:4b",
+  "native_all": {
+    "summary": {
+      "checked": 162,
+      "matched": 122,
+      "withheld": 40,
+      "reads": 260,
+      "retries": 9
+    },
+    "runs": [
+      {
+        "case": "rate-limit",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "db-lock",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "timeout",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "webhook",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "foreign-key",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "disconnect",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "encoding",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "missing-object",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "untrusted-log",
+        "limit": 400,
+        "reads": 3,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "retry-chain",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "missing-trace",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "no_visible_events",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "long-trace",
+        "limit": 400,
+        "reads": 3,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "restricted-trace",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "scoped-cause",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "localized",
+        "limit": 400,
+        "reads": 3,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "cleanup",
+        "limit": 400,
+        "reads": 3,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "python-logging",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "retry-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "otlp-delivery",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "bulk-delivery",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "loki-delivery",
+        "limit": 400,
+        "reads": 3,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "quota-original",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "quota-recovery",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "fallback-original",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "fallback-recovery",
+        "limit": 400,
+        "reads": 3,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "retry-original",
+        "limit": 400,
+        "reads": 1,
+        "retries": 1,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "retry-recovery",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "handoff-original",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "handoff-recovery",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "shared-original",
+        "limit": 400,
+        "reads": 3,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "shared-recovery",
+        "limit": 400,
+        "reads": 3,
+        "retries": 1,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "collision-original",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "collision-recovery",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "refresh-original",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "refresh-recovery",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "reused-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "reused-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "custom-id",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "timeout-preview",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "timeout-sidecar",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "foreign-key-stack",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "encoding-stack",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "timeout-clipped",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-traceback",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "clipped-attributes",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "short-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "short-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-first-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-first-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-last-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-last-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview-first-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview-first-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview-last-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview-last-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview-both-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview-both-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview-and-sidecar-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview-and-sidecar-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message-and-preview-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message-and-preview-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar-and-message-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar-and-message-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message-only-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message-only-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "unavailable/timeout/original",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/timeout/recovery",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/webhook/original",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/webhook/recovery",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/scoped-cause/original",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/scoped-cause/recovery",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/restricted-trace/original",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/restricted-trace/recovery",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/cleanup/original",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/cleanup/recovery",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/tied-errors/original",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/tied-errors/recovery",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/tied-attempts/first-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/tied-attempts/last-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/extra-attempt/first-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/extra-attempt/last-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "rate-limit",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "db-lock",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "timeout",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "webhook",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "foreign-key",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "disconnect",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "encoding",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "missing-object",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "untrusted-log",
+        "limit": 2048,
+        "reads": 3,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "retry-chain",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "missing-trace",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "no_visible_events",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "long-trace",
+        "limit": 2048,
+        "reads": 3,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "restricted-trace",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "scoped-cause",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "localized",
+        "limit": 2048,
+        "reads": 3,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "cleanup",
+        "limit": 2048,
+        "reads": 3,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "python-logging",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "retry-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "otlp-delivery",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "bulk-delivery",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "loki-delivery",
+        "limit": 2048,
+        "reads": 3,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "quota-original",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "quota-recovery",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "fallback-original",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "fallback-recovery",
+        "limit": 2048,
+        "reads": 3,
+        "retries": 3,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "retry-original",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 3,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "retry-recovery",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "handoff-original",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "handoff-recovery",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "shared-original",
+        "limit": 2048,
+        "reads": 3,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "shared-recovery",
+        "limit": 2048,
+        "reads": 3,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "collision-original",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "collision-recovery",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "refresh-original",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "refresh-recovery",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "reused-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "reused-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "custom-id",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "timeout-preview",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "timeout-sidecar",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "foreign-key-stack",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "encoding-stack",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.exception.message",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "timeout-clipped",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-traceback",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "clipped-attributes",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 1,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "short-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "short-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-first-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-first-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-last-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-last-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview-first-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview-first-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview-last-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview-last-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview-both-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview-both-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview-and-sidecar-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview-and-sidecar-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message-and-preview-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message-and-preview-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar-and-message-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar-and-message-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message-only-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message-only-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "unavailable/timeout/original",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/timeout/recovery",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/webhook/original",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/webhook/recovery",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/scoped-cause/original",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/scoped-cause/recovery",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/restricted-trace/original",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/restricted-trace/recovery",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/cleanup/original",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/cleanup/recovery",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/tied-errors/original",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/tied-errors/recovery",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/tied-attempts/first-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/tied-attempts/last-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/extra-attempt/first-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "unavailable/extra-attempt/last-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      }
+    ]
+  },
+  "retry_grid": {
+    "summary": {
+      "checked": 176,
+      "matched": 144,
+      "withheld": 32,
+      "reads": 248,
+      "retries": 0
+    },
+    "runs": [
+      {
+        "case": "inline/inline-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/inline-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/preview-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/preview-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/sidecar-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/sidecar-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/message-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/message-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/large-message-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/large-message-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/clipped-message-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/clipped-message-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/inline-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/inline-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/preview-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/preview-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/sidecar-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/sidecar-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/message-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/message-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/large-message-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/large-message-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/clipped-message-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/clipped-message-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/inline-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/inline-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/preview-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/preview-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/sidecar-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/sidecar-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/message-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/message-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/large-message-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/large-message-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/clipped-message-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/clipped-message-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/inline-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/inline-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/preview-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/preview-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/sidecar-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/sidecar-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/message-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/message-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/large-message-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/large-message-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/clipped-message-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/clipped-message-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/inline-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/inline-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/preview-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/preview-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/sidecar-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/sidecar-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/message-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/message-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/large-message-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/large-message-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/clipped-message-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/clipped-message-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/inline-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/inline-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/preview-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/preview-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/sidecar-first",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/sidecar-last",
+        "limit": 400,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/message-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/message-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/large-message-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/large-message-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/clipped-message-first",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/clipped-message-last",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "conflict/inline/inline/attribute-0/first-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/inline/inline/attribute-0/last-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/preview/sidecar/message-1/first-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/preview/sidecar/message-1/last-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/sidecar/sidecar/late-warning/first-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/sidecar/sidecar/late-warning/last-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/message/large-message/attribute-1/first-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/message/large-message/attribute-1/last-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/large-message/large-message/message-0/first-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/large-message/large-message/message-0/last-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/clipped-message/large-message/attribute-0/first-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/clipped-message/large-message/attribute-0/last-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/sidecar/clipped-message/attribute-1/first-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/sidecar/clipped-message/attribute-1/last-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/preview/preview/message-0/first-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/preview/preview/message-0/last-attempt",
+        "limit": 400,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "inline/inline-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/inline-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/preview-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/preview-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/sidecar-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/sidecar-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/message-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/message-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/large-message-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/large-message-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/clipped-message-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "inline/clipped-message-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/inline-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/inline-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/preview-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/preview-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/sidecar-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/sidecar-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/message-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/message-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/large-message-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/large-message-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/clipped-message-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "preview/clipped-message-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/inline-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/inline-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/preview-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/preview-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/sidecar-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/sidecar-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/message-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/message-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/large-message-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/large-message-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/clipped-message-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "sidecar/clipped-message-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/inline-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/inline-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/preview-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/preview-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/sidecar-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/sidecar-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/message-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/message-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/large-message-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/large-message-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/clipped-message-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "message/clipped-message-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/inline-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/inline-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/preview-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/preview-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/sidecar-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/sidecar-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/message-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/message-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/large-message-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/large-message-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/clipped-message-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "large-message/clipped-message-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/inline-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/inline-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/preview-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/preview-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/sidecar-first",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/sidecar-last",
+        "limit": 2048,
+        "reads": 2,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/message-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/message-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/large-message-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/large-message-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/clipped-message-first",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "clipped-message/clipped-message-last",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "matched",
+        "field": "attributes.error",
+        "submitted": true,
+        "reported_unknown": false
+      },
+      {
+        "case": "conflict/inline/inline/attribute-0/first-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/inline/inline/attribute-0/last-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/preview/sidecar/message-1/first-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/preview/sidecar/message-1/last-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/sidecar/sidecar/late-warning/first-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/sidecar/sidecar/late-warning/last-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/message/large-message/attribute-1/first-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/message/large-message/attribute-1/last-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/large-message/large-message/message-0/first-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/large-message/large-message/message-0/last-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/clipped-message/large-message/attribute-0/first-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/clipped-message/large-message/attribute-0/last-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/sidecar/clipped-message/attribute-1/first-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/sidecar/clipped-message/attribute-1/last-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/preview/preview/message-0/first-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      },
+      {
+        "case": "conflict/preview/preview/message-0/last-attempt",
+        "limit": 2048,
+        "reads": 1,
+        "retries": 0,
+        "status": "unverified",
+        "field": null,
+        "submitted": true,
+        "reported_unknown": true
+      }
+    ]
+  }
+}

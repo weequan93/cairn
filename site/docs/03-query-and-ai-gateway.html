@@ -4,9 +4,13 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cairn · 查询与 AI 网关 · Cairn 文档</title>
   <meta name="theme-color" content="#faf9f7"><link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="../assets/css/fonts.css">
   <script>(function(){var t;try{t=localStorage.getItem('cairn-theme')}catch(e){}if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)})();</script>
   <link rel="stylesheet" href="../assets/css/tokens.css"><link rel="stylesheet" href="../assets/css/styles.css"><link rel="stylesheet" href="../assets/css/docs.css">
+<style>.prose { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.flow-scroll { max-width: 100%; overflow-x: auto; background: var(--surface); border-radius: var(--radius-md); }
+.flow-scroll svg { display: block; max-width: none; margin-inline: auto; }
+</style>
 </head>
 <body>
 <a class="skip-link" href="#main">跳到主要内容</a>
@@ -17,7 +21,7 @@
 </div></header>
 <div class="nav__menu" id="nav-menu"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html">文档</a></div>
 <div class="container docs-layout">
-  <aside aria-label="文档目录"><nav class="toc"><div class="toc__title">文档</div><a href="index.html">Cairn(寻迹)</a><a href="01-background-and-requirements.html">Cairn · 背景、目标与需求</a><a href="02-architecture-and-storage.html">Cairn · 总体架构与存储</a><a href="03-query-and-ai-gateway.html" aria-current="page">Cairn · 查询与 AI 网关</a><a href="04-reliability-security-ops.html">Cairn · 可靠性、安全与运维</a><a href="05-ingestion.html">Cairn · 接入与采集</a><a href="06-review-and-roadmap.html">Cairn · 问题评审与 MVP 路线图</a><a href="07-console-requirements.html">10. 自助控制台需求</a><a href="08-console-technical-design.html">11. 自助控制台技术设计</a></nav></aside>
+  <aside aria-label="文档目录"><nav class="toc"><div class="toc__title">文档</div><a href="index.html">Cairn(寻迹)</a><a href="01-background-and-requirements.html">Cairn · 背景、目标与需求</a><a href="02-architecture-and-storage.html">Cairn · 总体架构与存储</a><a href="03-query-and-ai-gateway.html" aria-current="page">Cairn · 查询与 AI 网关</a><a href="04-reliability-security-ops.html">Cairn · 可靠性、安全与运维</a><a href="05-ingestion.html">Cairn · 接入与采集</a><a href="06-review-and-roadmap.html">Cairn · 问题评审与 MVP 路线图</a><a href="07-console-requirements.html">10. 自助控制台需求</a><a href="08-console-technical-design.html">11. 自助控制台技术设计</a><a href="09-operations.html">运行与恢复指南</a><a href="10-collectors.html">日志接入手册</a><a href="11-evaluation.html">验收记录与复现方法</a><a href="12-api.html">API 与 MCP 参考</a><a href="13-requirements-review.html">0.2.3 需求与设计复核</a></nav></aside>
   <main id="main" class="prose"><h1 id="cairn-查询与-ai-网关">Cairn · 查询与 AI 网关</h1>
 <blockquote>《Cairn(寻迹)需求与技术方案》的一部分,章节编号沿用全文编号,目录见 <a href="index.html">README</a>。</blockquote>
 <h2 id="5-查询与-ai-网关">5. 查询与 AI 网关</h2>
@@ -42,7 +46,7 @@
 <ul><li><strong>200</strong> 表示已写入 WAL(已持久化),不表示已上传 S3;响应体给出 <code>accepted</code>、<code>rejected</code> 和前若干条错误详情。</li><li><strong>400</strong> 格式错误;<strong>401</strong> token 无效;<strong>403</strong> 超出 token 范围;<strong>413</strong> 请求体过大。</li><li><strong>429</strong> 限速,带 <code>Retry-After</code>;<strong>503</strong> 缓冲或 WAL 磁盘已满(背压),采集端应重试。</li><li>幂等:请求头 <code>Idempotency-Key</code> 或每条日志的 <code>log_id</code>,重复的被忽略。</li></ul>
 <p><strong>MCP 工具</strong></p>
 <div class="table-wrap"><table class="table"><thead><tr><th>工具</th><th>入参</th><th>返回</th></tr></thead><tbody><tr><td><code>get_log_schema</code></td><td>可选 <code>service</code></td><td>列名与类型、service 列表、<code>level</code> 枚举、可查询时间范围、<code>attributes</code> 高频键</td></tr><tr><td><code>query_logs</code></td><td><code>sql</code>、<code>time_range</code>(必填)、可选 <code>dry_run</code>、<code>limit</code></td><td><code>columns</code>、<code>rows</code>(紧凑格式)、<code>row_count</code>、<code>truncated</code>、<code>scanned_bytes</code>、<code>hints</code></td></tr><tr><td><code>get_trace_detail</code></td><td><code>trace_id</code>、可选 <code>time_range</code></td><td>按时间排序的该 trace 日志(有上限)、<code>truncated</code></td></tr><tr><td><code>fetch_full_payload</code></td><td><code>log_id</code>、可选 <code>field</code></td><td>大字段全文(有大小上限)</td></tr></tbody></table></div>
-<p>工具报错统一为 <code>{code, message, hint}</code>,例如 <code>TIME_RANGE_REQUIRED</code>、<code>SCAN_BUDGET_EXCEEDED</code>、<code>FIELD_NOT_FOUND</code>(<code>hint</code> 里给出相近的真实字段名),让 Agent 能据此自行纠正。人类控制台使用的 <code>POST /v1/query</code> 与 <code>query_logs</code> 是同一个实现,区别只在护栏配置。</p><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/03-query-and-ai-gateway.md</code> 生成。设计阶段文档,数值均为占位假设。</p></main>
+<p>工具报错统一为 <code>{code, message, hint}</code>,例如 <code>TIME_RANGE_REQUIRED</code>、<code>SCAN_BUDGET_EXCEEDED</code>、<code>FIELD_NOT_FOUND</code>(<code>hint</code> 里给出相近的真实字段名),让 Agent 能据此自行纠正。人类控制台使用的 <code>POST /v1/query</code> 与 <code>query_logs</code> 是同一个实现,区别只在护栏配置。</p><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/03-query-and-ai-gateway.md</code> 生成。原始方案中的目标和假设请对照<a href="09-operations.html">运行指南</a>与<a href="11-evaluation.html">验收记录</a>。</p></main>
 </div>
 <script src="../assets/js/main.js"></script>
 </body></html>

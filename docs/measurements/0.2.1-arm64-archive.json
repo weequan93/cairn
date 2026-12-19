@@ -1,0 +1,34 @@
+{
+  "cpu": 1,
+  "memory_limit": 1073741824,
+  "samples": [
+    {
+      "ingested": 61440,
+      "elapsed": "5.331333377s",
+      "memory_peak": 458870784
+    },
+    {
+      "merged_rows": 40960,
+      "groups": 17,
+      "raw_bytes": 141454927,
+      "parquet_bytes": 136091137,
+      "elapsed": "2.571609251s",
+      "memory_peak": 635224064
+    },
+    {
+      "projected_bytes": 57406,
+      "elapsed": "4.755417ms",
+      "memory_peak": 635224064
+    },
+    {
+      "recovered_rows": 40960,
+      "elapsed": "2.011114876s",
+      "memory_peak": 635224064
+    },
+    {
+      "post_deletion_rows": 61439,
+      "elapsed": "2.91559271s",
+      "memory_peak": 762077184
+    }
+  ]
+}

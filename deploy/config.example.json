@@ -1,0 +1,26 @@
+{
+  "project": "Cairn",
+  "environment": "local",
+  "listen": "127.0.0.1",
+  "port": 4318,
+  "data": "./data",
+  "wal_mirror": "",
+  "allow_http": false,
+  "public_url": "",
+  "tls_cert": "",
+  "tls_key": "",
+  "grpc_port": 0,
+  "syslog_udp": 0,
+  "syslog_tcp": 0,
+  "syslog_tls": 0,
+  "syslog_peers": [],
+  "late_minutes": 60,
+  "storage": {
+    "prefix": "cairn/",
+    "hot_minutes": 15,
+    "cache_mb": 256
+  },
+  "assistant": { "model": "", "endpoint": "" },
+  "redact_patterns": [],
+  "redact_on_ingest": false
+}

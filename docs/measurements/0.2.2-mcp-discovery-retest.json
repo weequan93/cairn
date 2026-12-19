@@ -1,0 +1,200 @@
+[
+  {
+    "case": "migration",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 12.53,
+    "tool_bytes": 2376,
+    "input_tokens": 9273,
+    "output_tokens": 381,
+    "payload_fields": [
+      "attributes.error",
+      "attributes.error"
+    ],
+    "mode": "discovery"
+  },
+  {
+    "case": "constraint",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 10.39,
+    "tool_bytes": 2402,
+    "input_tokens": 9264,
+    "output_tokens": 391,
+    "payload_fields": [
+      "attributes.error",
+      "attributes.error"
+    ],
+    "mode": "discovery"
+  },
+  {
+    "case": "archive",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 11.13,
+    "tool_bytes": 2369,
+    "input_tokens": 9300,
+    "output_tokens": 393,
+    "payload_fields": [
+      "attributes.error",
+      "attributes.error"
+    ],
+    "mode": "discovery"
+  },
+  {
+    "case": "migration",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 9.93,
+    "tool_bytes": 2360,
+    "input_tokens": 9282,
+    "output_tokens": 381,
+    "payload_fields": [
+      "attributes.error",
+      "attributes.error"
+    ],
+    "mode": "discovery"
+  },
+  {
+    "case": "constraint",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 10.38,
+    "tool_bytes": 2402,
+    "input_tokens": 9302,
+    "output_tokens": 382,
+    "payload_fields": [
+      "attributes.error",
+      "attributes.error"
+    ],
+    "mode": "discovery"
+  },
+  {
+    "case": "archive",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 10.43,
+    "tool_bytes": 2370,
+    "input_tokens": 9319,
+    "output_tokens": 391,
+    "payload_fields": [
+      "attributes.error",
+      "attributes.error"
+    ],
+    "mode": "discovery"
+  },
+  {
+    "case": "migration",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 10.6,
+    "tool_bytes": 2375,
+    "input_tokens": 9301,
+    "output_tokens": 386,
+    "payload_fields": [
+      "attributes.error",
+      "attributes.error"
+    ],
+    "mode": "discovery"
+  },
+  {
+    "case": "constraint",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 9.99,
+    "tool_bytes": 2402,
+    "input_tokens": 9259,
+    "output_tokens": 379,
+    "payload_fields": [
+      "attributes.error",
+      "attributes.error"
+    ],
+    "mode": "discovery"
+  },
+  {
+    "case": "archive",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 10.26,
+    "tool_bytes": 2362,
+    "input_tokens": 9236,
+    "output_tokens": 386,
+    "payload_fields": [
+      "attributes.error",
+      "attributes.error"
+    ],
+    "mode": "discovery"
+  }
+]

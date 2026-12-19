@@ -1,0 +1,37 @@
+{
+  "cpu_max": "100000 100000",
+  "memory_limit": 1073741824,
+  "memory_peak_including_cache": 321339392,
+  "oom": false,
+  "retries": {
+    "429": 2
+  },
+  "events": 900000,
+  "input_bytes": 274478719,
+  "stored_bytes": 41862968,
+  "parquet_files": 1350,
+  "event_days": 7,
+  "seconds": 39.464,
+  "events_per_second_including_generator": 22806,
+  "first_batch_through_query_ms": 205.2,
+  "writes": {
+    "n": 450,
+    "p50_ms": 121.86,
+    "p95_ms": 333.03,
+    "max_ms": 1451.25
+  },
+  "keyword_queries": {
+    "n": 57,
+    "p50_ms": 183.35,
+    "p95_ms": 487.85,
+    "max_ms": 510.71
+  },
+  "count_ms": 285.24,
+  "cross_day_search": {
+    "took_ms": 510,
+    "scanned_bytes": 13948103,
+    "file_count": 450,
+    "total": 3093
+  },
+  "after_kill_retry": 900000
+}

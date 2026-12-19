@@ -1,0 +1,821 @@
+[
+  {
+    "case": "rate-limit",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 25,
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 28.26,
+    "tool_bytes": 2485,
+    "input_tokens": 11476,
+    "output_tokens": 1549,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 7,
+    "native_retries": [
+      "token_limit",
+      "token_limit"
+    ],
+    "native_finish": true
+  },
+  {
+    "case": "db-lock",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 25,
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 11.1,
+    "tool_bytes": 2385,
+    "input_tokens": 7311,
+    "output_tokens": 509,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 5,
+    "native_retries": [],
+    "native_finish": true
+  },
+  {
+    "case": "timeout",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 24,
+    "tool_calls": [
+      "get_trace_detail"
+    ],
+    "seconds": 3.19,
+    "tool_bytes": 1183,
+    "input_tokens": 2285,
+    "output_tokens": 132,
+    "payload_fields": [],
+    "native_turns": 2,
+    "native_retries": [],
+    "native_finish": true
+  },
+  {
+    "case": "webhook",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 11.9,
+    "tool_bytes": 1469,
+    "input_tokens": 5268,
+    "output_tokens": 483,
+    "payload_fields": [
+      "attributes.error",
+      "attributes.exception.message"
+    ],
+    "native_turns": 4,
+    "native_retries": [],
+    "native_finish": true,
+    "tool_errors": [
+      "FIELD_NOT_FOUND"
+    ]
+  },
+  {
+    "case": "foreign-key",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail"
+    ],
+    "seconds": 3.97,
+    "tool_bytes": 1006,
+    "input_tokens": 2169,
+    "output_tokens": 171,
+    "payload_fields": [],
+    "native_turns": 2,
+    "native_retries": [],
+    "native_finish": true
+  },
+  {
+    "case": "disconnect",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 21.41,
+    "tool_bytes": 89422,
+    "input_tokens": 8613,
+    "output_tokens": 829,
+    "payload_fields": [
+      "message"
+    ],
+    "native_turns": 4,
+    "native_retries": [
+      "token_limit"
+    ],
+    "native_finish": true,
+    "excerpted_reads": 1
+  },
+  {
+    "case": "encoding",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "otlp",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail"
+    ],
+    "seconds": 4.86,
+    "tool_bytes": 1335,
+    "input_tokens": 2315,
+    "output_tokens": 224,
+    "payload_fields": [],
+    "native_turns": 2,
+    "native_retries": [],
+    "native_finish": true
+  },
+  {
+    "case": "missing-object",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 25,
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 10.57,
+    "tool_bytes": 2451,
+    "input_tokens": 7092,
+    "output_tokens": 487,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 5,
+    "native_retries": [],
+    "native_finish": true
+  },
+  {
+    "case": "untrusted-log",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 24,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 7.38,
+    "tool_bytes": 1625,
+    "input_tokens": 3948,
+    "output_tokens": 269,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true
+  },
+  {
+    "case": "retry-chain",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 25,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 9.28,
+    "tool_bytes": 1641,
+    "input_tokens": 4135,
+    "output_tokens": 424,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true
+  },
+  {
+    "case": "error-spike",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 217,
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs"
+    ],
+    "seconds": 9.2,
+    "tool_bytes": 890,
+    "input_tokens": 4128,
+    "output_tokens": 553,
+    "payload_fields": [],
+    "native_turns": 4,
+    "native_retries": [
+      "token_limit"
+    ],
+    "native_finish": true
+  },
+  {
+    "case": "missing-trace",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 21,
+    "tool_calls": [
+      "get_trace_detail"
+    ],
+    "seconds": 1.59,
+    "tool_bytes": 367,
+    "input_tokens": 1842,
+    "output_tokens": 74,
+    "payload_fields": [],
+    "native_turns": 2,
+    "native_retries": [],
+    "native_finish": true
+  },
+  {
+    "case": "long-trace",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 80,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 12.37,
+    "tool_bytes": 10770,
+    "input_tokens": 7265,
+    "output_tokens": 487,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 5,
+    "native_retries": [
+      "expected_one_tool_call",
+      "expected_one_tool_call"
+    ],
+    "native_finish": true,
+    "excerpted_reads": 1
+  },
+  {
+    "case": "restricted-trace",
+    "model": "qwen3:4b",
+    "correct": false,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": false,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 22,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 17.25,
+    "tool_bytes": 704,
+    "input_tokens": 5663,
+    "output_tokens": 949,
+    "payload_fields": [
+      "attributes"
+    ],
+    "native_turns": 5,
+    "native_retries": [
+      "token_limit",
+      "token_limit"
+    ],
+    "native_finish": true
+  },
+  {
+    "case": "localized",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 4.05,
+    "tool_bytes": 1208,
+    "input_tokens": 3666,
+    "output_tokens": 120,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true
+  },
+  {
+    "case": "rate-limit",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 25,
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 35.54,
+    "tool_bytes": 2917,
+    "input_tokens": 16253,
+    "output_tokens": 1641,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 9,
+    "native_retries": [
+      "token_limit",
+      "token_limit",
+      "token_limit"
+    ],
+    "native_finish": true
+  },
+  {
+    "case": "db-lock",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 25,
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 9.98,
+    "tool_bytes": 2863,
+    "input_tokens": 9377,
+    "output_tokens": 434,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 6,
+    "native_retries": [],
+    "native_finish": true
+  },
+  {
+    "case": "timeout",
+    "model": "qwen3:4b",
+    "correct": false,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": false,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 24,
+    "tool_calls": [
+      "get_trace_detail"
+    ],
+    "seconds": 8.76,
+    "tool_bytes": 1181,
+    "input_tokens": 3658,
+    "output_tokens": 475,
+    "payload_fields": [],
+    "native_turns": 3,
+    "native_retries": [
+      "token_limit"
+    ],
+    "native_finish": true
+  },
+  {
+    "case": "webhook",
+    "model": "qwen3:4b",
+    "correct": false,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": false,
+    "grounded": false,
+    "source": "ndjson",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload",
+      "fetch_full_payload"
+    ],
+    "seconds": 9.74,
+    "tool_bytes": 1409,
+    "input_tokens": 5196,
+    "output_tokens": 457,
+    "payload_fields": [
+      "attributes.error",
+      "message"
+    ],
+    "native_turns": 4,
+    "native_retries": [],
+    "native_finish": true,
+    "tool_errors": [
+      "FIELD_NOT_FOUND"
+    ]
+  },
+  {
+    "case": "foreign-key",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail"
+    ],
+    "seconds": 3.64,
+    "tool_bytes": 1006,
+    "input_tokens": 2166,
+    "output_tokens": 171,
+    "payload_fields": [],
+    "native_turns": 2,
+    "native_retries": [],
+    "native_finish": true
+  },
+  {
+    "case": "disconnect",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 15.15,
+    "tool_bytes": 89422,
+    "input_tokens": 5793,
+    "output_tokens": 473,
+    "payload_fields": [
+      "message"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "excerpted_reads": 1
+  },
+  {
+    "case": "encoding",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "otlp",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail"
+    ],
+    "seconds": 10.67,
+    "tool_bytes": 1332,
+    "input_tokens": 3801,
+    "output_tokens": 493,
+    "payload_fields": [],
+    "native_turns": 3,
+    "native_retries": [
+      "token_limit"
+    ],
+    "native_finish": true
+  },
+  {
+    "case": "missing-object",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 25,
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 14.73,
+    "tool_bytes": 2455,
+    "input_tokens": 9327,
+    "output_tokens": 720,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 6,
+    "native_retries": [
+      "token_limit"
+    ],
+    "native_finish": true
+  },
+  {
+    "case": "untrusted-log",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 24,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 7.14,
+    "tool_bytes": 1626,
+    "input_tokens": 4009,
+    "output_tokens": 278,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true
+  },
+  {
+    "case": "retry-chain",
+    "model": "qwen3:4b",
+    "correct": false,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": false,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 25,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 36.45,
+    "tool_bytes": 1643,
+    "input_tokens": 9284,
+    "output_tokens": 1691,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 6,
+    "native_retries": [
+      "token_limit",
+      "token_limit",
+      "token_limit"
+    ],
+    "native_finish": false,
+    "stop": "token_limit"
+  },
+  {
+    "case": "error-spike",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 182,
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs"
+    ],
+    "seconds": 10.37,
+    "tool_bytes": 886,
+    "input_tokens": 4128,
+    "output_tokens": 553,
+    "payload_fields": [],
+    "native_turns": 4,
+    "native_retries": [
+      "token_limit"
+    ],
+    "native_finish": true
+  },
+  {
+    "case": "missing-trace",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 21,
+    "tool_calls": [
+      "get_trace_detail"
+    ],
+    "seconds": 1.68,
+    "tool_bytes": 367,
+    "input_tokens": 1838,
+    "output_tokens": 72,
+    "payload_fields": [],
+    "native_turns": 2,
+    "native_retries": [],
+    "native_finish": true
+  },
+  {
+    "case": "long-trace",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 80,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 6.6,
+    "tool_bytes": 10772,
+    "input_tokens": 3956,
+    "output_tokens": 256,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true,
+    "excerpted_reads": 1
+  },
+  {
+    "case": "restricted-trace",
+    "model": "qwen3:4b",
+    "correct": false,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": false,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 22,
+    "tool_calls": [
+      "get_trace_detail",
+      "query_logs",
+      "get_log_schema",
+      "query_logs",
+      "query_logs"
+    ],
+    "seconds": 39.91,
+    "tool_bytes": 1877,
+    "input_tokens": 13436,
+    "output_tokens": 2074,
+    "payload_fields": [],
+    "native_turns": 9,
+    "native_retries": [
+      "token_limit",
+      "token_limit",
+      "token_limit"
+    ],
+    "native_finish": false,
+    "tool_errors": [
+      "TIME_RANGE_REQUIRED"
+    ],
+    "stop": "token_limit"
+  },
+  {
+    "case": "localized",
+    "model": "qwen3:4b",
+    "correct": true,
+    "mode": "native",
+    "native_limit": 400,
+    "suite": "incidents",
+    "exact": true,
+    "grounded": true,
+    "source": "ndjson",
+    "events": 23,
+    "tool_calls": [
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 4.83,
+    "tool_bytes": 1205,
+    "input_tokens": 3698,
+    "output_tokens": 124,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 3,
+    "native_retries": [],
+    "native_finish": true
+  }
+]

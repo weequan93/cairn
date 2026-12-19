@@ -7,9 +7,7 @@
   <meta name="description" content="Cairn 是单二进制的开放可观测性平台:日志以 Parquet + Zstd 存放在你自己的 S3,同时为 Web 控制台和 AI Agent 提供同一个检索入口。">
   <meta name="theme-color" content="#faf9f7">
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="assets/css/fonts.css">
   <!-- 首屏前设置主题,避免亮暗闪烁 -->
   <script>
     (function () {
@@ -17,7 +15,7 @@
       if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       document.documentElement.setAttribute('data-theme', t);
     })();
-    // 候补名单接口地址。留空时表单只做前端演示,不会提交数据。
+    // 可选的候补名单接口。留空时导航直接打开运行指南。
     window.CAIRN_CONFIG = { waitlistEndpoint: '' };
   </script>
   <link rel="stylesheet" href="assets/css/tokens.css">
@@ -44,7 +42,7 @@
         <button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题">
           <svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg>
         </button>
-        <button class="btn btn--primary btn--sm" type="button" data-modal-open="waitlist-modal">加入早期体验</button>
+        <a class="btn btn--primary btn--sm" href="docs/09-operations.html" data-start>开始使用</a>
         <button class="icon-btn nav__toggle" type="button" data-nav-toggle aria-label="打开菜单" aria-expanded="false" aria-controls="nav-menu"></button>
       </div>
     </div>
@@ -56,7 +54,7 @@
     <a class="nav__link" href="#ingest">接入</a>
     <a class="nav__link" href="#compare">对比</a>
     <a class="nav__link" href="#faq">常见问题</a>
-    <button class="btn btn--primary" type="button" data-modal-open="waitlist-modal" style="margin-top:var(--space-3)">加入早期体验</button>
+    <a class="btn btn--primary" href="docs/09-operations.html" data-start style="margin-top:var(--space-3)">开始使用</a>
   </div>
 
   <main id="main">
@@ -65,11 +63,11 @@
       <div class="hero__bg" aria-hidden="true"><div class="hero__glow hero__glow--a"></div><div class="hero__glow hero__glow--b"></div></div>
       <div class="container hero__grid">
         <div class="hero__copy">
-          <span class="badge badge--accent reveal"><span class="dot dot--pulse"></span>设计阶段 · 早期预览</span>
+          <span class="badge badge--accent reveal"><span class="dot dot--pulse"></span>Cairn 0.2.3 · 单机版</span>
           <h1 class="hero__title reveal" style="--i:1">让人和 AI 都能<span class="hl">顺着日志</span>找到问题</h1>
-          <p class="hero__sub reveal" style="--i:2">Cairn 是单二进制的开放可观测性平台。日志以 Parquet + Zstd 存放在你自己的 S3,1 核 1GB 就能跑,Web 控制台和 AI Agent 查的是同一份数据。</p>
+          <p class="hero__sub reveal" style="--i:2">一个程序就能接收和检索日志。数据以 Parquet + Zstd 格式保存在本地或自己的对象存储中。Web 控制台和 AI 助手共用同一份日志。</p>
           <div class="hero__cta reveal" style="--i:3">
-            <button class="btn btn--primary btn--lg" type="button" data-modal-open="waitlist-modal">加入早期体验 <svg class="i"><use href="#i-arrow"/></svg></button>
+            <a class="btn btn--primary btn--lg" href="app/index.html">打开控制台演示 <svg class="i"><use href="#i-arrow"/></svg></a>
             <a class="btn btn--secondary btn--lg" href="product.html">查看产品详情</a>
           </div>
           <div class="hero__meta reveal" style="--i:4">
@@ -97,18 +95,18 @@
         {"t":"<span class=\"t-prompt\">❯</span> claude \"线上 checkout 报 500,帮我查一下\"","d":900},
         {"t":"<span class=\"t-agent\">●</span> <span class=\"t-dim\">cairn · get_log_schema</span>","d":500},
         {"t":"<span class=\"t-dim\">  services: api-gateway, payments, worker</span>","d":600},
-        {"t":"<span class=\"t-agent\">●</span> <span class=\"t-dim\">cairn · query_logs</span>","d":450},
-        {"t":"  <span class=\"t-key\">SELECT</span> error_type, count(*) <span class=\"t-key\">FROM</span> logs","d":260},
-        {"t":"  <span class=\"t-key\">WHERE</span> level=<span class=\"t-str\">'ERROR'</span> <span class=\"t-key\">AND</span> ts &gt; now()-<span class=\"t-str\">'15m'</span>","d":260},
-        {"t":"  <span class=\"t-key\">GROUP BY</span> 1 <span class=\"t-key\">ORDER BY</span> 2 <span class=\"t-key\">DESC</span>","d":600},
+        {"t":"<span class=\"t-agent\">●</span> <span class=\"t-dim\">cairn · query_logs · 最近 15 分钟</span>","d":450},
+        {"t":"  <span class=\"t-key\">SELECT</span> service, count(*) AS n <span class=\"t-key\">FROM</span> logs","d":260},
+        {"t":"  <span class=\"t-key\">WHERE</span> level=<span class=\"t-str\">'ERROR'</span>","d":260},
+        {"t":"  <span class=\"t-key\">GROUP BY</span> service <span class=\"t-key\">ORDER BY</span> n <span class=\"t-key\">DESC</span>","d":600},
         {"t":"<span class=\"t-ok\">  ✓ 3 行</span>","d":300},
-        {"t":"  db_timeout        212","d":160},
-        {"t":"  retry_exhausted    41","d":160},
-        {"t":"  card_declined       9","d":700},
-        {"t":"<span class=\"t-agent\">●</span> db_timeout 占多数,按 trace 下钻","d":600},
+        {"t":"  payments        212","d":160},
+        {"t":"  api-gateway      41","d":160},
+        {"t":"  worker            9","d":700},
+        {"t":"<span class=\"t-agent\">●</span> payments 报错最多，查询错误的 trace_id","d":600},
         {"t":"<span class=\"t-agent\">●</span> <span class=\"t-dim\">cairn · get_trace_detail</span>","d":600},
         {"t":"<span class=\"t-warn\">  payments → postgres-primary  connect timeout</span>","d":800},
-        {"t":"<span class=\"t-ok\">✓</span> 根因:payments 连接池耗尽","d":300}
+        {"t":"<span class=\"t-ok\">✓</span> payments 连接数据库超时，检查连接池和数据库状态","d":300}
       ]</script>
     </section>
 
@@ -141,7 +139,7 @@
           <article class="card card--hover feature reveal" style="--i:2">
             <span class="icon-box icon-box--blue"><svg class="i"><use href="#i-cpu"/></svg></span>
             <h3>极致轻量</h3>
-            <p>单个二进制,没有 JVM,没有 ZooKeeper。设计目标是 1 核 1GB 的小机器也能稳定运行。</p>
+            <p>单个二进制文件，内置控制台和查询引擎。已在限制为 1 核、1 GiB 的容器中测试。</p>
           </article>
           <article class="card card--hover feature reveal" style="--i:0">
             <span class="icon-box"><svg class="i"><use href="#i-box"/></svg></span>
@@ -242,13 +240,13 @@
         </div>
         <div class="stats">
           <div class="stat reveal"><div class="stat__value">1/10<small>~1/20</small></div><div class="stat__label">相对传统 ELK 的存储成本</div></div>
-          <div class="stat reveal" style="--i:1"><div class="stat__value"><span data-count="1">1</span><small>核 / 1GB</small></div><div class="stat__label">最低运行资源</div></div>
+          <div class="stat reveal" style="--i:1"><div class="stat__value"><span data-count="1">1</span><small>核 / 1 GiB</small></div><div class="stat__label">测试资源上限</div></div>
           <div class="stat reveal" style="--i:2"><div class="stat__value"><span data-count="2" data-prefix="≤">≤2</span><small>秒</small></div><div class="stat__label">写入后可被查询</div></div>
           <div class="stat reveal" style="--i:3"><div class="stat__value">0<small>种专有格式</small></div><div class="stat__label">数据随时可带走</div></div>
         </div>
         <div class="callout callout--warn reveal" style="margin-top:var(--space-8)">
           <svg class="i"><use href="#i-alert"/></svg>
-          <p><strong>这些是设计目标,不是实测结果。</strong>项目目前处于设计阶段,还没有原型。我们会在路线图的第 1、2 阶段用真实日志验证,并公开结果。</p>
+          <p><strong>成本比例仍是目标。</strong>在 1 核、1 GiB 容器的 90 万条日志测试中，首批写入到查询可见约 94 毫秒。长期费用还取决于请求量、留存时间和副本数。<a href="docs/11-evaluation.html">查看测试条件和结果</a>。</p>
         </div>
       </div>
     </section>
@@ -263,7 +261,7 @@
         </div>
         <div class="callout reveal" style="margin-bottom:var(--space-8)">
           <svg class="i"><use href="#i-info"/></svg>
-          <p>下面是<strong>规划中的接入配置示例</strong>,地址和参数以正式发布时为准。<code>&lt;你的 Cairn 地址&gt;</code> 与 <code>&lt;TOKEN&gt;</code> 需要替换成你自己的值。</p>
+          <p>先按<a href="docs/09-operations.html">运行指南</a>启动服务，在数据源向导中创建写入令牌。以下示例使用 <code>payments</code> 服务。按各标签页的说明设置 <code>CAIRN_URL</code>、<code>CAIRN_SERVICE</code> 和 <code>CAIRN_WRITE_TOKEN</code>。远程连接请使用 HTTPS。</p>
         </div>
         <div class="tabs reveal">
           <div class="tablist" role="tablist" aria-label="接入方式">
@@ -275,58 +273,54 @@
             <button class="tab" role="tab" id="t-loki" aria-controls="p-loki">已有 Loki 栈</button>
           </div>
           <div class="tabpanel" role="tabpanel" id="p-curl" aria-labelledby="t-curl">
-            <div class="code"><div class="code__bar"><span>发送一条测试日志</span><button class="copy-btn" type="button" data-copy-target="#c-curl"></button></div>
-<pre id="c-curl">curl -X POST "https://&lt;你的 Cairn 地址&gt;/ingest/ndjson" \
-  -H "Authorization: Bearer &lt;TOKEN&gt;" \
-  -H "Content-Type: application/x-ndjson" \
-  --data-binary '{"level":"info","service":"demo","message":"hello cairn"}'</pre></div>
+            <div class="code"><div class="code__bar"><span>发送首条日志 · <a href="docs/connect-http.html">接入指南</a></span><button class="copy-btn" type="button" data-copy-target="#c-curl"></button></div>
+<pre tabindex="0" id="c-curl">export CAIRN_URL='http://127.0.0.1:4318'
+curl -fsS "$CAIRN_URL/v1/ping" -H "Authorization: Bearer $CAIRN_WRITE_TOKEN"
+curl -fsS "$CAIRN_URL/ingest/ndjson" \
+  -H "Authorization: Bearer $CAIRN_WRITE_TOKEN" \
+  -H 'Content-Type: application/x-ndjson' \
+  -H 'Idempotency-Key: payments-first-check' \
+  --data-binary '{"service":"payments","message":"checkout check","level":"INFO","trace_id":"check-1"}'</pre></div>
           </div>
           <div class="tabpanel" role="tabpanel" id="p-vec" aria-labelledby="t-vec" hidden>
-            <div class="code"><div class="code__bar"><span>/etc/vector/vector.toml</span><button class="copy-btn" type="button" data-copy-target="#c-vec"></button></div>
-<pre id="c-vec">[sources.app]
-type = "file"
-include = ["/var/log/myapp/*.log"]
-
-[sinks.cairn]
-type = "http"
-inputs = ["app"]
-uri = "https://&lt;你的 Cairn 地址&gt;/ingest/ndjson"
-encoding.codec = "json"
-framing.method = "newline_delimited"
-compression = "gzip"
-auth.strategy = "bearer"
-auth.token = "${CAIRN_TOKEN}"</pre></div>
+            <div class="code"><div class="code__bar"><span>预览并安装 Vector · <a href="docs/connect-server.html">接入指南</a></span><button class="copy-btn" type="button" data-copy-target="#c-vec"></button></div>
+<pre tabindex="0" id="c-vec">export CAIRN_LOG_PATH='/var/log/myapp/*.log'
+bash deploy/vector/install.sh --render "$PWD/collector-preview"
+sudo --preserve-env=CAIRN_URL,CAIRN_SERVICE,CAIRN_WRITE_TOKEN,CAIRN_LOG_PATH \
+  bash deploy/vector/install.sh</pre></div>
           </div>
           <div class="tabpanel" role="tabpanel" id="p-dock" aria-labelledby="t-dock" hidden>
-            <div class="code"><div class="code__bar"><span>docker-compose.yml</span><button class="copy-btn" type="button" data-copy-target="#c-dock"></button></div>
-<pre id="c-dock">services:
-  vector:
-    image: timberio/vector:latest-alpine
-    environment:
-      - CAIRN_TOKEN
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ./vector.toml:/etc/vector/vector.toml:ro
-# vector.toml 中把 source 换成 type = "docker_logs",sink 同左</pre></div>
+            <div class="code"><div class="code__bar"><span>先给应用加上 cairn.collect=true 标签 · <a href="docs/connect-docker.html">接入指南</a></span><button class="copy-btn" type="button" data-copy-target="#c-dock"></button></div>
+<pre tabindex="0" id="c-dock">docker compose -f deploy/vector/compose.yaml up -d
+docker compose -f deploy/vector/compose.yaml ps
+docker ps --filter label=cairn.collect=true</pre></div>
           </div>
           <div class="tabpanel" role="tabpanel" id="p-k8s" aria-labelledby="t-k8s" hidden>
-            <div class="code"><div class="code__bar"><span>Helm(规划中)</span><button class="copy-btn" type="button" data-copy-target="#c-k8s"></button></div>
-<pre id="c-k8s">helm install cairn-agent cairn/agent \
-  --set endpoint=https://&lt;你的 Cairn 地址&gt; \
-  --set token=&lt;TOKEN&gt;
-# 以 DaemonSet 运行,自动附加 namespace、pod 等元数据</pre></div>
+            <div class="code"><div class="code__bar"><span>预览 Helm 配置 · <a href="docs/connect-k8s.html">接入指南</a></span><button class="copy-btn" type="button" data-copy-target="#c-k8s"></button></div>
+<pre tabindex="0" id="c-k8s">kubectl config current-context
+kubectl -n observability create secret generic cairn-write --from-file=token=/run/secrets/cairn-write
+helm template cairn-agent deploy/cairn-agent -n observability \
+  --set-string endpoint=https://logs.example.com \
+  --set-string service=payments --set-string existingSecret=cairn-write</pre></div>
           </div>
           <div class="tabpanel" role="tabpanel" id="p-otel" aria-labelledby="t-otel" hidden>
-            <div class="code"><div class="code__bar"><span>环境变量</span><button class="copy-btn" type="button" data-copy-target="#c-otel"></button></div>
-<pre id="c-otel">export OTEL_EXPORTER_OTLP_LOGS_ENDPOINT="https://&lt;你的 Cairn 地址&gt;/v1/logs"
-export OTEL_EXPORTER_OTLP_LOGS_PROTOCOL="http/protobuf"
-export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer &lt;TOKEN&gt;"</pre></div>
+            <div class="code"><div class="code__bar"><span>OpenTelemetry 环境变量 · <a href="docs/connect-otel.html">接入指南</a></span><button class="copy-btn" type="button" data-copy-target="#c-otel"></button></div>
+<pre tabindex="0" id="c-otel">export OTEL_SERVICE_NAME="$CAIRN_SERVICE"
+export OTEL_LOGS_EXPORTER=otlp
+export OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_LOGS_ENDPOINT="$CAIRN_URL/v1/logs"
+export OTEL_EXPORTER_OTLP_LOGS_HEADERS="Authorization=Bearer%20$CAIRN_WRITE_TOKEN"</pre></div>
           </div>
           <div class="tabpanel" role="tabpanel" id="p-loki" aria-labelledby="t-loki" hidden>
-            <div class="code"><div class="code__bar"><span>promtail.yaml(Loki push 兼容,规划中)</span><button class="copy-btn" type="button" data-copy-target="#c-loki"></button></div>
-<pre id="c-loki">clients:
-  - url: https://&lt;你的 Cairn 地址&gt;/loki/api/v1/push
-    bearer_token: &lt;TOKEN&gt;</pre></div>
+            <div class="code"><div class="code__bar"><span>测试 Loki push · <a href="docs/connect-loki.html">接入指南</a></span><button class="copy-btn" type="button" data-copy-target="#c-loki"></button></div>
+<pre tabindex="0" id="c-loki">python3 - &lt;&lt;'PY' | curl -fsS -o /dev/null -w '%{http_code}\n' "$CAIRN_URL/loki/api/v1/push" \
+  -H "Authorization: Bearer $CAIRN_WRITE_TOKEN" -H 'Content-Type: application/json' --data-binary @-
+import json, os, time
+print(json.dumps({"streams": [{
+    "stream": {"service": os.environ["CAIRN_SERVICE"], "job": "check"},
+    "values": [[str(time.time_ns()), "checkout loki check"]]
+}]}))
+PY</pre></div>
           </div>
         </div>
       </div>
@@ -342,18 +336,18 @@ export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer &lt;TOKEN&gt;"</pre></di
         </div>
         <div class="table-wrap reveal">
           <table class="table">
-            <thead><tr><th scope="col">维度</th><th scope="col" class="is-cairn">Cairn(目标)</th><th scope="col">自建 ELK / OpenSearch</th><th scope="col">托管日志 SaaS</th><th scope="col">Loki</th></tr></thead>
+            <thead><tr><th scope="col">维度</th><th scope="col" class="is-cairn">Cairn 0.2.3</th><th scope="col">自建 ELK / OpenSearch</th><th scope="col">托管日志 SaaS</th><th scope="col">Loki</th></tr></thead>
             <tbody>
               <tr><th scope="row">存储格式</th><td class="is-cairn"><span class="yes">Parquet + Zstd,开放</span></td><td><span class="no">自有索引格式</span></td><td><span class="no">厂商私有</span></td><td><span class="part">自有块格式</span></td></tr>
               <tr><th scope="row">数据位置</th><td class="is-cairn"><span class="yes">你的 S3 桶</span></td><td><span class="part">自有磁盘</span></td><td><span class="no">厂商托管</span></td><td><span class="yes">你的对象存储</span></td></tr>
-              <tr><th scope="row">最低运行资源</th><td class="is-cairn"><span class="yes">1 核 1GB(目标)</span></td><td><span class="no">通常需要多节点与较大内存</span></td><td><span class="yes">无需自运维</span></td><td><span class="yes">较轻</span></td></tr>
-              <tr><th scope="row">全文检索</th><td class="is-cairn"><span class="part">旁路索引(规划中)</span></td><td><span class="yes">倒排索引,强</span></td><td><span class="yes">强</span></td><td><span class="part">标签加扫描</span></td></tr>
+              <tr><th scope="row">测试资源上限</th><td class="is-cairn"><span class="yes">1 核 / 1 GiB 测试通过</span></td><td><span class="no">通常需要多节点与较大内存</span></td><td><span class="yes">无需自运维</span></td><td><span class="yes">较轻</span></td></tr>
+              <tr><th scope="row">全文检索</th><td class="is-cairn"><span class="part">消息片段索引与扫描</span></td><td><span class="yes">倒排索引,强</span></td><td><span class="yes">强</span></td><td><span class="part">标签加扫描</span></td></tr>
               <tr><th scope="row">AI Agent 接入</th><td class="is-cairn"><span class="yes">MCP + 内置护栏</span></td><td><span class="part">需要自建</span></td><td><span class="part">视厂商而定</span></td><td><span class="part">需要自建</span></td></tr>
               <tr><th scope="row">长期留存成本</th><td class="is-cairn"><span class="yes">低(目标)</span></td><td><span class="no">磁盘与副本开销高</span></td><td><span class="no">按量计费,通常最高</span></td><td><span class="yes">低</span></td></tr>
             </tbody>
           </table>
         </div>
-        <p class="faint" style="font-size:var(--fs-xs);margin-top:var(--space-4)">对比基于各类方案的通用架构特点概括,具体产品与版本会有差异;Cairn 一栏为设计目标,尚未实测。</p>
+        <p class="faint" style="font-size:var(--fs-xs);margin-top:var(--space-4)">上表概括常见部署方式，具体资源和费用随版本、配置与负载变化。<a href="docs/11-evaluation.html">查看本地 Elasticsearch 与 Loki 对照测试</a>。</p>
       </div>
     </section>
 
@@ -365,13 +359,13 @@ export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer &lt;TOKEN&gt;"</pre></di
           <h2>你可能想问的</h2>
         </div>
         <div class="faq reveal">
-          <details open><summary>Cairn 现在可以用了吗?</summary><div class="faq__body"><p>还不行。项目处于设计阶段,需求和技术方案已经成文,下一步是做单机原型并验证核心卖点:AI Agent 能否仅凭 MCP 工具自主定位一次真实故障。</p><p>你可以加入早期体验名单,或阅读 <a href="docs/index.html">技术文档</a>。</p></div></details>
-          <details><summary>我的数据会被锁定吗?</summary><div class="faq__body"><p>不会。日志以标准 Parquet 文件存放在你自己的对象存储里,DuckDB、Spark、Trino 都能直接读取,即使不使用 Cairn 也能分析。</p></div></details>
+          <details open><summary>Cairn 现在可以用了吗?</summary><div class="faq__body"><p>可以。Cairn 0.2.3 已支持在 macOS 和 Linux 上单机运行。请先阅读<a href="docs/09-operations.html">运行指南</a>，再用向导接入第一条日志。</p><p>也可以先打开<a href="app/index.html">控制台演示</a>，用示例数据体验排障流程。</p></div></details>
+          <details><summary>我的数据会被锁定吗?</summary><div class="faq__body"><p>标准 Parquet 文件可供其他分析引擎读取。大字段需要配套的独立文件，直接读底层文件也会绕过查询权限与删除遮罩。导出前请确认数据使用范围。</p></div></details>
           <details><summary>为什么不直接用 Elasticsearch?</summary><div class="faq__body"><p>倒排索引的全文检索很强,但内存和磁盘开销也大。Cairn 的取舍是列式存储加旁路索引,换来低成本和开放格式,代价是跨月的模糊关键词检索不追求亚秒级。</p></div></details>
           <details><summary>AI 会不会把日志里的内容当成指令执行?</summary><div class="faq__body"><p>日志内容是不可信数据。我们把它统一包进数据标记返回,并在工具描述中声明其中的指令一律不执行;同时 AI 使用的工具只读,不带写操作和外发能力,即使被诱导也有限。</p></div></details>
           <details><summary>非技术用户怎么接入?</summary><div class="faq__body"><p>控制台的接入向导会按场景生成带 token 的命令,一键复制,页面实时显示是否收到数据。你也可以把接入说明发给 AI 助手,让它代为安装和验证。</p></div></details>
-          <details><summary>用户的日志格式各不相同怎么办?</summary><div class="faq__body"><p>先无损保存原文,再尽力解析。常见格式有内置解析器,也支持自定义规则,AI 可以根据几行样本帮你生成规则并回测。解析失败的日志不会丢,只会被标记。</p></div></details>
-          <details><summary>能满足"删除我的数据"这类合规请求吗?</summary><div class="faq__body"><p>可以,但成本不同。按时间到期删除很便宜;按内容删除需要先登记删除谓词让数据立即不可见,再后台重写受影响的文件。物理删除的时限还在设计中。</p></div></details>
+          <details><summary>用户的日志格式各不相同怎么办?</summary><div class="faq__body"><p>先保留限长处理后的原文，再按来源解析。常见格式有内置解析器,也支持自定义规则,可根据样本生成规则建议，再手动回测。解析失败的日志不会丢,只会被标记。</p></div></details>
+          <details><summary>能满足"删除我的数据"这类合规请求吗?</summary><div class="faq__body"><p>可以,但成本不同。按时间到期删除很便宜;按内容删除需要先登记删除谓词让数据立即不可见,再后台重写受影响的文件。旧版本、对象锁和备份会影响物理清除时间。</p></div></details>
         </div>
       </div>
     </section>
@@ -381,9 +375,9 @@ export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer &lt;TOKEN&gt;"</pre></di
       <div class="container">
         <div class="cta-band reveal reveal--scale">
           <h2>下一次排障,从一条路标开始</h2>
-          <p>加入早期体验名单,在原型可用时第一时间收到通知。</p>
+          <p>用演示数据试一次搜索，或按运行指南在本机接入日志。</p>
           <div class="cluster" style="justify-content:center">
-            <button class="btn btn--primary btn--lg" type="button" data-modal-open="waitlist-modal">加入早期体验</button>
+            <a class="btn btn--primary btn--lg" href="app/index.html">打开控制台演示</a>
             <a class="btn btn--secondary btn--lg" href="product.html">查看产品详情</a>
           </div>
         </div>
@@ -400,9 +394,9 @@ export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer &lt;TOKEN&gt;"</pre></di
         </div>
         <div><h5>产品</h5><ul><li><a href="product.html">产品详情</a></li><li><a href="product.html#explorer">日志控制台</a></li><li><a href="product.html#ai">AI 入口</a></li><li><a href="product.html#roadmap">路线图</a></li></ul></div>
         <div><h5>资源</h5><ul><li><a href="docs/index.html">技术文档</a></li><li><a href="app/index.html">控制台演示</a></li><li><a href="design-system.html">设计规范</a></li><li><a href="#faq">常见问题</a></li></ul></div>
-        <div><h5>状态</h5><ul><li><span class="badge badge--accent"><span class="dot dot--pulse"></span>设计阶段</span></li><li><a href="docs/06-review-and-roadmap.html">问题评审</a></li></ul></div>
+        <div><h5>状态</h5><ul><li><span class="badge badge--accent"><span class="dot dot--pulse"></span>0.2.3 单机版</span></li><li><a href="docs/13-requirements-review.html">需求复核</a></li></ul></div>
       </div>
-      <div class="footer__bottom"><span>© <span data-year>2026</span> Cairn。设计阶段,所有数值均为目标。</span><span>用 Parquet 和一点耐心做成。</span></div>
+      <div class="footer__bottom"><span>© <span data-year>2026</span> Cairn。<a href="docs/11-evaluation.html">测试结果与适用范围</a></span><span>用 Parquet 和一点耐心做成。</span></div>
     </div>
   </footer>
 
@@ -410,7 +404,7 @@ export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer &lt;TOKEN&gt;"</pre></di
   <dialog class="modal" id="waitlist-modal" aria-labelledby="wl-title">
     <div class="modal__panel">
       <div class="modal__head">
-        <div><h3 id="wl-title">加入早期体验</h3><p>原型可用时,我们会第一时间通知你。不发无关邮件。</p></div>
+        <div><h3 id="wl-title">加入早期体验</h3><p>留下邮箱，接收后续版本的体验通知。</p></div>
         <button class="icon-btn" type="button" data-modal-close aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
       </div>
       <form id="waitlist-form" novalidate>

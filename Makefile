@@ -1,0 +1,169 @@
+ifneq ($(wildcard .tools/go/bin/go),)
+GO ?= .tools/go/bin/go
+GOFMT ?= .tools/go/bin/gofmt
+export PATH := $(CURDIR)/.tools/go/bin:$(PATH)
+export GOPATH := $(CURDIR)/.tools/gopath
+export GOCACHE := $(CURDIR)/.tools/cache
+endif
+export NODE_PATH := $(CURDIR)/tests/node_modules
+export GOTELEMETRY := off
+GO ?= go
+GOFMT ?= gofmt
+PYTHON ?= python3
+FUZZTIME ?= 20s
+native_verbose = $(if $(filter 1,$(NATIVE_VERBOSE)),--verbose)
+ifneq ($(wildcard .tools/apache-maven-3.9.12/bin/mvn),)
+MVN ?= .tools/apache-maven-3.9.12/bin/mvn -Dmaven.repo.local="$(CURDIR)/.tools/m2"
+export MAVEN_OPTS := -Duser.home=$(CURDIR)/.tools
+endif
+MVN ?= mvn
+ifneq ($(wildcard .tools/bin/helm),)
+vector: export HELM ?= $(CURDIR)/.tools/bin/helm
+endif
+ifneq ($(wildcard .tools/bin/minio),)
+minio: export CAIRN_TEST_MINIO_BINARY ?= $(CURDIR)/.tools/bin/minio
+endif
+ifneq ($(wildcard .tools/browsers),)
+browser accessibility prototype grafana: export PLAYWRIGHT_BROWSERS_PATH ?= $(CURDIR)/.tools/browsers
+endif
+
+.PHONY: build run test check race fuzz smoke docs network browser accessibility prototype sdks cloud minio docker compose-test mixed-load vector grafana quickstart package package-linux package-test native-test incident-test native-incidents native-all native-load java-fixtures native-integrations incident-integrations
+
+build:
+	$(GO) build -mod=readonly -o cairn .
+
+run: build
+	./cairn
+
+test:
+	$(GO) test -mod=readonly ./...
+
+check: test
+	@test -z "$$($(GOFMT) -l *.go sdk/go/*.go tests/sdk/*.go tests/minio/*.go)" || { $(GOFMT) -l *.go sdk/go/*.go tests/sdk/*.go tests/minio/*.go; exit 1; }
+	$(GO) vet -mod=readonly ./...
+	$(PYTHON) -m json.tool deploy/config.example.json > /dev/null
+	$(PYTHON) -m compileall -q scripts sdk/python/cairn_logs
+	$(PYTHON) scripts/test_agent_eval.py
+	$(PYTHON) scripts/test_investigate.py
+	$(PYTHON) scripts/test_incident_drills.py
+	$(PYTHON) scripts/test_benchmark.py
+	bash -n deploy/vector/install.sh
+	sh -n deploy/vector/start.sh
+
+race:
+	$(GO) test -race -count=1 ./...
+
+fuzz:
+	@for target in FuzzNormalizeAliases FuzzTextParserPreservesMessage FuzzFoldIndex; do \
+		echo "Running $$target"; \
+		$(GO) test -mod=readonly -run '^$$' -fuzz "^$$target$$" -fuzztime=$(FUZZTIME) -parallel=2 . || exit 1; \
+	done
+
+quickstart: build
+	$(PYTHON) scripts/test_quickstart.py
+	$(PYTHON) scripts/test_guides.py
+
+package: docs
+	$(PYTHON) scripts/package.py
+
+package-test: build package
+	$(PYTHON) scripts/test_package.py dist/cairn-$$(./cairn version)-$$($(GO) env GOOS)-$$($(GO) env GOARCH).tar.gz
+
+package-linux: docs
+	$(MAKE) docker
+	$(PYTHON) scripts/package.py --docker-image cairn:verification
+
+smoke: build
+	$(PYTHON) scripts/smoke.py
+
+# Requires a local Ollama service with a tool-capable model already installed.
+native-test: build
+	$(PYTHON) scripts/agent_eval.py --native $(native_verbose)
+
+incident-test: build
+	$(PYTHON) scripts/test_incident_drills.py --live
+	$(PYTHON) scripts/test_diagnostic_fields.py
+	$(PYTHON) scripts/test_diagnostic_fields.py --collectors
+
+.PHONY: native-fields
+native-fields: build
+	$(PYTHON) scripts/test_diagnostic_fields.py --native
+	$(PYTHON) scripts/test_diagnostic_fields.py --collectors --native
+
+native-incidents: build
+	$(PYTHON) scripts/agent_eval.py --native --suite incidents $(native_verbose)
+
+native-all: build
+	$(PYTHON) scripts/agent_eval.py --native --suite all $(native_verbose)
+
+# A single ERROR event separates the busiest service from the runners-up.
+native-load: docker
+	$(PYTHON) scripts/benchmark.py --batches 450 --batch-size 2001 --days 7 --native $(native_verbose)
+
+docs:
+	$(PYTHON) scripts/build_docs.py
+	$(PYTHON) scripts/check_docs.py
+
+network:
+	CAIRN_TEST_NETWORK=1 $(GO) test -count=1 -timeout=60s -v -run '^TestNetworkProtocols$$' .
+
+browser: build
+	node --test tests/browser/*.test.mjs
+	node tests/browser/console.cjs
+
+accessibility: build
+	CAIRN_A11Y=1 UI_BROWSER=chromium node tests/browser/console.cjs
+
+prototype:
+	node tests/browser/prototype.cjs
+
+java-fixtures:
+	$(MVN) -q -f sdk/java/pom.xml package dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
+
+sdks: build java-fixtures
+	$(PYTHON) scripts/test_sdks.py
+	$(PYTHON) scripts/test_sdk_incidents.py
+
+.PHONY: native-sdks
+native-sdks: build
+	$(PYTHON) scripts/test_sdk_incidents.py --native
+
+incident-integrations: build java-fixtures
+	$(PYTHON) scripts/test_native_integrations.py
+
+native-integrations: build java-fixtures
+	$(PYTHON) scripts/test_native_integrations.py --native $(native_verbose)
+
+.PHONY: incident-chains native-chains
+incident-chains: build
+	$(PYTHON) scripts/test_incident_chains.py
+
+native-chains: build
+	$(PYTHON) scripts/test_incident_chains.py --native --verbose
+
+cloud: build
+	$(PYTHON) scripts/test_cloud.py
+
+minio:
+	@test -n "$$CAIRN_TEST_MINIO_BINARY" || { echo 'Set CAIRN_TEST_MINIO_BINARY to a MinIO executable'; exit 1; }
+	$(GO) test -count=1 -timeout=75s -v -run '^TestMinIO$$' .
+
+docker:
+	docker build -t cairn:verification .
+
+mixed-load: docker
+	CAIRN_TEST_LOAD=1 $(GO) test -v -count=1 -timeout=3m -run '^TestMixedProtocolLoad$$' .
+
+.PHONY: archive-load
+archive-load:
+	docker build --target archive-test -t cairn:archive-test .
+	docker run --rm --network=none --cpus=1 --memory=1g --memory-swap=1g --cap-drop=ALL --security-opt=no-new-privileges cairn:archive-test
+
+compose-test: docker
+	$(PYTHON) scripts/test_compose.py
+
+vector: docker
+	$(PYTHON) scripts/test_vector.py
+
+grafana: docker
+	node tests/browser/grafana.cjs

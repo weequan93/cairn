@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Loki 与 Fluent Bit 转发 · Cairn 文档</title>
+  <meta name="theme-color" content="#faf9f7"><link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/css/fonts.css">
+  <script>(function(){var t;try{t=localStorage.getItem('cairn-theme')}catch(e){}if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)})();</script>
+  <link rel="stylesheet" href="../assets/css/tokens.css"><link rel="stylesheet" href="../assets/css/styles.css"><link rel="stylesheet" href="../assets/css/docs.css">
+<style>.prose { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.flow-scroll { max-width: 100%; overflow-x: auto; background: var(--surface); border-radius: var(--radius-md); }
+.flow-scroll svg { display: block; max-width: none; margin-inline: auto; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="nav"><div class="container nav__inner">
+  <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>Cairn<span class="brand__cn">文档</span></a>
+  <nav class="nav__links" aria-label="主导航"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html" aria-current="page">文档</a></nav>
+  <div class="nav__actions"><button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题"><svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg></button><button class="icon-btn nav__toggle" type="button" data-nav-toggle aria-label="打开菜单" aria-expanded="false" aria-controls="nav-menu"></button></div>
+</div></header>
+<div class="nav__menu" id="nav-menu"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html">文档</a></div>
+<div class="container docs-layout">
+  <aside aria-label="文档目录"><nav class="toc"><div class="toc__title">文档</div><a href="index.html">Cairn(寻迹)</a><a href="01-background-and-requirements.html">Cairn · 背景、目标与需求</a><a href="02-architecture-and-storage.html">Cairn · 总体架构与存储</a><a href="03-query-and-ai-gateway.html">Cairn · 查询与 AI 网关</a><a href="04-reliability-security-ops.html">Cairn · 可靠性、安全与运维</a><a href="05-ingestion.html">Cairn · 接入与采集</a><a href="06-review-and-roadmap.html">Cairn · 问题评审与 MVP 路线图</a><a href="07-console-requirements.html">10. 自助控制台需求</a><a href="08-console-technical-design.html">11. 自助控制台技术设计</a><a href="09-operations.html">运行与恢复指南</a><a href="10-collectors.html">日志接入手册</a><a href="connect-loki.html" aria-current="page">Loki 与 Fluent Bit 转发</a><a href="11-evaluation.html">验收记录与复现方法</a><a href="12-api.html">API 与 MCP 参考</a><a href="13-requirements-review.html">0.2.3 需求与设计复核</a></nav></aside>
+  <main id="main" class="prose"><h1 id="loki-与-fluent-bit-转发">Loki 与 Fluent Bit 转发</h1>
+<p>适合已有日志流水线的迁移。准备能发送 Loki Push 或 HTTP JSON Lines 的采集端、可达的 Cairn 地址和专用写入令牌。保留原有输出和回放数据，先用少量流量验证映射。</p>
+<h2 id="连接输出">连接输出</h2>
+<ol><li>在 <strong>数据源</strong> 中选择 <strong>Loki / Fluent Bit</strong>。将服务名和写入令牌分别设为 <code>CAIRN_SERVICE</code> 和 <code>CAIRN_WRITE_TOKEN</code>，将源地址设为 <code>CAIRN_URL</code>。</li><li>Loki Push 输出使用 <code>/loki/api/v1/push</code>，携带 Bearer 令牌，并将 <code>service</code> 标签设为绑定服务。支持 JSON 以及 Snappy 压缩的 Protobuf。</li><li>使用 Fluent Bit HTTP 输出时，设置 <code>Format json_lines</code>，URI 为 <code>/ingest/ndjson</code>，使用 TLS，添加授权头。使用包含服务字段的记录或绑定单个服务的写入令牌。</li></ol>
+<h2 id="验证">验证</h2>
+<p>以下示例用 Python 生成当前纳秒时间戳并提交一条 Loki 流记录。期望 HTTP 204。随后从实际采集端发送另一条已知消息，并在 <strong>日志</strong> 页核对两条消息及其标签。</p>
+<div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">python3 - &lt;&lt;&#x27;PY&#x27; | curl -fsS -o /dev/null -w &#x27;%{http_code}\n&#x27; &quot;$CAIRN_URL/loki/api/v1/push&quot; \
+  -H &quot;Authorization: Bearer $CAIRN_WRITE_TOKEN&quot; -H &#x27;Content-Type: application/json&#x27; --data-binary @-
+import json, os, time
+print(json.dumps({&quot;streams&quot;: [{
+    &quot;stream&quot;: {&quot;service&quot;: os.environ[&quot;CAIRN_SERVICE&quot;], &quot;job&quot;: &quot;check&quot;},
+    &quot;values&quot;: [[str(time.time_ns()), &quot;checkout loki check&quot;]]
+}]}))
+PY</pre></div>
+<h2 id="排查">排查</h2>
+<ul><li>400 时确认 Loki JSON 每条时间戳使用纳秒数字字符串，检查压缩和实际请求格式是否相符。</li><li>服务名按 <code>service</code>、<code>service_name</code>、<code>service.name</code>、<code>app</code>、<code>job</code> 依次查找。检查已有标签是否和令牌冲突。</li><li>JSON Lines 使用 NDJSON 路径，每行放一个对象。核对回执的 <code>accepted</code>、<code>duplicates</code> 和 <code>rejected</code>。</li></ul>
+<p><a href="10-collectors.html">全部接入方式</a> · <a href="09-operations.html">运行与恢复</a> · <a href="12-api.html">接口与错误处理</a></p><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/connect-loki.md</code> 生成。</p></main>
+</div>
+<script src="../assets/js/main.js"></script>
+</body></html>

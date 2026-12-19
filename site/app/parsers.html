@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#faf9f7">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="../assets/css/fonts.css">
   <script>
     (function () {
       var t; try { t = localStorage.getItem('cairn-theme'); } catch (e) {}
@@ -35,7 +35,7 @@
           <div class="field" id="pr-regex-wrap" hidden><label for="pr-regex">正则(用命名分组提取字段)</label><input class="input mono" id="pr-regex" spellcheck="false" placeholder="^(?&lt;ip&gt;\S+) .* (?&lt;status&gt;\d{3})"><span class="field__error" id="pr-regex-err"></span></div>
           <button class="btn btn--secondary btn--sm" type="button" id="pr-gen" style="width:fit-content"><svg class="i"><use href="#i-sparkle"/></svg>根据样本生成正则(演示)</button><span class="field__hint">演示:按第一行的结构推断,不是真正的 AI。生成后请检查预览并回测。</span>
         </div>
-        <div class="stack"><div class="muted" style="font-size:var(--fs-xs)" id="pr-summary" aria-live="polite"></div><div class="panel" style="box-shadow:none"><div class="panel__body panel__body--flush scroll-x" id="pr-preview" style="max-height:20rem;overflow:auto"></div></div></div>
+        <div class="stack"><div class="muted" style="font-size:var(--fs-xs)" id="pr-summary" aria-live="polite"></div><div class="panel" style="box-shadow:none"><div class="panel__body panel__body--flush scroll-x" id="pr-preview" tabindex="0" style="max-height:20rem;overflow:auto"></div></div></div>
       </div>
       <div class="log-toolbar__row" style="border-top:1px solid var(--border);padding-top:var(--space-4)">
         <div class="field" style="min-width:10rem"><label for="pr-name">规则名称</label><input class="input" id="pr-name" value="nginx 访问日志(新)" maxlength="40"></div>

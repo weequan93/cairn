@@ -40,7 +40,7 @@
     external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'
   };
   const icon = (name, cls = '') => `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
-  const sprite = `<svg xmlns="http://www.w3.org/2000/svg" hidden aria-hidden="true" style="display:none">${Object.entries(ICONS)
+  const sprite = `<svg xmlns="http://www.w3.org/2000/svg" hidden aria-hidden="true" width="0" height="0">${Object.entries(ICONS)
     .map(([k, v]) => `<symbol id="i-${k}" viewBox="0 0 24 24">${v}</symbol>`).join('')}</svg>`;
   document.body.insertAdjacentHTML('afterbegin', sprite);
 
@@ -163,8 +163,12 @@
       dlg.classList.remove('is-done');
       dlg.showModal();
       requestAnimationFrame(() => requestAnimationFrame(() => dlg.classList.add('is-open')));
-      const focusTarget = $('[autofocus], input, select, textarea, button', dlg);
-      if (focusTarget) setTimeout(() => focusTarget.focus({ preventScroll: true }), 60);
+      // showModal handles autofocus. A delayed second focus can steal the
+      // first Tab press or move focus off a newly selected scroll region.
+      if (!dlg.contains(document.activeElement) || document.activeElement === dlg) {
+        const focusTarget = $('[autofocus]', dlg) || $('input, select, textarea, button:not([hidden]), [tabindex="0"]', dlg);
+        focusTarget?.focus({ preventScroll: true });
+      }
     },
     close(dlg) {
       if (!dlg || !dlg.open) return;
@@ -276,36 +280,42 @@
   /* ---------- 候补名单表单 ---------- */
   const form = $('#waitlist-form');
   if (form) {
+    const endpoint = window.CAIRN_CONFIG?.waitlistEndpoint;
+    if (endpoint) {
+      $$('[data-start]').forEach(link => {
+        link.dataset.modalOpen = 'waitlist-modal';
+        link.textContent = '加入早期体验';
+      });
+    }
     const emailField = $('#wl-email').closest('.field');
     const err = $('.field__error', emailField);
     const validEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
     $('#wl-email').addEventListener('input', () => { emailField.classList.remove('has-error'); err.textContent = ''; });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!endpoint) return;
       const email = $('#wl-email').value.trim();
       if (!validEmail(email)) {
         emailField.classList.add('has-error'); err.textContent = '请输入有效的邮箱地址,例如 name@company.com';
         $('#wl-email').focus(); toast({ title: '邮箱格式不正确', message: '检查后再提交一次', type: 'error' }); return;
       }
       const submit = $('[type="submit"]', form);
+      if (submit.disabled) return;
+      submit.disabled = true;
       submit.setAttribute('aria-busy', 'true'); submit.textContent = '提交中…';
-      const endpoint = (window.CAIRN_CONFIG || {}).waitlistEndpoint;
-      let live = false;
       try {
-        if (endpoint) {
-          const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, scenario: $('#wl-scenario').value, note: $('#wl-note').value }) });
-          if (!res.ok) throw new Error(res.status);
-          live = true;
-        } else await sleep(700);
+        const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, scenario: $('#wl-scenario').value, note: $('#wl-note').value }) });
+        if (!res.ok) throw new Error(res.status);
       } catch (_) {
-        submit.removeAttribute('aria-busy'); submit.textContent = '加入候补名单';
-        toast({ title: '提交失败', message: '网络或服务异常,请稍后重试', type: 'error' }); return;
+        toast({ title: '提交失败', message: '网络或服务异常,请稍后重试', type: 'error' });
+        return;
+      } finally {
+        submit.disabled = false; submit.removeAttribute('aria-busy'); submit.textContent = '加入候补名单';
       }
-      submit.removeAttribute('aria-busy'); submit.textContent = '加入候补名单';
-      $('#wl-done-title').textContent = live ? '已加入候补名单' : '这是演示环境';
-      $('#wl-done-text').textContent = live ? '有进展时我们会发邮件通知你。' : '候补名单接口尚未配置,你的邮箱没有被发送或保存。';
+      $('#wl-done-title').textContent = '已加入候补名单';
+      $('#wl-done-text').textContent = '有进展时我们会发邮件通知你。';
       $('#waitlist-modal').classList.add('is-done');
-      toast(live ? { title: '已加入候补名单', type: 'success' } : { title: '演示模式', message: '未配置后端,数据没有被保存', type: 'warning', duration: 5200 });
+      toast({ title: '已加入候补名单', type: 'success' });
       form.reset();
     });
   }
@@ -322,5 +332,30 @@
     if (m) { const box = $('.motion-demo'); box.classList.remove('is-run'); void box.offsetWidth; box.classList.add('is-run'); }
   });
 
-  window.Cairn = { toast, modal, copy, icon };
+  // An off-screen drawer must be inert. Restore only elements that were
+  // interactive before it opened, including the trigger when still present.
+  function openDrawer(drawer, trigger, fallback) {
+    const background = [...document.body.children].filter(el =>
+      el !== drawer && el instanceof HTMLElement && !el.inert && !el.matches('script, style, dialog'));
+    background.forEach(el => { el.inert = true; });
+    drawer.inert = false;
+    drawer.classList.add('is-open');
+    drawer.setAttribute('aria-hidden', 'false');
+    const focusClose = () => {
+      if (!drawer.inert && !drawer.contains(document.activeElement)) {
+        $('button[data-drawer-close]', drawer).focus({ preventScroll: true });
+      }
+    };
+    focusClose();
+    if (!drawer.contains(document.activeElement)) requestAnimationFrame(() => requestAnimationFrame(focusClose));
+    return () => {
+      background.forEach(el => { el.inert = false; });
+      drawer.inert = true;
+      drawer.classList.remove('is-open');
+      drawer.setAttribute('aria-hidden', 'true');
+      (trigger?.isConnected ? trigger : fallback)?.focus({ preventScroll: true });
+    };
+  }
+
+  window.Cairn = { toast, modal, openDrawer, copy, icon };
 })();

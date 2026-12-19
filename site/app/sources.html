@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#faf9f7">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="../assets/css/fonts.css">
   <script>
     (function () {
       var t; try { t = localStorage.getItem('cairn-theme'); } catch (e) {}
@@ -46,8 +46,8 @@
     </div>
     <div class="wizard-pane" data-pane="3">
       <div class="callout callout--warn"><svg class="i"><use href="#i-alert"/></svg><p><strong>token 只显示这一次。</strong>复制命令前请确认你在安全的环境里。这是演示用的示例 token,不具备真实效力。</p></div>
-      <div class="code"><div class="code__bar"><span id="wz-code-title">命令</span><button class="copy-btn" type="button" data-copy-target="#wz-code"></button></div><pre id="wz-code"></pre></div>
-      <p class="muted" style="font-size:var(--fs-sm)">在你的环境里运行它。下一步会自动检测是否收到第一条日志。</p>
+      <div class="code"><div class="code__bar"><span id="wz-code-title">命令</span><button class="copy-btn" type="button" data-copy-target="#wz-code"></button></div><pre id="wz-code" tabindex="0"></pre></div>
+      <p class="muted" style="font-size:var(--fs-sm)">这里使用示例地址和令牌，无需执行。下一步会模拟收到第一条日志。<a href="../docs/10-collectors.html" target="_blank" rel="noopener">查看真实接入指南</a></p>
       <label class="check-row"><input type="checkbox" id="wz-sim-timeout"> 演示选项:下一步模拟收不到数据(10 秒后给出排查清单)</label>
 
     </div>

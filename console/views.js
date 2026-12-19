@@ -1,0 +1,95 @@
+import { $, $$, session, esc, ico, api, dialog, onForm, alertBox, toast, confirmAction, options, task } from './ui.js';
+export const ranges=[['15m','15 分钟',900],['1h','1 小时',3600],['24h','24 小时',86400],['7d','7 天',604800],['custom','自定义',0]];
+
+function interpret(sentence,services){
+  const match=re=>sentence.match(re)?.[1]||'';
+  const range=/7\s*(?:天|d)|一周|week/i.test(sentence)?'7d':/24\s*(?:小时|h)|天|day/i.test(sentence)?'24h':/15\s*(?:分|m)/i.test(sentence)?'15m':'1h';
+  const level=Object.entries({ERROR:/错误|报错|异常|error/i,WARN:/警告|告警|warn/i,INFO:/信息|info/i,FATAL:/致命|fatal/i,DEBUG:/调试|debug/i,TRACE:/\btrace\b/i}).find(([,r])=>r.test(sentence))?.[0]||'';
+  const service=services.slice().sort((a,b)=>b.length-a.length).find(s=>sentence.toLowerCase().includes(s.toLowerCase()))||'';
+  const trace=match(/trace_id\s*[:=]?\s*([\w.-]+)/i);
+  const filters=trace?[{field:'trace_id',op:'=',value:trace}]:[];
+  const q=match(/["“「']([^"”」']+)["”」']/)||match(/(?:包含|关键词|含有|搜索)\s*([^\s，。]+)/)||match(/\b(timeout|failed|denied|refused|panic|exception)\b/i);
+  return {range,service,level,q,filters};
+}
+export function natural(services,apply){
+  const d=dialog({title:'用自然语言提问',desc:'在本地识别时间、服务、级别和引号内的关键词。确认后再执行查询。',body:`<form>
+    <label class="field">想查什么？<textarea name="text" class="textarea" required maxlength="512" placeholder="过去 24 小时 payments 服务包含 “timeout” 的错误"></textarea></label>
+    ${session.local_model?`<div><button class="btn btn--secondary btn--sm" type="button" id="ask-model">请本地模型分析</button>
+      <p class="field__hint">仅在点击后，服务器才将脱敏的问题和候选服务名交给本机模型。</p></div>`:''}
+    <div id="understood"></div>${alertBox}
+    <div class="modal__foot"><button class="btn btn--ghost" data-close type="button">取消</button><button class="btn btn--primary" type="submit">应用并搜索</button></div></form>`});
+  const input=$('textarea',d);
+  let fromModel=null;
+  const preview=()=>{
+    const state=fromModel||interpret(input.value,services);
+    $('#understood',d).innerHTML=`<div class="flow compact"><strong>${fromModel?'本地模型建议':'我理解为'}</strong><div class="actions-row">
+      ${['最近 '+ranges.find(r=>r[0]===state.range)[1],state.service||'全部服务',state.level||'全部级别',state.q?'包含 “'+state.q+'”':'',state.filters[0]?.value?'Trace '+state.filters[0].value:''].filter(Boolean).map(v=>`<span class="badge">${esc(v)}</span>`).join('')}</div></div>`;
+    return state;
+  };
+  input.oninput=()=>{fromModel=null;preview();};
+  if(session.local_model)$('#ask-model',d).onclick=e=>task(e.currentTarget,$('[role=alert]',d),async()=>{
+    const text=input.value.trim();
+    if(!text)throw new Error('请先输入待查询的问题。');
+    const apply=$('button[type=submit]',d);
+    apply.disabled=true;
+    try{
+      const proposed=await api('assist/filters','POST',{text});
+      if(d.open&&input.value.trim()===text){fromModel=proposed;preview();}
+    }finally{apply.disabled=false;}
+  });
+  preview();
+  onForm($('form',d),async()=>{const state=preview();d.finish();apply(state);});
+}
+
+export function savedViews(read,apply){
+  const storageKey=JSON.stringify(['cairn.views.v1',session.project,session.environment,session.role]);
+  const select=$('#views');
+  let saved=[];
+  try{
+    const value=JSON.parse(localStorage.getItem(storageKey)||'[]');
+    if(Array.isArray(value))saved=value.filter(v=>v&&typeof v.name==='string'&&v.state&&Array.isArray(v.state.filters)).slice(0,50);
+  }catch{}
+  function sync(){
+    select.innerHTML=options([['','已保存视图…'],...saved.map((v,i)=>[String(i),v.name])],'');
+    select.disabled=!saved.length;
+  }
+  function save(next){
+    try{localStorage.setItem(storageKey,JSON.stringify(next));}
+    catch{throw new Error('无法在浏览器中保存视图，请检查本地存储权限与可用空间。');}
+    saved=next;sync();
+  }
+  sync();
+  select.onchange=()=>{
+    if(select.value==='')return;
+    const view=saved[Number(select.value)];
+    select.value='';
+    apply(view.state);
+  };
+  $('#save').onclick=()=>{
+    const d=dialog({title:'保存视图',desc:'搜索词与筛选条件会以明文保存在此浏览器，请勿包含密码、密钥或个人信息。',body:`<form autocomplete="off">
+      <label class="field">视图名称<input name="name" required maxlength="64" class="input" placeholder="支付服务的错误"></label>
+      <div id="stored"></div>${alertBox}<div class="modal__foot"><button class="btn btn--ghost" data-close type="button">取消</button>
+      <button class="btn btn--primary" type="submit">保存视图</button></div></form>`});
+    const stored=$('#stored',d);
+    function refresh(){
+      stored.innerHTML=saved.map((v,i)=>`<div class="list-line"><span>${esc(v.name)}</span><button type="button" data-index="${i}" class="btn btn--link is-danger">移除</button></div>`).join('');
+      $$('button',stored).forEach(button=>button.onclick=async()=>{
+        if(await confirmAction('移除保存的视图？','将从此浏览器删除这组查询条件。','移除视图')){
+          try{save(saved.filter((_,i)=>i!==Number(button.dataset.index)));refresh();}
+          catch(err){$('[role=alert]',d).hidden=false;$('[role=alert]',d).textContent=err.message;}
+        }
+      });
+    }
+    refresh();
+    onForm($('form',d),async data=>{
+      const name=data.name.trim();
+      if(!name)throw new Error('请填写视图名称。');
+      const state=read();
+      if(/cairn_[wrbh]_[a-zA-Z0-9_-]{12}/i.test(JSON.stringify({name,state})))throw new Error('请先移除查询中的密钥。');
+      if(saved.some(v=>v.name===name)&&!await confirmAction('替换同名视图？','该名称已存在，继续会替换已保存的筛选条件。','替换视图',false))return;
+      const next=[{name,state},...saved.filter(v=>v.name!==name)];
+      if(next.length>50)throw new Error('最多可保存 50 个视图，请先移除不再使用的视图。');
+      save(next);d.finish();toast('已保存视图');
+    });
+  };
+}

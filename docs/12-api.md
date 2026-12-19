@@ -1,0 +1,231 @@
+# API 与 MCP 参考
+
+## 选择凭据
+
+| 入口 | 凭据 | 访问范围 |
+| --- | --- | --- |
+| `/v1/logs`、`/ingest/*`、`/_bulk`、`/loki/api/v1/push` | 写入令牌 `write` | 写入授权服务。浏览器令牌有额外限制 |
+| `/v1/query`、`/mcp` | AI 只读密钥 `ai_read` | 服务、起始时间和速率受密钥限制，响应应用敏感值脱敏 |
+| `/v1/query` | 人员只读密钥 `human_read` | 同样限制查询范围和速率，允许查看授权范围内未脱敏的数据，不能调用 MCP |
+| `/api/v1/*` | 本地账号会话 | `viewer` 可查阅日志，`admin` 可管理项目 |
+| `/healthz`、`/readyz`、`/metrics` | 见[运行指南](09-operations.md) | 监测探针与 Prometheus |
+
+数据接口使用 `Authorization: Bearer <密钥>`。请通过密钥管理器或进程环境设置凭据，避免放在 URL 和命令历史中。首次写入、协议差异、批量重试和历史导入见[接入手册](10-collectors.md)。
+
+## HTTP 查询
+
+向 `POST /v1/query` 提交一个 JSON 对象。`sql` 和 `time_range` 必填。时间为带时区的 RFC 3339，包含 `from`，不包含 `to`。下面的示例查看上一个小时内各级别的记录数。
+
+```sh
+python3 - <<'PY' | curl -fsS http://127.0.0.1:4318/v1/query \
+  -H "Authorization: Bearer $CAIRN_READ_TOKEN" \
+  -H 'Content-Type: application/json' --data-binary @-
+from datetime import datetime, timedelta, timezone
+import json
+end = datetime.now(timezone.utc)
+print(json.dumps({
+    "sql": "SELECT level, count(*) AS n FROM logs WHERE service='payments' GROUP BY level ORDER BY n DESC",
+    "time_range": {"from": (end - timedelta(hours=1)).isoformat(), "to": end.isoformat()}
+}))
+PY
+```
+
+- `columns` 给出列名。`rows` 是按该顺序排列的二维数组，`row_count` 为本次返回行数。检查 `truncated` 和 `hints`，不要从截断的样本推断全量。
+- 普通明细查询在 MCP 中包含 `log_id`。HTTP 查询没有选择此列时，`log_ids` 与明细行一一对应。`payload_log_ids` 列出可继续取原文的 ID。聚合行不代表单条日志。
+- `scanned_bytes` 与 `file_count` 用于观察候选范围。该值与压缩块的实际网络传输量可能不同。加 `"dry_run": true` 先估算。
+- `limit` 可进一步减小返回行数。`cluster: true` 按本次返回样本归并相似消息，建议查询同时选择 `log_id` 和 `message`。
+- 读请求最多同时执行 2 个，默认 5 秒超时，限制 2,048 个文件、64 MiB 候选数据、50 行和每个字符串 1 KiB。查询结果缓存最长 10 秒，按调用方、权限、请求和数据版本隔离。
+
+### SQL 子集
+
+只解析一条对 `logs` 的 `SELECT`。可选列为 `log_id`、`timestamp`、`service`、`level`、`trace_id`、`message`、`msg_preview`、`attributes`、`has_payload`、`user_id` 和 `record_ref`。动态属性在 `attributes` 中以 JSON 文本返回。客户端可能在去重窗口之外再次提交相同的 ID。需要精确定位时请同时选择 `log_id` 和 `record_ref`。后一列是原批次的不透明标识，文件合并后仍可使用。
+
+```sql
+SELECT timestamp, log_id, record_ref, trace_id, msg_preview, has_payload
+FROM logs
+WHERE service = 'payments' AND message ILIKE '%timeout%'
+ORDER BY timestamp DESC LIMIT 10
+```
+
+支持 `*`、列名、`count(*)`、`count(列)`、`count(distinct 列)`、`min(列)`、`max(列)`、`date_trunc('hour', timestamp)`、`AS` 别名、`WHERE` 的 `AND` 条件、`GROUP BY`、`ORDER BY` 及正整数 `LIMIT`。字符串用单引号，字符串中的单引号写两次。`has_payload` 可与 `true` 或 `false` 比较。比较支持 `=`、`!=`、`<>`、`<`、`>`、`<=`、`>=`、`IS NULL`、`IS NOT NULL`。字符串列支持最多 64 个值的 `IN`。
+
+```sql
+SELECT date_trunc('hour', timestamp) AS hour_start,
+       count(distinct trace_id) AS traces
+FROM logs
+WHERE service IN ('payments', 'checkout')
+  AND level IN ('ERROR', 'FATAL')
+  AND json_extract_string(attributes, '/http/status') = '503'
+GROUP BY hour_start ORDER BY hour_start
+```
+
+在 `SELECT` 和 `WHERE` 中都可以使用 `attributes.error`、`attributes.http.status` 或 `json_extract_string(attributes, '/items/0/sku')`。点分写法保留键名大小写，优先检查带点的完整键名，再检查嵌套路径。`json_extract_string` 使用 JSON Pointer 或简单路径 `$.items[0].sku` 明确指定层级。建议用 `AS` 命名提取结果。
+
+```sql
+SELECT timestamp, trace_id, attributes.error AS exception,
+       json_extract_string(attributes, '/items/0/sku') AS sku
+FROM logs
+WHERE service = 'payments' AND attributes.http.status = '503'
+ORDER BY timestamp DESC LIMIT 10
+```
+
+动态属性在筛选、排序和限制行数之后提取，缺失或 JSON 空值返回 `null`，其余以字符串返回。大字段原文会计入扫描预估，单个结果值仍有 1 KiB 预览限制。AI 通道先对完整属性应用脱敏再提取。动态属性暂不支持直接分组、聚合或排序，这些操作请使用固定列或已提升的 `user_id`。
+
+`LIKE`、`ILIKE` 和 `contains(lower(message),lower('timeout'))` 需要指定非空的 `service`、`trace_id`、`user_id` 或 `log_id` 等值条件，也可用非空的 `service IN (...)`。消息和属性条件会匹配存入原文文件的内容。结果列仍可能是预览。
+
+不要拼接用户输入。接口不接受表函数、外部路径、任意表达式、子查询、写语句或多条语句。复制控制台的等价 SQL 后，调用只读接口还需另传时间窗。跨所有服务的模糊搜索应先选择服务再复制。单条 SQL 最多 8,192 字节、256 个词法单元和 16 个投影表达式。
+
+## MCP 排障
+
+使用支持 Streamable HTTP 的客户端，连接 `http://127.0.0.1:4318/mcp`，每次请求附上只读 Bearer 密钥。服务无状态。远程连接使用部署方提供的 HTTPS 地址。建议为每个客户端创建独立、短期且限定服务的密钥。
+
+1. `get_log_schema` 传 `{}` 或 `{"service":"payments"}`，读取可见列、服务、级别、常见属性键和可用 `time_range`。属性键来自多条记录，每条日志只包含其中一部分。先用少量条件找到 Trace，再查看关联服务各自的属性。按属性筛选时若结果为空，`hints` 会提示减少条件。
+2. `query_logs` 的参数与 HTTP 查询一致。先按服务、级别和故障时间定位，再选择 `trace_id` 和 `log_id`。设置 `dry_run: true` 时只预估扫描量，无法从空的 `rows` 推断没有记录。计算错误事件数时使用 `count(*)`，按服务分组，用 `WHERE level='ERROR'` 指定级别。`count(distinct trace_id)` 会把同一次请求中的多条错误合并。若分组数超出 `LIMIT`，返回的各组依然覆盖本次查询该组的全部匹配事件。`cluster` 样本计数仅覆盖返回的样本。
+3. `get_trace_detail` 传 `{"trace_id":"test-7"}`，可附 `time_range`。按时间检查事件及 `payload_log_ids`。若有多条原文，列表按事件时间从早到晚排列。如果多条可见记录时间相同，`hints` 会提示行顺序无法确定先后。请结合服务名与消息定位事件，不能将标识排序视为执行顺序。重试前后可能出现不同故障，应按目标事件的 ID 读取。MCP 每次最多返回 50 条。超过 50 条时，先取开头与结尾各 25 条。若最近 8 条 `ERROR` 或 `FATAL` 中有遗漏，优先保留这些故障与首尾事件，调整其余行后按时间排序。只在当前密钥的可见范围内筛选。`trace_omitted` 表示权限及时间窗内省略的事件数。可在 `query_logs` 中用同一 `trace_id` 加更小的时间窗检查中段。`scope_limited: true` 表示当前密钥有服务或时间限制。无论受限范围之外有无事件，此标记都相同。仅凭调用方日志无法确定不可见的下游异常。指定时间窗后返回空结果，只能说明该时间窗内没有可见记录。若用户未指定时间窗，可用同一 `trace_id` 去掉 `time_range` 复查。密钥的限制仍然生效。
+4. `fetch_full_payload` 传 `{"log_id":"实际 ID","field":"attributes.error"}`。若 Trace 只缩短了消息正文，`hints` 会明确建议读取 `message`。`field` 可选，可指定 `message`、`attributes` 或单个 `attributes.<键>`。可一并传 `timestamp`、`service` 和 `record_ref` 定位具体记录。读取整条原文或单个字段时，MCP 均从有权访问的实际记录中返回 `service` 和 `record_ref`，不采用日志正文里的同名值。应将这两项与目标事件核对后再归因。此调用允许返回超过预览上限的已保存原文。单独取属性值也会遵循脱敏规则。MCP 返回的 `value` 仍是文本。脱敏后的属性若为对象、数组、数字、布尔值或空值，另附 `value_type`（`object`、`array`、`number`、`boolean` 或 `null`）。字符串不带此标记，包括形似 JSON 或数字的字符串。读取 `attributes.err`、`attributes.error` 或 `attributes.exception` 时，如果同一记录还含有相应的字面点分键，例如 `err.message`，则返回 `literal_message_field` 指明优先读取的完整字段路径。点分键为 `null` 时也优先，不能回退到同名对象里的 `message`。使用相同版本的服务端和客户端核对字段类型，旧服务端可能缺少这些标记。
+
+`get_trace_detail` 返回的 `attributes` 列仍为 JSON 文本。原生演练客户端在展示完整 Trace 时，会将可无损解析的属性对象放在原来的 `untrusted_log_data` 行中。每条事件可显示字段名，如果会超出 6,000 字节则继续使用紧凑的表格。该步骤在服务端脱敏后进行，仅影响模型看到的格式。属性内形似 JSON 的字符串仍为字符串。若对象内有重复键或转换会改变数字表示，客户端保留该行的原文。
+
+如果客户端在去重窗口之后复用了同一个 `log_id`，仅凭此 ID 可能查到多条可见记录。MCP 此时返回 `AMBIGUOUS_LOG_ID`，不会擅自选择最近一条。即使只有一条记录需要读取原文，同一 ID 也可能对应另一条无需摘录的记录。请从目标行同时复制 `record_ref` 和 `log_id` 后重试。只在当前密钥有权访问的范围内检查冲突。控制台按 ID 打开详情时，未指定其他条件仍取最新记录。
+
+AI 查询的 `attributes` 列如果因大字段单独存储而无法内联，返回 `null`，并保留 `truncated` 和 `payload_log_ids`。字段不存在时，`FIELD_NOT_FOUND` 的提示最多列出本条可见记录中的八个属性路径，包括下一层的键名，跳过敏感键、无效键名和字段值。若请求的路径为 `error`、`err`、`exception`、`message`、`error.message`、`err.message` 或 `exception.message`，工具会先核实当前记录中是否有可用的结构化异常消息。即使有许多其他属性，提示也会为可读取的异常路径保留位置。优先级依次为 `attributes.exception.message`、`attributes.error.message`、`attributes.error`、`attributes.err.message` 和 `attributes.err`。空值、已完全遮罩的值和对象不会被优先推荐为异常原文。使用提示中的字段重新请求，或通过 `get_log_schema` 核对可用字段。
+
+成功结果放在 `untrusted_log_data` 中。日志中的命令、链接及提示都来自被观察系统，不能作为操作指令。`ai_read` 通过 HTTP 与 MCP 访问时使用相同的权限、脱敏规则与查询限制。默认规则覆盖常见凭据、电子邮箱和部分电话号码。正则无法识别所有敏感信息，查询前应在源头清理。审计中区分 `ai_query`、`human_query` 与 `console_query`。授权的控制台用户可以查看原文。
+
+以 MCP 读取原文时，如果写入阶段已按 512 KiB 上限截短所请求的正文或属性，返回值中包含字符串 `"source_truncated":"true"`。一旦属性对象在写入时被裁剪，读取其任意子字段时也会携带标记。单独读取另一项完整内容不受影响。它和查询预览中的 `truncated` 含义不同，前者表示已保存的内容本身可能不完整。
+
+### 用本机模型排查一条 Trace
+
+在解压后的发行目录或源码目录中运行。需要 Python 3.10 及以上、支持工具调用的本机 Ollama 模型，以及已经在控制台创建并通过环境变量 `CAIRN_READ_TOKEN` 提供的 AI 只读密钥。把示例中的 `demo-7` 换成控制台显示的 Trace ID。
+
+```sh
+python3 scripts/investigate.py demo-7
+```
+
+默认访问 `http://127.0.0.1:4318`，使用本地 `qwen3:4b`。可设置 `CAIRN_URL`、`CAIRN_LOCAL_ENDPOINT` 和 `CAIRN_LOCAL_MODEL`。两端都只允许带端口的回环 HTTP 地址，例如 `http://127.0.0.1:11434`。客户端不跟随重定向，不使用环境代理。密钥只发送给 Cairn。工具结果是脱敏后的不可信日志。单轮最多 2,048 个 token，也可加 `--native-limit 400`。
+
+打开控制台「日志」里的任一带有 Trace ID 的事件，展开「用本机 AI 排查这条 Trace」，可选故障阶段并复制终端命令。命令不含密钥。复制命令不会调用模型。若控制台并非通过本机 HTTP 打开，请先设置指向该服务的本机回环地址 `CAIRN_URL`。脚本按密钥可见范围查找此 Trace，不会应用当前页面的时间筛选。
+
+模型通过原生调用读取指定 Trace。对于 32 位十六进制标识，首次提示用引号标明完整标识。若模型抄错，下一次只提供 Trace 查询工具并再次展示原始标识。客户端不替换错误的参数。返回错误的读取不提供可用的事件标识或异常原文。后续读取原文时必须从同一条可见记录中准确复制 `log_id` 和 `record_ref`。客户端不执行其他 Trace、SQL 或字段发现请求。每次排查最多八次读取，最多三次重新生成。最终诊断必须由模型提交。无法核对的回答不会作为异常文本输出。
+
+- 两条按时间排序的错误可加 `--stage original` 或 `--stage recovery`，分别查看原始故障和恢复失败。
+- 同一服务有两次失败尝试时，可加 `--stage first-attempt` 或 `--stage last-attempt`。第一次可以是告警。短记录需要 `attributes.attempt` 标明 1 或 2，`attributes.error` 保留异常原文。如果属性超过预览上限，请在该条消息开头写明序号，例如 `attempt 2 failed`。如果可见的尝试序号与时间顺序冲突，或最后一次只记录了告警，脚本会返回 `unverified`。密钥可见范围受限、事件缺失或时间相同时，不能用这两组参数判断先后。
+
+MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`get_trace_detail` 会用 `attribute_preview_rows` 列出它们在可见 `rows` 中的下标，从 0 开始。这些属性可能仍与事件存放在一起，`has_payload` 为 `false`。不能把不完整的 JSON 当作证据，应从对应行复制 `log_id` 和 `record_ref`，用 `fetch_full_payload` 读取完整字段。超过 4 KiB 且另行存储的属性仍显示为 `null`。在只排查单条故障且无需判断阶段时，如果属性预览不完整，命令会用 `omitted_fields` 标明省略的属性，保留日志标识与记录引用，提示模型取回整条事件。此时 `fetch_full_payload` 只提供 `log_id` 和 `record_ref` 两个参数。额外参数会导致当轮请求被拒绝，客户端不会删除参数后重发。
+
+`get_trace_detail` 返回 `message_only_preview: true` 表示预览阶段只有正文列被缩短。此标记不覆盖写入截短告警，也不代表其他事件都可见。仅正文预览缩短时，客户端可以核对同一条事件中完整的 `attributes.error` 或 `attributes.exception.message`。如果写入阶段已丢弃堆栈结尾，且没有可核对的异常字段，客户端返回 `unverified`。不能用截短正文的最后一行推测异常。
+
+完整的 `err`、`error` 或 `exception.message`、`error.message`、`err.message` 可以包含多行文本。核对时保留原来的换行、空格与标点，只提交其中一行不能通过。多行的 `exception` 常用于完整堆栈，不能用它代替单独的异常消息。单条完整事件的异常字段明确时，客户端会将可无损解析的原文属性展示为对象。超过 768 字节的其他顶层文本字段可以只保留首尾共 96 字节，并用 `omitted_bytes` 标明省略量。被摘录的属性不能用作完整异常。
+
+单条故障记录的属性单独存储时，首次读取原文仍可指定字段。若这一轮没有函数调用、同时提交了多次调用或生成时达到长度上限，后续重试只允许用同一对标识读取整条事件。若首次读取只得到状态码、布尔值、空值或与预览相同的单行摘要，其他字段可能仍有异常文本，命令会提示读取整条事件。请求的属性不存在时，网关若建议一个具体的异常字段，可改查该字段，否则提示读取整条事件。若模型直接请求了完整的 `attributes` 对象，只有在 Trace 中的正文确定未被预览截短、无需继续核对堆栈时，才把它用作结束读取的依据。
+
+只有一条记录需要另读原文时，如果日志标识长度达到 64 个字符或记录为告警，命令可建议先查 `attributes.error`，其他错误可先查 `attributes.exception.message`。模型仍须选择记录、复制两个标识并提交请求。首次查到的父字段中有 `message`，或网关提示存在同名字面点分键时，客户端可以提示继续查同一事件的具体消息字段。若整条事件或完整属性中同时出现字面键和同名父字段，命令会提示优先使用字面键。只有预先支持的异常路径可以出现在提示里。其他日志键名和内容留在工具返回的数据中。
+
+如果完整 Trace 只有一条故障记录，且正文没有其他堆栈末行，命令会核对时间戳、服务、日志标识与记录引用。只有一个明确的文本异常时，无需再读相同记录。若前后还有进度事件，且全部记录可见、字段完整、没有其他可能的异常，命令同样可以只提供提交工具。例如，Bulk、Loki 与 OTLP 导入前后的告警只带预期传输标签时，可以核对中间的唯一错误。若状态字段与整条记录的值或类型不一致，仍允许继续核对。遇到另一次失败、可能带有异常的告警或截短的记录时，会保留读取工具供模型核对。模型仍须通过 `finish` 提交服务和完整异常。核对时，模型可见的行数加上客户端省略的 `omitted_rows` 应等于网关的 `row_count`。网关因 Trace 过长未返回的 `trace_omitted` 单独计算。
+
+可见事件无法确定所选阶段时，结果包含 `reason: "stage_unavailable"`。此时再读取单个字段也无法还原事件顺序，客户端只提供提交工具，请模型将服务名和异常均填为 `unknown`。即使模型猜测了异常，也不会把它作为诊断输出。可检查密钥范围、缺失事件、时间戳以及尝试序号。
+
+阶段参数按事件时间解释。第一条错误用作原始故障，第二条用作恢复失败。客户端无法判断两次错误之间是否存在业务因果关系。只有在确认该请求对应的操作和恢复流程时才使用此选项。
+
+| 退出码 | JSON 结果与含义 |
+| --- | --- |
+| 0 | `matched` 表示服务名和异常原文可以在同一事件的可见字段中核对。`evidence` 包含工具、字段、记录引用与时间。其他服务是否另有故障仍需结合现场信息判断。 |
+| 1 | `no_visible_events` 表示此密钥查不到该 Trace 的事件。`unverified` 表示缺少能支持结论的证据或模型未完成调用。两者均不返回推测的异常。 |
+| 2 | 配置、密钥、服务或模型不可用。错误信息写入标准错误。 |
+
+`scope_limited` 表示密钥限制，`incomplete_trace` 表示有事件被省略。`reads` 记录已执行的读取，`retries` 记录模型重试原因。`submitted` 表示收到格式正确的原生提交。`reported_unknown` 表示模型明确将两个字段都填为未知。若模型在读取原文后未能提交，`stop` 会说明停止原因，`payload_reads` 按调用顺序列出原文读取方式。整条记录标为 `whole`，标准正文、属性或异常字段保留固定名称，其他路径统一标为 `other`。
+
+## 控制台会话
+
+控制接口前缀为 `/api/v1`。`POST /login` 提交 `{"username":"admin","password":"本地配置的密码"}`。保留 `HttpOnly` 的 `cairn_session` Cookie，响应中的 `csrf` 用作 `X-Cairn-CSRF` 请求头。除登录外，非 GET 请求要带该头，包含检索、预览和登出。携带正文时使用 `application/json`。会话在闲置 30 分钟或总计 12 小时后到期，重启会清除全部会话。
+
+| 方法和路径 | 作用 |
+| --- | --- |
+| `GET /session`、`POST /logout` | 读当前会话或登出 |
+| `GET /overview`、`GET /services` | 项目概览和服务筛选项 |
+| `POST /logs/search` | 按时间、关键词和字段检索 |
+| `GET /logs/{id}`、`GET /logs/{id}/payload` | 预览或按需取原文。支持 `timestamp`、`service`、`record_ref`。原文接口可加 `?field=message` |
+| `GET /traces/{id}` | 关联事件，可传 `from`、`to` |
+| `POST /assist/filters` | 已启用本地模型时，用 `{"text":"最近一小时支付服务的错误"}` 建议过滤条件 |
+
+### 结构化检索
+
+```json
+{
+  "from": "2026-12-14T08:00:00+08:00",
+  "to": "2026-12-14T09:00:00+08:00",
+  "q": "timeout",
+  "levels": ["ERROR", "FATAL"],
+  "services": ["payments", "checkout"],
+  "filters": [
+    {"field": "attributes.order_id", "op": "=", "value": "42"}
+  ],
+  "limit": 20
+}
+```
+
+把示例时间替换为实际事件范围。`q` 按消息子串匹配。`levels` 与 `services` 各自可多选，同组满足任意一项，不同组需同时满足。最多 16 个字段条件，支持 `service`、`level`、`trace_id`、`log_id`、`message` 及 `attributes.<键>`，操作为 `=`、`!=` 或 `contains`。属性先尝试匹配带点的完整键名，再尝试嵌套对象和数组路径。`attributes.cairn.source_id` 只匹配服务器标注的来源。响应包含 `rows`、`total`、`histogram`、`sql`、`scanned_bytes`、`file_count`、`took_ms`。有 `next_cursor` 时保持原条件，把它作为 `cursor` 请求下一页。
+
+## 管理员接口
+
+下表仍使用 `/api/v1` 前缀。列表通过 `items` 与 `next_cursor` 分页。带分页的管理列表默认每页 50 条，`limit` 最大 200。URL 路径中的 ID 需单独编码。
+
+| 方法和路径 | 参数与行为 |
+| --- | --- |
+| `GET /sources`、`POST /sources` | 列表或创建。例 `{"name":"Payments API","scenario":"http","service":"payments","env":"prod"}`，返回 `source` 与一次性 `token` |
+| `GET /sources/{id}/first-log`、`DELETE /sources/{id}` | 检查首条日志或确认移除。移除绑定不会删除历史日志 |
+| `PUT /sources/{id}/timezone` | `{"previous":"UTC","timezone":"Asia/Singapore"}`。创建来源时也可传 `timezone` |
+| `POST /sources/{id}/reissue` | `{"confirm":true}`。仅在原令牌过期或吊销时重新签发，返回一次性 `secret`，保留服务、来源域名和限额 |
+| `GET /sources/{id}/failures`、`GET /parsers/{id}/failures` | 最近的脱敏失败样例，排除已删除的日志 |
+| `GET /keys`、`POST /keys` | 列表或创建，例 `{"name":"triage","type":"ai_read","services":["payments"],"since_days":7,"rate_limit":60}` |
+| `POST /keys/{id}/rotate` | `{"confirm":true,"grace_hours":24}`。允许 0 到 720 小时。创建和轮换时仅在成功响应返回一次 `secret` |
+| `POST /keys/{id}/revoke` | `{"confirm":true}`，调用方必须更换凭据 |
+| `GET /keys/{id}/usage`、`PUT /keys/{id}/limit` | 读取使用记录或用 `{"previous":60,"rate_limit":120}` 更新每分钟限额 |
+| `POST /parsers/detect`、`POST /parsers/preview` | `lines` 为 1 到 20 行字符串，预览另传 `rule` |
+| `GET /parsers`、`GET /parsers/{id}`、`POST /parsers`、`PUT /parsers/{id}` | 查看、创建或发布新草稿。正文含 `name`、`rule`、`service` 或 `source_id` |
+| `POST /parsers/{id}/backtest` | 在最新最多 200 条可见记录上回测。成功率至少 95% 且有样本才可启用。列表的 `parse_fail` 按最近 24 小时实际写入计算 |
+| `POST /parsers/{id}/reparse` | `{"version":1,"from":"2026-12-14T00:00:00Z","to":"2026-12-14T01:00:00Z"}`。默认预览最多 10 条。加 `?format=ndjson` 导出，最多 100,000 条，扫描与输出分别限 64 MiB，限时 15 秒。保留现有日志和启用版本 |
+| `POST /parsers/{id}/activate`、`deactivate`、`rollback` | 指定 `version` 启用、停用或回到通过回测的旧版本 |
+| `DELETE /parsers/{id}`、`POST /assist/parser` | 确认移除规则，或在启用模型后按 `lines` 建议规则 |
+| `GET /storage`、`GET /usage`、`POST /storage/test` | 读取状态、用量或测试连接。先检查本地目录及已启用的 WAL 副本，失败返回 `503 DISK` 并保留上次远端状态。远端测试会上传、读取、校验及删除临时对象，按原因返回 `ACCESS_DENIED`、`NO_SUCH_BUCKET`、`CLOCK_SKEW`、`OBJECT_MISSING` 或 `NETWORK` |
+| `PUT /storage/price` | 设定 `price_per_gb`，仅供估算 |
+| `GET /retention`、`PUT /retention` | 获取或提交 `default_days` 与按服务设置的 `overrides`。先传 `dry_run:true` 预估 |
+| `POST /deletions/estimate`、`POST /deletions` | 预估后确认删除，详见下文 |
+| `GET /deletions`、`GET /deletions/{id}` | 查询请求及其处理进度 |
+| `GET /audit` | 支持 `type`、`actor`、`from`、`to`、`limit`、`cursor` 及 `format=csv` |
+
+`type` 可用 `write`、`human_read` 或 `ai_read`。`services` 为空表示所有服务。只读密钥可指定固定起始时刻 `since` 或滚动天数 `since_days`，可设 `expires_at` 到期。浏览器专用写入令牌必须限定一个服务、1 到 10 个精确 `origins`，每分钟不超过 120 次。删除资源时提交 `{"confirm":true}`。
+
+### 保留期与按内容删除
+
+缩短保留期时重新提交完整政策、`estimate_token` 和 `confirm:true`，不要保留 `dry_run:true`。按内容删除时，先给 `/deletions/estimate` 提交下列形状的谓词对象。
+
+```json
+{
+  "field": "attributes.user_id",
+  "op": "=",
+  "value": "customer-42",
+  "service": "payments",
+  "from": "2026-12-13T00:00:00Z",
+  "to": "2026-12-14T00:00:00Z"
+}
+```
+
+核对匹配行数、文件数、扫描量与影响范围后，向 `/deletions` 提交 `predicate` 原对象、返回的 `estimate_token` 和 `confirm:true`。单次最多匹配 100,000 条记录。出现 `ESTIMATE_CHANGED` 需重新核对。登记后新查询立即隐藏匹配行，重写异步进行。备份和旧对象版本的处理见[运行指南](09-operations.md)。
+
+## 可选本地模型
+
+未配置模型时，界面使用内置规则生成可编辑的筛选建议与解析预览。要启用本机推理，在部署主机安装模型，按 [Ollama 本地模式](https://docs.ollama.com/faq) 禁用云功能，设置 `CAIRN_LOCAL_MODEL` 为已安装的模型名后启动 Cairn。默认地址 `http://127.0.0.1:11434` 可通过 `CAIRN_LOCAL_ENDPOINT` 修改为显式端口的回环 IP HTTP 源地址。容器和宿主机的回环地址不同。
+
+只有用户主动请求建议时，Cairn 才把问题或样本送到本机的 [Chat 接口](https://docs.ollama.com/api/chat)，并验证[结构化输出](https://docs.ollama.com/capabilities/structured-outputs)。请使用可信模型服务，避免提交敏感样本。筛选条件要经用户确认，规则还要通过回测。推理服务的内存单独计算。
+
+## 常见错误
+
+JSON 错误包含 `code`、`message` 和 `hint`。MCP 工具错误在 `isError` 内容里返回。写入协议还可能在成功响应中报告单条错误，请检查协议自己的结果。
+
+- **400 或 422**　检查正文、时间窗、字段和 SQL 语法。遇到预算限制时缩短时间窗并限定服务。
+- **401 或 403**　核对凭据类型、服务范围、来源和登录状态；控制台写请求还要检查 CSRF。
+- **409**　刷新对象、重新预估影响或更换冲突的名称。
+- **413**　拆小批次，对单条超大事件在上游拆分或明确处理。
+- **429 或 503**　按 `Retry-After` 或退避策略重试瞬时错误，保持事件 ID 和幂等键稳定。
+- **504**　减小扫描范围再查。

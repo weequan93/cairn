@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Docker 容器日志 · Cairn 文档</title>
+  <meta name="theme-color" content="#faf9f7"><link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <script src="../theme.js"></script>
+  <link rel="stylesheet" href="../css/fonts.css">
+  <link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="../docs.css"><link rel="stylesheet" href="../live.css">
+</head>
+<body class="guide-body">
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="nav"><div class="container nav__inner">
+  <a class="brand" href="/console/"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>Cairn<span class="brand__cn">使用指南</span></a>
+  <div class="nav__actions"><button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题"><svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg></button><a class="btn btn--secondary btn--sm" href="/console/">返回控制台</a></div>
+</div></header>
+<div class="container docs-layout">
+  <aside aria-label="使用指南"><nav class="toc"><div class="toc__title">使用指南</div><a href="09-operations.html">运行与恢复指南</a><a href="10-collectors.html">日志接入手册</a><a href="connect-docker.html" aria-current="page">Docker 容器日志</a><a href="11-evaluation.html">验收记录与复现方法</a><a href="12-api.html">API 与 MCP 参考</a><a href="13-requirements-review.html">0.2.3 需求与设计复核</a></nav></aside>
+  <main id="main" class="prose"><h1 id="docker-容器日志">Docker 容器日志</h1>
+<p>使用随包的 Compose 配置，从明确选择的容器采集标准输出与错误输出。需要受控的 Docker 主机、Compose、持久卷和容器可访问的 Cairn HTTPS 地址。此配置挂载 Docker 套接字，请事先审核访问权限。</p>
+<h2 id="配置采集">配置采集</h2>
+<ol><li>在 <strong>数据源</strong> 中选择 <strong>Docker</strong>。令牌绑定到一个服务。向环境注入 <code>CAIRN_URL</code>、<code>CAIRN_SERVICE</code> 和 <code>CAIRN_WRITE_TOKEN</code>，保留写入令牌的私密性。</li><li>在要采集的应用服务下加入下面的标签并使它在运行中的应用容器上生效。不要给 Cairn 或 Vector 自身加采集标签。</li><li>在 Cairn 解压目录启动采集器。Compose 会将令牌作为 secret 提供给容器。</li></ol>
+<div class="code"><div class="code__bar"><span>yaml</span></div><pre tabindex="0" role="group" aria-label="yaml 代码">labels:
+  cairn.collect: &quot;true&quot;</pre></div>
+<div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">docker compose -f deploy/vector/compose.yaml up -d
+docker compose -f deploy/vector/compose.yaml ps
+docker ps --filter label=cairn.collect=true</pre></div>
+<h2 id="验证">验证</h2>
+<p>让带标签的应用向标准输出写入 <code>checkout docker check</code>。在 <strong>日志</strong> 按绑定服务搜索该消息并核对容器信息。查看采集器的最近输出。</p>
+<div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">docker compose -f deploy/vector/compose.yaml logs --tail 30 vector</pre></div>
+<h2 id="排查">排查</h2>
+<ul><li>容器内的 <code>127.0.0.1</code> 指向采集容器自身。核对服务域名、路由、TLS 证书链和端口。</li><li>检查应用是否只写本地文件。只写文件时可改用<a href="connect-server.html">文件采集</a>。</li><li>多个服务要用互斥的采集范围，避免将不同应用标到同一服务或重复上报。</li><li>HTTP 输出默认用内存缓冲及重试。需要独立磁盘队列时可在启动前设置 <code>CAIRN_VECTOR_BUFFER=disk</code>，请先阅读<a href="10-collectors.html">交付与延迟说明</a>。Docker 日志源采用尽力交付，保留上游历史副本以便核对缺口。</li></ul>
+<p><a href="10-collectors.html">全部接入方式</a> · <a href="09-operations.html">运行与恢复</a> · <a href="12-api.html">接口与错误处理</a></p></main>
+</div>
+<script src="../main.js"></script>
+<script type="module" src="../guide.js"></script>
+</body></html>

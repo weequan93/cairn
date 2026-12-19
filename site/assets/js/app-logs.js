@@ -2,16 +2,16 @@
 (() => {
   'use strict';
   const { $, esc, num, bytes, clock, stamp, skeletonRows } = CairnApp;
-  const SERVICES = ['api-gateway', 'payments', 'worker', 'auth'], PAGE = 100;
+  const SERVICES = CairnDemo.services(), PAGE = 100;
   const params = new URLSearchParams(location.search);
   const state = { q: '', range: 86400000, levels: new Set(['ERROR', 'WARN', 'INFO', 'DEBUG']), services: new Set(params.get('service') ? [params.get('service')] : []), custom: null, limit: PAGE, rows: [], total: 0, anchor: Date.now() };
   if (params.get('level')) state.levels = new Set([params.get('level')]);
   const list = $('#lg-list'), hist = $('#lg-hist'), stats = $('#lg-stats'), pager = $('#lg-pager'), drawer = $('#lg-drawer');
-  let seq = 0, lastFocus;
+  let seq = 0, closeDrawer;
 
   /* 初始 UI 状态 */
   $('#lg-levels').querySelectorAll('[data-level]').forEach((c) => c.setAttribute('aria-pressed', String(state.levels.has(c.dataset.level))));
-  $('#lg-services').innerHTML = SERVICES.map((s) => `<button class="chip" type="button" data-svc="${s}" aria-pressed="${state.services.has(s)}">${s}</button>`).join('');
+  $('#lg-services').innerHTML = SERVICES.map((s) => `<button class="chip" type="button" data-svc="${esc(s)}" aria-pressed="${state.services.has(s)}">${esc(s)}</button>`).join('');
 
   const range = () => state.custom || { from: state.anchor - state.range, to: state.anchor };
   async function run(resetLimit = true) {
@@ -25,23 +25,48 @@
   }
   function renderAll(r) {
     const hmax = Math.max(1, ...r.hist.map((b) => b.n));
-    hist.innerHTML = r.hist.map((b, i) => `<i class="${b.err ? 'has-err' : ''}" data-i="${i}" style="--h:${Math.max(4, b.n / hmax * 100)}%" title="${stamp(b.from)} · ${b.n} 条"></i>`).join('');
+    hist.innerHTML = r.hist.map((b, i) => {
+      const label = `${stamp(b.from)} · ${b.n} 条${b.err ? '，含错误' : ''}`;
+      return `<button type="button" data-i="${i}" tabindex="${i ? -1 : 0}" title="${label}" aria-label="${label}">
+        <i class="${b.err ? 'has-err' : ''}" style="--h:${Math.max(4, b.n / hmax * 100)}%"></i></button>`;
+    }).join('');
     hist._buckets = r.hist;
     stats.innerHTML = `<span><strong>${num(r.total)}</strong> 条匹配</span><span>扫描 <strong>${bytes(r.scanned_bytes)}</strong></span><span>耗时 <strong>${r.took_ms} ms</strong></span><span>${stamp(range().from)} → ${stamp(range().to)}</span>`;
     $('#lg-clear-sel').hidden = !state.custom;
     if (!r.rows.length) { list.innerHTML = `<div class="empty"><h3>没有匹配的日志</h3><p>试试放宽时间范围、取消级别筛选,或换一个关键词。</p><button class="btn btn--secondary btn--sm" type="button" data-reset>清除所有筛选</button></div>`; pager.innerHTML = ''; return; }
     const re = state.q ? new RegExp('(' + esc(state.q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig') : null;
-    list.innerHTML = r.rows.map((l, i) => `<button class="log-row" type="button" role="listitem" data-i="${i}"><span class="log-row__time">${clock(l.ts)}</span><span class="lvl lvl--${l.lvl}">${l.lvl}</span><span class="log-row__svc">${esc(l.svc)}</span><span class="log-row__msg">${re ? esc(l.msg).replace(re, '<mark>$1</mark>') : esc(l.msg)}</span></button>`).join('');
+    list.innerHTML = r.rows.map((l, i) => `<button class="log-row" type="button" data-i="${i}"><span class="log-row__time">${clock(l.ts)}</span><span class="lvl lvl--${l.lvl}">${l.lvl}</span><span class="log-row__svc">${esc(l.svc)}</span><span class="log-row__msg">${re ? esc(l.msg).replace(re, '<mark>$1</mark>') : esc(l.msg)}</span></button>`).join('');
     pager.innerHTML = `<span>显示 ${num(r.rows.length)} / ${num(r.total)} 条</span>${r.rows.length < r.total ? '<button class="btn btn--secondary btn--sm" type="button" data-more>加载更多</button>' : '<span>已到末尾</span>'}`;
   }
 
   /* ---------- 控件 ---------- */
-  let timer; $('#lg-q').addEventListener('input', (e) => { clearTimeout(timer); timer = setTimeout(() => { state.q = e.target.value.trim(); run(); }, 160); });
+  $('#lg-q').addEventListener('input', (e) => { state.q = e.target.value.trim(); run(); });
   $('#lg-range').addEventListener('click', (e) => { const b = e.target.closest('[data-ms]'); if (!b) return; state.range = +b.dataset.ms; state.custom = null; state.anchor = Date.now(); $('#lg-range').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); run(); });
   $('#lg-levels').addEventListener('click', (e) => { const c = e.target.closest('[data-level]'); if (!c) return; const on = c.getAttribute('aria-pressed') !== 'true'; c.setAttribute('aria-pressed', String(on)); on ? state.levels.add(c.dataset.level) : state.levels.delete(c.dataset.level); run(); });
   $('#lg-services').addEventListener('click', (e) => { const c = e.target.closest('[data-svc]'); if (!c) return; const on = c.getAttribute('aria-pressed') !== 'true'; c.setAttribute('aria-pressed', String(on)); on ? state.services.add(c.dataset.svc) : state.services.delete(c.dataset.svc); run(); });
-  $('#lg-clear-sel').addEventListener('click', () => { state.custom = null; run(); });
-  hist.addEventListener('click', (e) => { const i = e.target.closest('i'); if (!i) return; const b = hist._buckets[+i.dataset.i]; state.custom = { from: b.from, to: b.to }; hist.querySelectorAll('i').forEach((x) => x.classList.toggle('is-sel', x === i)); run(); Cairn.toast({ title: '已缩小时间范围', message: `${stamp(b.from)} 起的一小段`, duration: 2400 }); });
+  $('#lg-clear-sel').addEventListener('click', async () => {
+    state.custom = null;
+    await run();
+    $('button', hist)?.focus();
+  });
+  hist.addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    const next = e.key === 'ArrowLeft' ? e.target.previousElementSibling : e.target.nextElementSibling;
+    if (!next) return;
+    e.target.tabIndex = -1;
+    next.tabIndex = 0;
+    next.focus();
+  });
+  hist.addEventListener('click', async (e) => {
+    const button = e.target.closest('button');
+    if (!button) return;
+    const b = hist._buckets[+button.dataset.i];
+    state.custom = { from: b.from, to: b.to };
+    await run();
+    $('#lg-clear-sel').focus({ preventScroll: true });
+    Cairn.toast({ title: '已缩小时间范围', message: `${stamp(b.from)} 起的一小段`, duration: 2400 });
+  });
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-reset]')) { state.q = ''; $('#lg-q').value = ''; state.custom = null; state.services.clear(); state.levels = new Set(['ERROR', 'WARN', 'INFO', 'DEBUG']); document.querySelectorAll('#lg-levels .chip').forEach((c) => c.setAttribute('aria-pressed', 'true')); document.querySelectorAll('#lg-services .chip').forEach((c) => c.setAttribute('aria-pressed', 'false')); run(); }
     if (e.target.closest('[data-more]')) { state.limit += PAGE; run(false); }
@@ -51,17 +76,18 @@
   /* ---------- 详情抽屉 ---------- */
   const jsonHtml = (v, ind = 0) => { const pad = '  '.repeat(ind); if (v && typeof v === 'object') { const ent = Object.entries(v); return '{\n' + ent.map(([k, x], i) => `${pad}  <span class="k">"${esc(k)}"</span>: ${jsonHtml(x, ind + 1)}${i < ent.length - 1 ? ',' : ''}`).join('\n') + `\n${pad}}`; } if (typeof v === 'string') return `<span class="s">"${esc(v)}"</span>`; if (typeof v === 'boolean') return `<span class="b">${v}</span>`; return `<span class="n">${v}</span>`; };
   async function openDrawer(l, trigger) {
-    lastFocus = trigger; const b = $('#lgd-level'); b.textContent = l.lvl; b.className = 'badge ' + ({ ERROR: 'badge--danger', WARN: 'badge--warning', INFO: 'badge--success', DEBUG: '' }[l.lvl]);
+    const b = $('#lgd-level'); b.textContent = l.lvl; b.className = 'badge ' + ({ ERROR: 'badge--danger', WARN: 'badge--warning', INFO: 'badge--success', DEBUG: '' }[l.lvl]);
     $('#lgd-msg').textContent = l.msg;
     $('#lgd-kv').innerHTML = `<dt>时间</dt><dd>${stamp(l.ts)}:${String(new Date(l.ts).getSeconds()).padStart(2, '0')}</dd><dt>服务</dt><dd>${esc(l.svc)}</dd><dt>log_id</dt><dd>${esc(l.id)}</dd><dt>trace_id</dt><dd>${esc(l.attrs.trace_id)}</dd>`;
     $('#lgd-json').innerHTML = jsonHtml(l.attrs);
-    $('#lgd-sql').textContent = `SELECT *\nFROM logs\nWHERE trace_id = '${l.attrs.trace_id}'\n  AND timestamp BETWEEN '${new Date(l.ts - 6e4).toISOString().slice(0, 19).replace('T', ' ')}'\n                    AND '${new Date(l.ts + 6e4).toISOString().slice(0, 19).replace('T', ' ')}'\nORDER BY timestamp;`;
+    $('#lgd-sql').textContent = `SELECT *\nFROM logs\nWHERE trace_id = '${l.attrs.trace_id}'\nORDER BY timestamp ASC LIMIT 50`;
+    const close = Cairn.openDrawer(drawer, trigger, $('#lg-q'));
+    closeDrawer = close;
     const tr = $('#lgd-trace'); tr.innerHTML = '<div class="skeleton" style="height:2rem"></div>';
-    drawer.classList.add('is-open'); drawer.setAttribute('aria-hidden', 'false'); setTimeout(() => $('.icon-btn[data-drawer-close]', drawer).focus({ preventScroll: true }), 80);
     const rel = await CairnDemo.traceLogs(l.attrs.trace_id);
+    if (closeDrawer !== close || drawer.inert) return;
     tr.innerHTML = rel.length > 1 ? `<div class="panel" style="box-shadow:none">${rel.map((x) => `<div class="log-row" style="cursor:default"><span class="log-row__time">${clock(x.ts)}</span><span class="lvl lvl--${x.lvl}">${x.lvl}</span><span class="log-row__svc">${esc(x.svc)}</span><span class="log-row__msg">${esc(x.msg)}</span></div>`).join('')}</div>` : '<p class="muted" style="font-size:var(--fs-sm)">这个 trace 在示例数据里只有这一条日志。</p>';
   }
-  function closeDrawer() { drawer.classList.remove('is-open'); drawer.setAttribute('aria-hidden', 'true'); if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true }); }
   list.addEventListener('click', (e) => { const r = e.target.closest('.log-row[data-i]'); if (r) openDrawer(state.rows[+r.dataset.i], r); });
   drawer.addEventListener('click', (e) => { if (e.target.closest('[data-drawer-close]')) closeDrawer(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drawer.classList.contains('is-open')) closeDrawer(); });
@@ -99,7 +125,7 @@
     if (ms) { const snap = ms <= 9e5 ? 9e5 : ms <= 36e5 ? 36e5 : 864e5; r.range = snap; r.notes.push('时间范围:' + (snap === 9e5 ? '15 分钟' : snap === 36e5 ? '1 小时' : '24 小时') + (ms > 864e5 ? '(演示数据只有 24 小时)' : '')); }
     if (/错误|报错|失败|error|异常/i.test(text)) r.levels.push('ERROR'); if (/警告|warn/i.test(text)) r.levels.push('WARN'); if (/调试|debug/i.test(text)) r.levels.push('DEBUG'); if (/info|信息/i.test(text)) r.levels.push('INFO');
     if (r.levels.length) r.notes.push('级别:' + r.levels.join('、'));
-    SERVICES.forEach((s) => { if (text.toLowerCase().includes(s)) r.services.push(s); }); if (r.services.length) r.notes.push('service:' + r.services.join('、'));
+    SERVICES.forEach((s) => { if (text.toLowerCase().includes(s.toLowerCase())) r.services.push(s); }); if (r.services.length) r.notes.push('service:' + r.services.join('、'));
     const kw = /[「"“']([^」"”']+)[」"”']/.exec(text) || /(?:包含|关键词|搜索)\s*([\w.\-]+)/.exec(text); if (kw) { r.q = kw[1]; r.notes.push('关键词:' + kw[1]); }
     return r;
   }

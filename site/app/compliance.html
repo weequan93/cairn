@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#faf9f7">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="../assets/css/fonts.css">
   <script>
     (function () {
       var t; try { t = localStorage.getItem('cairn-theme'); } catch (e) {}
@@ -34,7 +34,7 @@
         <div class="field"><label for="del-to">结束日期</label><input class="input" type="date" id="del-to"></div>
         <div class="cluster" style="grid-column:1/-1"><button class="btn btn--secondary" type="submit" id="del-estimate">预估影响</button><span class="muted" style="font-size:var(--fs-sm)">预估只读,不会删除任何东西</span></div>
       </form><div id="del-est" aria-live="polite"></div></div></section>
-    <section class="panel" aria-labelledby="del-list-t"><div class="panel__head"><h2 id="del-list-t">删除请求</h2></div><div class="panel__body panel__body--flush scroll-x" id="del-list"></div></section>
+    <section class="panel" aria-labelledby="del-list-t"><div class="panel__head"><h2 id="del-list-t">删除请求</h2></div><div class="panel__body panel__body--flush scroll-x" id="del-list" tabindex="0"></div></section>
   </div>
 
   <div id="pane-aud" role="tabpanel" aria-labelledby="tab-aud" hidden>
@@ -42,7 +42,7 @@
       <div class="log-toolbar"><div class="log-toolbar__row"><div class="search-box" style="max-width:22rem"><svg class="i"><use href="#i-search"/></svg><input class="input" id="aud-q" type="search" placeholder="搜索内容或操作人" aria-label="搜索审计日志"></div>
         <select class="select input" id="aud-type" style="width:auto" aria-label="按类型筛选"><option value="">全部类型</option><option value="ai_query">AI 查询</option><option value="key_create">密钥创建</option><option value="key_rotate">密钥轮换</option><option value="key_revoke">密钥吊销</option><option value="source_create">数据源创建</option><option value="source_delete">数据源删除</option><option value="deletion">删除请求</option><option value="config">配置变更</option></select>
         <select class="select input" id="aud-range" style="width:auto" aria-label="时间范围"><option value="1">最近 1 天</option><option value="7">最近 7 天</option><option value="30" selected>最近 30 天</option></select></div></div>
-      <div class="panel__body panel__body--flush scroll-x" id="aud-list"></div></section>
+      <div class="panel__body panel__body--flush scroll-x" id="aud-list" tabindex="0"></div></section>
   </div>
 
 </main>

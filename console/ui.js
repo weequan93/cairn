@@ -1,0 +1,294 @@
+export const $ = (sel, root = document) => root.querySelector(sel);
+export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+export const ico = Cairn.icon;
+export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+export const shellQuote = s => "'"+s.replaceAll("'","'\\''")+"'";
+export const num = n => Number(n).toLocaleString('zh-CN');
+export const dollars = v => v > 0 && v < .01 ? '< $0.01' : '$' + v.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+export const pad = n => String(n).padStart(2, '0');
+export const session = {};
+export const isAdmin = () => session.role === 'admin';
+export const toast = (title, type = 'success', message = '') => Cairn.toast({title, type, message});
+export const bytes = n => {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+  let i = 0;
+  while (n >= 1000 && i < units.length - 1) { n /= 1000; i++; }
+  return `${n.toFixed(!i || n >= 100 ? 0 : 1)} ${units[i]}`;
+};
+export function localTime(value, seconds = false) {
+  if (!value) return '';
+  const d = new Date(value);
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}${seconds ? ':' + pad(d.getSeconds()) : ''}`;
+}
+export const stamp = v => v ? localTime(v, true).replace('T', ' ') : '—';
+export const ago = v => {
+  if (!v) return '尚未收到';
+  const sec = Math.max(0, (Date.now() - new Date(v)) / 1000);
+  return sec < 60 ? '刚刚' : sec < 3600 ? `${Math.floor(sec / 60)} 分钟前` : sec < 86400 ? `${Math.floor(sec / 3600)} 小时前` : stamp(v);
+};
+export const roleName = role => role === 'admin' ? '管理员' : '只读用户';
+export const pageHead = (title, desc, actions = '') => `<div class="page-head"><div><h1>${esc(title)}</h1><p>${esc(desc)}</p></div><div class="page-head__actions">${actions}</div></div>`;
+export const busy = () => '<div class="loading" role="status" aria-label="正在加载"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>';
+export const empty = (title, note, action='', icon='database') => `<div class="empty"><span class="icon-box">${ico(icon)}</span><h3>${esc(title)}</h3><p>${esc(note)}</p>${action}</div>`;
+export function table(heads,rows) {
+  const t=document.createElement('template');
+  t.innerHTML=`<div class="scroll-x" tabindex="0"><table class="data-table"><thead><tr>${heads.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  if(heads.length>2){
+    $('table',t.content).classList.add('stack-small');
+    for(const row of $$('tbody tr',t.content)){
+      [...row.cells].forEach((cell,i)=>{cell.dataset.label=heads[i];});
+    }
+  }
+  return t.innerHTML;
+}
+export const options = (entries, chosen) => entries.map(entry => {
+  const [key, text] = Array.isArray(entry) ? entry : [entry,entry];
+  return `<option value="${esc(key)}" ${key===chosen?'selected':''}>${esc(text)}</option>`;
+}).join('');
+export const metric = (icon, label, value, note) => `<section class="panel metric"><h2 class="metric__label">${ico(icon)}${esc(label)}</h2><div class="metric__value">${value}</div><div class="metric__note">${note}</div></section>`;
+export const status = s => {
+  const [kind,text] = ({ok:['ok','正常'],warning:['bad','解析异常'],silent:['warn','静默']})[s] || ['warn',s];
+  return `<span class="status status--${kind}">${esc(text)}</span>`;
+};
+const messages = {
+  SOURCE_CHANGED:'数据源设置已更改，请刷新后再试。', KEY_ACTIVE:'该数据源已有有效密钥，请到密钥页轮换。',
+  MODEL_UNAVAILABLE:'本地模型服务不可用，请检查配置或使用内置规则。', MODEL_OUTPUT:'模型未能生成有效建议，请修改描述或使用内置规则。', KEY_CHANGED:'该密钥或限额已更新，请刷新后重试。', NETWORK:'连接失败，请检查地址与网络。', CSRF:'会话验证失败，请刷新页面重试。', INVALID_LOGIN:'账号或密码错误。', FORBIDDEN:'当前账号没有此权限。',
+  SCAN_BUDGET_EXCEEDED:'查询超出预算，请缩小时间范围或指定服务。', BUSY:'查询繁忙，请稍后重试。', MAINTENANCE_BUSY:'存储正在处理其他任务，请稍后重试。',
+  RATE_LIMIT:'请求过于频繁，请稍后重试。', TIMEOUT:'查询超时，请缩小范围。', ESTIMATE_CHANGED:'影响范围已变更，请重新预估。',
+  NO_SAMPLES:'找不到可回测的日志，请先向绑定的服务或数据源写入样本。', ALREADY_EXISTS:'名称已使用，请换一个名称。', NOT_FOUND:'找不到该记录，请刷新列表。',
+  ACCESS_DENIED:'存储拒绝访问，请检查凭证和权限。', NO_SUCH_BUCKET:'找不到存储桶，请检查桶名和区域。', CLOCK_SKEW:'服务器时钟与存储服务不同步。',
+  DISK:'本地写入失败，请检查数据目录和 WAL 副本目录的权限及剩余空间。', OBJECT_MISSING:'归档对象缺失，请检查存储前缀并从备份恢复。',
+  BINDING_IN_USE:'该范围已有启用的规则，请先停用原规则。', TIME_RANGE_REQUIRED:'请选择有效的时间范围。', INTERNAL:'操作未完成，请查看服务日志。'
+};
+export async function api(path, method='GET', body, signal) {
+  const headers = {Accept:'application/json'};
+  if (method !== 'GET') {
+    headers['Content-Type']='application/json';
+    if (session.csrf) headers['X-Cairn-CSRF']=session.csrf;
+  }
+  const control = new AbortController();
+  const abort = () => control.abort();
+  if (signal?.aborted) abort();
+  signal?.addEventListener('abort', abort, {once:true});
+  const timer = setTimeout(abort, 30000);
+  let response, data;
+  try {
+    response = await fetch('/api/v1/'+path, {method, headers, signal:control.signal, credentials:'same-origin', cache:'no-store', body:body===undefined ? undefined : JSON.stringify(body)});
+    if (response.ok && response.headers.get('Content-Type')?.startsWith('application/x-ndjson')) return await response.blob();
+    data = await response.json();
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    const uncertain=method!=='GET'&&path!=='login'&&!path.includes('dry_run=true')&&!path.includes('/reparse')&&
+      !['logs/search','parsers/detect','parsers/preview','assist/filters','assist/parser'].includes(path);
+    throw Object.assign(new Error(messages.NETWORK+(uncertain?' 请求可能已经生效，请先核对当前状态再重试。':'')),{code:'NETWORK',uncertain});
+  } finally { clearTimeout(timer); signal?.removeEventListener('abort',abort); }
+  if (!response.ok) {
+    if (response.status===401 && session.csrf && path!=='login') location.reload();
+    const msg=messages[data.code] || [data.message,data.hint].filter(Boolean).join(' ');
+    const retry=response.headers.get('Retry-After');
+    const description=retry&&response.status===429 ? `请求过于频繁，请在 ${retry} 秒后重试。` : data.code==='SCAN_BUDGET_EXCEEDED' ? msg+' '+data.message : msg;
+    throw Object.assign(new Error(description || '请求失败'), {code:data.code,status:response.status});
+  }
+  return data;
+}
+export function showError(target, err) {
+  if (!target) { toast('操作未完成','error',err.message); return; }
+  target.hidden=false;
+  target.textContent=err.message;
+}
+export async function task(button, target, action) {
+  if (button?.disabled) return;
+  if (button) {button.disabled=true;button.setAttribute('aria-busy','true');}
+  if (target) {target.hidden=true;target.textContent='';}
+  try {return await action();}
+  catch(err) {
+    if(err.name==='AbortError')return;
+    showError(target,err);
+    // Let the user review the form and submit the current values. Do not
+    // automatically replay a write whose response might have been lost.
+    if(target&&button&&err.code==='NETWORK'&&!err.uncertain){
+      const retry=document.createElement('button');
+      retry.className='btn btn--link btn--sm';retry.type='button';retry.textContent='重试';
+      retry.onclick=()=>{button.focus();button.click();};
+      target.append(' ',retry);
+    }
+  }
+  finally {if(button){button.disabled=false;button.removeAttribute('aria-busy');}}
+}
+export function onForm(form, action) {
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const values=Object.fromEntries(new FormData(form));
+    task(e.submitter || $('[type=submit]',form), $('[role=alert]',form), () => action(values,e.submitter));
+  });
+}
+export const alertBox = '<p class="error-note" role="alert" hidden></p>';
+export function loadError(root, error, retry) {
+  root.innerHTML=`<div class="panel"><div class="empty" role="alert">${ico('alert')}<p>${esc(error.message)}</p><button class="btn btn--secondary">重试</button></div></div>`;
+  $('button',root).onclick=retry;
+}
+
+let serial=0;
+export function dialog({title,desc='',body='',foot='',wide=false,locked=false,drawer=false}) {
+  const d=document.createElement('dialog');
+  d.id='dialog-'+(++serial);
+  d.className='modal'+(drawer?' side-dialog':'');
+  d.setAttribute('aria-labelledby',d.id+'-title');
+  d.innerHTML=`<div class="modal__panel${wide?' modal__panel--wide':''}">
+    <div class="modal__head"><div><h3 id="${d.id}-title">${esc(title)}</h3>${desc?`<p>${esc(desc)}</p>`:''}</div>
+    <button type="button" class="icon-btn" aria-label="关闭" data-close ${locked?'hidden':''}>${ico('x')}</button></div>
+    <div class="dialog-content">${body}</div><div class="modal__foot" ${foot?'':'hidden'}>${foot}</div></div>`;
+  const trigger=document.activeElement;
+  d.locked=locked;
+  d.finish=value=>{
+    if(!d.open)return;
+    d.close(value || '');
+    d.remove();
+    if(trigger?.isConnected)trigger.focus({preventScroll:true});
+  };
+  d.addEventListener('cancel',e=>{e.preventDefault(); if(!d.locked)d.finish();});
+  d.addEventListener('click',e=>{
+    if (e.target===d) e.stopPropagation();
+    if (!d.locked && (e.target===d || e.target.closest('[data-close]'))) d.finish();
+  });
+  document.body.append(d);
+  Cairn.modal.open(d.id);
+  return d;
+}
+export function confirmAction(title, text, verb, danger=true) {
+  return new Promise(resolve=>{
+    const d=dialog({title,body:`<p class="muted">${esc(text)}</p>`,foot:`<button class="btn btn--ghost" data-close autofocus>取消</button><button class="btn btn--${danger?'danger':'primary'}" data-confirm>${esc(verb)}</button>`});
+    d.onclose=()=>resolve(d.returnValue==='yes');
+    $('[data-confirm]',d).onclick=()=>d.finish('yes');
+  });
+}
+const copyFeedback=new WeakMap();
+export function resetCopy(button){
+  const current=copyFeedback.get(button);
+  if(!current)return;
+  clearTimeout(current.timer);
+  button.innerHTML=current.label;
+  copyFeedback.delete(button);
+}
+export async function copyText(text, button) {
+  resetCopy(button);
+  const feedback={label:button.innerHTML};
+  copyFeedback.set(button,feedback);
+  let copied=false;
+  try { await navigator.clipboard.writeText(text); copied=true; } catch {
+    const area=document.createElement('textarea');
+    area.className='sr-only';area.value=text;
+    (button.closest('dialog') || document.body).append(area);area.select();
+    try {copied=document.execCommand('copy');} catch {}
+    area.remove();
+  }
+  if(copyFeedback.get(button)!==feedback)return;
+  button.textContent=copied?'已复制':'请手动复制';
+  feedback.timer=setTimeout(()=>resetCopy(button),1700);
+  if(copied&&!button.closest('dialog'))toast('已复制到剪贴板');
+}
+export function revealKey(secret,title='请保存密钥') {
+  const d=dialog({title,locked:true,wide:true,
+    desc:'完整密钥只显示这一次。请保存到密码管理器，关闭后无法找回。',
+    body:`<div class="secret-box"><span>${esc(secret)}</span><button class="btn btn--secondary btn--sm" data-copy>复制</button></div>
+    <label class="check-row"><input type="checkbox">我已将密钥保存到安全的位置</label>`,
+    foot:'<button class="btn btn--primary" disabled>完成</button>'});
+  const done=$('.modal__foot button',d);
+  $('[data-copy]',d).onclick=e=>copyText(secret,e.currentTarget);
+  $('input',d).onchange=e=>{done.disabled=!e.target.checked;};
+  done.onclick=()=>{if($('input',d).checked)d.finish();};
+}
+export function pager(container, current, next, onPage) {
+  if (!current&&!next) return;
+  const nav=document.createElement('div');nav.className='pager';
+  nav.innerHTML=`<button class="btn btn--secondary btn--sm" ${current?'':'disabled'}>上一页</button><button class="btn btn--secondary btn--sm" ${next?'':'disabled'}>下一页</button>`;
+  nav.firstElementChild.onclick=()=>onPage(-1);
+  nav.lastElementChild.onclick=()=>onPage(1,next);
+  container.append(nav);
+}
+export function plot(container, series, key, fmt, daily=false) {
+  const peak=Math.max(0,...series.map(p=>p[key]));
+  const ceiling=Math.max(1,peak);
+  const W=650, H=205, left=Math.max(76,fmt(ceiling).length*10+12), top=16, bottom=32, right=18, span=H-top-bottom;
+  const x=i=>left+(W-left-right)*i/(series.length-1);
+  const y=p=>top+(ceiling-p[key])*span/ceiling;
+  const path=series.map((p,i)=>`${i?'L':'M'}${x(i).toFixed(2)} ${y(p).toFixed(2)}`).join(' ');
+  // The server's rolling windows include the current minute. Label each
+  // point with its last included minute, even across a local date change.
+  const label=p=>localTime(new Date(p.start).getTime()+((daily?1440:60)-1)*60000).replace('T',' ').slice(5);
+  const ticks=(ceiling===1?[0,1]:[0,0.5,1]).map(n=>`<line class="grid-line" x1="${left}" x2="${W-right}" y1="${top+n*span}" y2="${top+n*span}"/><text class="axis-text" x="${left-10}" y="${top+n*span+4}" text-anchor="end">${esc(fmt((1-n)*ceiling))}</text>`).join('');
+  const labels=[0,.25,.5,.75,1].map(n=>{
+    const i=Math.round(n*(series.length-1));
+    return `<text class="axis-text" x="${x(i)}" y="${H-6}" text-anchor="${n===0?'start':n===1?'end':'middle'}">${esc(daily?label(series[i]).slice(0,5):label(series[i]).slice(-5))}</text>`;
+  }).join('');
+  const grad='chart-'+(++serial);
+  container.innerHTML=`<div class="chart-wrap"><svg viewBox="0 0 ${W} ${H}" class="chart" tabindex="0" role="img" aria-label="趋势图，最高 ${esc(fmt(peak))}，使用左右方向键查看数值">
+    <defs><linearGradient id="${grad}" x1="0" x2="0" y1="0" y2="1"><stop stop-color="var(--accent)" stop-opacity=".22"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
+    ${ticks}<path fill="url(#${grad})" d="${path} L${W-right} ${H-bottom} L${left} ${H-bottom}Z"/><path class="line" d="${path}"/>${labels}
+    <circle class="dot-hover" r="4.5" cx="${x(series.length-1)}" cy="${y(series.at(-1))}"/></svg><div class="chart-tip" role="status"></div></div>`;
+  const svg=$('svg',container),dot=$('circle',svg),tip=$('.chart-tip',container);
+  let current=series.length-1;
+  const focus=i=>{
+    current=Math.max(0,Math.min(series.length-1,i));
+    const p=series[current];
+    dot.setAttribute('cx',x(current));dot.setAttribute('cy',y(p));
+    tip.textContent='截至 '+label(p)+' · '+fmt(p[key]);
+    const inset=Math.min(50, 50*tip.offsetWidth/Math.max(1,svg.clientWidth));
+    tip.style.left=Math.min(100-inset,Math.max(inset,x(current)*100/W))+'%';
+    tip.style.top=y(p)*100/H+'%';tip.classList.add('is-on');
+  };
+  svg.onpointermove=e=>{
+    const rect=svg.getBoundingClientRect();
+    focus(Math.round(((e.clientX-rect.left)*W/rect.width-left)*(series.length-1)/(W-left-right)));
+  };
+  svg.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();focus(current+(e.key==='ArrowLeft'?-1:1));}};
+  svg.onfocus=()=>focus(current);
+  svg.onblur=svg.onpointerleave=()=>tip.classList.remove('is-on');
+}
+
+// Keep a modal on screen while a newly issued credential is in flight.
+export function lock(d, locked=true) {
+  d.locked=locked;
+  $$('[data-close]',d).forEach(b=>b.hidden=locked);
+}
+export const info = (html,warn=false) => `<div class="callout${warn?' callout--warn':''}">${ico(warn?'alert':'info')}<div>${html}</div></div>`;
+export const pairList = entries => `<dl class="kv">${entries.map(([label,value])=>`<dt>${esc(label)}</dt><dd>${esc(value??'—')}</dd>`).join('')}</dl>`;
+export function codeBlock(label, text, copy=true) {
+  return `<div class="code"><div class="code__bar"><span>${esc(label)}</span>${copy?`<button class="btn btn--sm copy-code" type="button">${ico('copy')}复制</button>`:''}</div><pre tabindex="0" role="group" aria-label="${esc(label||'代码')}"><code>${esc(text)}</code></pre></div>`;
+}
+export function bindCopy(root){
+  $$('.copy-code',root).forEach(button=>{
+    button.onclick=()=>copyText($('code',button.closest('.code')).textContent,button);
+  });
+}
+export function pages(container,render) {
+  const history=[''];
+  let generation=0;
+  const load=async(reset=false)=>{
+    if(reset)history.splice(1);
+    const id=++generation, cursor=history.at(-1);
+    try {
+      const result=await render(cursor);
+      if(id!==generation)return;
+      container.innerHTML=result.html;
+      result.bind?.(container);
+      pager(container,cursor,result.next_cursor,(step,next)=>{
+        if(step>0)history.push(next);else history.pop();
+        load();
+      });
+    } catch(err){
+      if(id===generation)loadError(container,err,()=>load());
+    }
+  };
+  return load;
+}
+export async function listAll(path) {
+  const result=[];
+  let cursor='';
+  do {
+    const data=await api(path+'?limit=100&cursor='+encodeURIComponent(cursor));
+    result.push(...data.items);
+    cursor=data.next_cursor;
+  }while(cursor);
+  return result;
+}

@@ -1,0 +1,182 @@
+[
+  {
+    "case": "migration",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 9.08,
+    "tool_bytes": 2417,
+    "input_tokens": 6974,
+    "output_tokens": 368,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 5,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 2417,
+    "largest_view_bytes": 1249,
+    "mode": "native",
+    "native_limit": 2048,
+    "suite": "checkout",
+    "events": 19,
+    "exact": true,
+    "grounded": true
+  },
+  {
+    "case": "constraint",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 6.65,
+    "tool_bytes": 2434,
+    "input_tokens": 6875,
+    "output_tokens": 300,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 5,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 2434,
+    "largest_view_bytes": 1249,
+    "mode": "native",
+    "native_limit": 2048,
+    "suite": "checkout",
+    "events": 19,
+    "exact": true,
+    "grounded": true
+  },
+  {
+    "case": "archive",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 6.84,
+    "tool_bytes": 2422,
+    "input_tokens": 6868,
+    "output_tokens": 316,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 5,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 2422,
+    "largest_view_bytes": 1251,
+    "mode": "native",
+    "native_limit": 2048,
+    "suite": "checkout",
+    "events": 19,
+    "exact": true,
+    "grounded": true
+  },
+  {
+    "case": "migration",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 7.56,
+    "tool_bytes": 2411,
+    "input_tokens": 6978,
+    "output_tokens": 350,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 5,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 2411,
+    "largest_view_bytes": 1246,
+    "mode": "native",
+    "native_limit": 2048,
+    "suite": "checkout",
+    "events": 19,
+    "exact": true,
+    "grounded": true
+  },
+  {
+    "case": "constraint",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 7.5,
+    "tool_bytes": 2434,
+    "input_tokens": 6979,
+    "output_tokens": 348,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 5,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 2434,
+    "largest_view_bytes": 1249,
+    "mode": "native",
+    "native_limit": 2048,
+    "suite": "checkout",
+    "events": 19,
+    "exact": true,
+    "grounded": true
+  },
+  {
+    "case": "archive",
+    "model": "qwen3:4b",
+    "correct": true,
+    "answer_format": "plain",
+    "tool_calls": [
+      "get_log_schema",
+      "query_logs",
+      "get_trace_detail",
+      "fetch_full_payload"
+    ],
+    "seconds": 6.95,
+    "tool_bytes": 2422,
+    "input_tokens": 6877,
+    "output_tokens": 314,
+    "payload_fields": [
+      "attributes.error"
+    ],
+    "native_turns": 5,
+    "native_retries": [],
+    "native_finish": true,
+    "visible_tool_bytes": 2422,
+    "largest_view_bytes": 1251,
+    "mode": "native",
+    "native_limit": 2048,
+    "suite": "checkout",
+    "events": 19,
+    "exact": true,
+    "grounded": true
+  }
+]

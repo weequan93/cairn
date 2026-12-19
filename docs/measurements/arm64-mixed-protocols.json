@@ -1,0 +1,22 @@
+{
+  "batch_size": 512,
+  "batches": 32,
+  "cpu_max": "100000 100000",
+  "memory_limit": 1073741824,
+  "memory_peak_including_cache": 162783232,
+  "oom": false,
+  "received": {
+    "bulk": 16384,
+    "grpc": 16384,
+    "loki": 16384,
+    "ndjson": 16384,
+    "otlp": 16384,
+    "tcp": 100,
+    "text": 16384,
+    "tls": 100,
+    "udp": 100
+  },
+  "retries": 12,
+  "seconds": 4.913288,
+  "syslog_sent_each": 100
+}

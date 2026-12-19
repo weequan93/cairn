@@ -1,0 +1,9 @@
+{
+  "name": "@cairn/browser",
+  "version": "0.2.1",
+  "description": "Origin-scoped OTLP/HTTP browser log exporter for Cairn",
+  "type": "module",
+  "exports": "./index.js",
+  "types": "index.d.ts",
+  "files": ["index.js", "index.d.ts"]
+}

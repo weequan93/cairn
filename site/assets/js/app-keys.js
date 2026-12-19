@@ -3,7 +3,7 @@
   'use strict';
   const { $, esc, ago, num, stamp, ico, confirmDialog, secretDialog, skeletonRows } = CairnApp;
   const root = $('#keys-root'), modal = $('#key-modal'), form = $('#key-form');
-  const SERVICES = ['api-gateway', 'payments', 'worker', 'auth'];
+  const SERVICES = CairnDemo.services();
   const ST = { active: ['status--ok', '有效'], grace: ['status--warn', '宽限期'], revoked: ['status--bad', '已吊销'] };
   let type = 'ai_read', services = new Set();
 
@@ -11,7 +11,7 @@
     const sv = k.scope.services && k.scope.services.length ? k.scope.services.join('、') : '全部 service';
     return k.type === 'ai_read' ? `${sv} · ${k.scope.since_days ? '最近 ' + k.scope.since_days + ' 天' : '时间不限'}` : sv;
   };
-  const table = (list, empty) => list.length ? `<div class="panel__body panel__body--flush scroll-x"><table class="data-table"><thead><tr><th>名称</th><th>密钥</th><th>范围</th><th>最近使用</th><th class="num">24h 调用</th><th>状态</th><th></th></tr></thead><tbody>
+  const table = (list, empty) => list.length ? `<div class="panel__body panel__body--flush scroll-x"><table class="data-table"><thead><tr><th scope="col">名称</th><th scope="col">密钥</th><th scope="col">范围</th><th scope="col">最近使用</th><th scope="col" class="num">24h 调用</th><th scope="col">状态</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody>
     ${list.map((k) => `<tr><td><span class="cell-main">${esc(k.name)}</span><span class="cell-sub">创建于 ${stamp(k.created_at)}${k.expires_at ? ' · 到期 ' + stamp(k.expires_at).slice(0, 10) : ''}</span></td>
       <td class="mono">${esc(k.prefix)}…${esc(k.last4)}</td><td style="max-width:16rem">${esc(scopeText(k))}<span class="cell-sub" style="display:block">限速 ${num(k.rate)}/分钟</span></td>
       <td>${k.last_used_at ? ago(k.last_used_at) : '<span class="muted">从未</span>'}${k.source && k.source !== '-' ? `<span class="cell-sub" style="display:block">来自 ${esc(k.source)}</span>` : ''}</td><td class="num">${num(k.uses24h)}</td>
@@ -36,7 +36,7 @@
   }
   function openModal(t, trigger) {
     form.reset(); services = new Set(); setType(t || 'ai_read');
-    $('#km-services').innerHTML = SERVICES.map((s) => `<button class="chip" type="button" data-svc="${s}" aria-pressed="false">${s}</button>`).join('');
+    $('#km-services').innerHTML = SERVICES.map((s) => `<button class="chip" type="button" data-svc="${esc(s)}" aria-pressed="false">${esc(s)}</button>`).join('');
     modal.querySelectorAll('[data-err]').forEach((e) => { e.textContent = ''; }); Cairn.modal.open('key-modal', trigger);
   }
   $('#km-type').addEventListener('click', (e) => { const b = e.target.closest('[data-type]'); if (b) setType(b.dataset.type); });

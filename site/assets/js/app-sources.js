@@ -13,7 +13,7 @@
       root.innerHTML = `<div class="empty"><span class="icon-box">${ico('database')}</span><h3>还没有数据源</h3><p>数据源告诉 Cairn 日志从哪里来。按向导添加后,页面会实时确认是否收到数据。</p><button class="btn btn--primary" type="button" data-add>添加第一个数据源</button></div>`;
       return;
     }
-    root.innerHTML = `<table class="data-table"><thead><tr><th>名称</th><th>场景</th><th>service</th><th>最近收到</th><th class="num">24h 写入</th><th class="num">解析失败</th><th>状态</th><th></th></tr></thead><tbody>
+    root.innerHTML = `<table class="data-table"><thead><tr><th scope="col">名称</th><th scope="col">场景</th><th scope="col">service</th><th scope="col">最近收到</th><th scope="col" class="num">24h 写入</th><th scope="col" class="num">解析失败</th><th scope="col">状态</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody>
       ${list.map((s) => `<tr><td><span class="cell-main">${esc(s.name)}</span><span class="cell-sub">${esc(s.env)}</span></td><td>${esc(SCENARIOS[s.scenario] || s.scenario)}</td><td class="mono">${esc(s.service)}</td>
         <td>${s.last_seen_at ? ago(s.last_seen_at) : '<span class="muted">尚未收到</span>'}</td><td class="num">${num(s.per24h)}</td>
         <td class="num">${(s.parse_fail * 100).toFixed(1)}%${s.parse_fail > 0.03 ? ' <span class="badge badge--warning">偏高</span>' : ''}</td>
@@ -37,16 +37,17 @@
     ['http', 'HTTP / curl', '先发一条测试日志验证', 'arrow'],
     ['loki', '已有 Loki / Fluent Bit', '只需改输出地址', 'cloud']
   ];
-  const ADDR = 'https://<你的 Cairn 地址>';
+  const ADDR = 'https://logs.example.invalid';
+  const env = c => `export CAIRN_URL='${ADDR}'\nexport CAIRN_SERVICE='${c.service}'\nexport CAIRN_WRITE_TOKEN='${c.secret}'`;
   const COMMANDS = {
-    server: (c) => ['/etc/vector/vector.toml', `[sources.app]\ntype = "file"\ninclude = ["/var/log/${c.service}/*.log"]\n\n[transforms.tag]\ntype = "remap"\ninputs = ["app"]\nsource = '.service = "${c.service}"; .env = "${c.env}"'\n\n[sinks.cairn]\ntype = "http"\ninputs = ["tag"]\nuri = "${ADDR}/ingest/ndjson"\nencoding.codec = "json"\nframing.method = "newline_delimited"\nauth.strategy = "bearer"\nauth.token = "${c.secret}"`],
-    docker: (c) => ['docker-compose.yml', `services:\n  vector:\n    image: timberio/vector:latest-alpine\n    environment:\n      CAIRN_TOKEN: ${c.secret}\n    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock:ro\n      - ./vector.toml:/etc/vector/vector.toml:ro\n# vector.toml:source 用 type = "docker_logs",sink 指向 ${ADDR}/ingest/ndjson\n# 并加上 .service = "${c.service}"`],
-    k8s: (c) => ['Helm(规划中)', `helm install cairn-agent cairn/agent \\\n  --set endpoint=${ADDR} \\\n  --set token=${c.secret} \\\n  --set service=${c.service} \\\n  --set env=${c.env}`],
-    otel: (c) => ['环境变量', `export OTEL_SERVICE_NAME="${c.service}"\nexport OTEL_EXPORTER_OTLP_LOGS_ENDPOINT="${ADDR}/v1/logs"\nexport OTEL_EXPORTER_OTLP_LOGS_PROTOCOL="http/protobuf"\nexport OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer ${c.secret}"`],
-    http: (c) => ['发送一条测试日志', `curl -X POST "${ADDR}/ingest/ndjson" \\\n  -H "Authorization: Bearer ${c.secret}" \\\n  -H "Content-Type: application/x-ndjson" \\\n  --data-binary '{"level":"info","service":"${c.service}","message":"hello cairn"}'`],
-    loki: (c) => ['promtail.yaml(Loki push 兼容,规划中)', `clients:\n  - url: ${ADDR}/loki/api/v1/push\n    bearer_token: ${c.secret}\n    external_labels:\n      service: ${c.service}\n      env: ${c.env}`]
+    server: c => ['Vector · 预览', `${env(c)}\nexport CAIRN_LOG_PATH='/var/log/myapp/*.log'\nbash deploy/vector/install.sh --render "$PWD/collector-preview"`],
+    docker: c => ['Docker Compose · 验证配置', `${env(c)}\n# 只采集已设置 cairn.collect=true 的容器\ndocker compose -f deploy/vector/compose.yaml config --quiet`],
+    k8s: c => ['Helm · 配置预览', `${env(c)}\n# 使用已有的 Secret，不将令牌写入 chart 配置\nhelm template cairn-agent deploy/cairn-agent -n observability \\\n  --set-string endpoint="$CAIRN_URL" --set-string service="$CAIRN_SERVICE" \\\n  --set-string existingSecret=cairn-write`],
+    otel: c => ['OpenTelemetry · 环境变量', `${env(c)}\nexport OTEL_SERVICE_NAME="$CAIRN_SERVICE"\nexport OTEL_LOGS_EXPORTER=otlp\nexport OTEL_EXPORTER_OTLP_LOGS_ENDPOINT="$CAIRN_URL/v1/logs"\nexport OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=http/protobuf\nexport OTEL_EXPORTER_OTLP_LOGS_HEADERS="Authorization=Bearer%20$CAIRN_WRITE_TOKEN"`],
+    http: c => ['发送一条测试日志', `curl -X POST "${ADDR}/ingest/ndjson" \\\n  -H "Authorization: Bearer ${c.secret}" \\\n  -H "Content-Type: application/x-ndjson" \\\n  --data-binary '{"level":"info","service":"${c.service}","message":"hello cairn"}'`],
+    loki: c => ['Loki push · 客户端配置', `clients:\n  - url: ${ADDR}/loki/api/v1/push\n    bearer_token: ${c.secret}\n    external_labels:\n      service: "${c.service}"\n      env: "${c.env}"`]
   };
-  const DESC = ['选一个最接近你环境的场景。', '给这个数据源起个名字,并告诉我们日志里的 service 名。', '复制并运行下面的命令。', '正在确认是否收到第一条日志。'];
+  const DESC = ['选一个最接近你环境的场景。', '给这个数据源起个名字,并告诉我们日志里的 service 名。', '预览接入配置，演示模式无需运行。', '正在确认是否收到第一条日志。'];
   let step = 1, ctx = {}, poll = null;
 
   function go(n) {
@@ -54,9 +55,11 @@
     modal.querySelectorAll('.wizard-pane').forEach((p) => p.classList.toggle('is-active', +p.dataset.pane === n));
     modal.querySelectorAll('#wz-steps li').forEach((li, i) => { li.classList.toggle('is-active', i + 1 === n); li.classList.toggle('is-done', i + 1 < n); li.querySelector('.n').innerHTML = i + 1 < n ? ico('check') : String(i + 1); });
     $('#wz-desc').textContent = DESC[n - 1];
-    $('#wz-back').style.visibility = n === 1 || n === 4 ? 'hidden' : 'visible';
+    // The source and its write token already exist once the command is shown.
+    $('#wz-back').style.visibility = n === 2 ? 'visible' : 'hidden';
+    $('#wz-back').disabled = false;
     const next = $('#wz-next'); next.disabled = false;
-    next.textContent = ['下一步', '生成命令', '我已运行,开始检测', '完成'][n - 1];
+    next.textContent = ['下一步', '生成命令', '模拟接收日志', '完成'][n - 1];
     if (n === 1) next.disabled = !ctx.scenario;
   }
   function openWizard() {
@@ -76,6 +79,12 @@
   });
   modal.addEventListener('click', (e) => { if (e.target.closest('[data-wz-close]')) closeWizard(); });
   modal.addEventListener('cancel', stopPoll);
+  modal.addEventListener('close', () => {
+    stopPoll();
+    $('#wz-code').textContent = '';
+    ctx = {};
+    render();
+  });
   $('#wz-back').addEventListener('click', () => go(step - 1));
   $('#wz-next').addEventListener('click', async () => {
     if (step === 1) return go(2);
@@ -85,21 +94,26 @@
       set('name', name ? '' : '请填写名称'); set('service', !service ? '请填写 service 名称' : /^[\w-]+$/.test(service) ? '' : '只能包含字母、数字、短横线和下划线');
       if (bad) { Cairn.toast({ title: '请先修正标出的字段', type: 'error' }); return; }
       const btn = $('#wz-next'); btn.disabled = true; btn.textContent = '正在创建…';
-      const r = await CairnDemo.createSource({ name, scenario: ctx.scenario, service, env: $('#wz-env').value });
-      Object.assign(ctx, { name, service, env: $('#wz-env').value, id: r.source.id, secret: r.secret });
-      const [title, code] = COMMANDS[ctx.scenario](ctx); $('#wz-code-title').textContent = title; $('#wz-code').textContent = code;
+      $('#wz-back').disabled = true;
+      const run = ctx, env = $('#wz-env').value;
+      const r = await CairnDemo.createSource({ name, scenario: ctx.scenario, service, env });
+      if (ctx !== run || !modal.open) return;
+      Object.assign(ctx, { name, service, env, id: r.source.id });
+      const [title, code] = COMMANDS[ctx.scenario]({ ...ctx, secret: r.secret }); $('#wz-code-title').textContent = title; $('#wz-code').textContent = code;
       go(3); return;
     }
     if (step === 3) { go(4); startPoll(); return; }
-    if (step === 4) { closeWizard(); render(); Cairn.toast({ title: '数据源已添加', message: ctx.name, type: 'success' }); }
+    if (step === 4) { closeWizard(); Cairn.toast({ title: '数据源已添加', message: ctx.name, type: 'success' }); }
   });
   function startPoll() {
     stopPoll(); resetWait(); const next = $('#wz-next'); next.disabled = true; const t0 = Date.now(), sim = $('#wz-sim-timeout').checked, limit = sim ? 10000 : 120000;
+    const run = ctx;
     const tick = async () => {
       const waited = Date.now() - t0, r = await CairnDemo.firstLog(ctx.id, { simulateTimeout: sim, waitedMs: waited }), w = $('#wz-wait');
+      if (ctx !== run || !modal.open || !poll) return;
       if (r.received) {
         stopPoll(); w.className = 'waiting is-ok'; w.innerHTML = `<span class="success-mark" style="display:inline-grid">${ico('check')}</span><strong>已收到第一条日志</strong><span class="mono" style="font-size:.8125rem">${esc(r.sample.level)} · ${esc(r.sample.service)} · ${esc(r.sample.message)}</span>`;
-        next.disabled = false; Cairn.toast({ title: '收到第一条日志', type: 'success' });
+        next.disabled = false; next.textContent = '完成'; Cairn.toast({ title: '收到第一条日志', type: 'success' });
       } else if (waited >= limit) {
         stopPoll(); w.className = 'waiting is-bad'; w.innerHTML = `<strong>还没有收到日志</strong><ul class="checklist"><li>地址是否可达:从日志所在机器访问 Cairn 地址</li><li>token 是否完整复制,没有多余空格</li><li>日志所在机器的时钟是否偏差过大</li><li>防火墙或代理是否拦截了出站请求</li></ul><div class="cluster"><button class="btn btn--secondary btn--sm" type="button" id="wz-retry">重新检测</button><button class="btn btn--ghost btn--sm" type="button" data-wz-close>稍后再说</button></div>`;
         $('#wz-retry').addEventListener('click', () => { $('#wz-sim-timeout').checked = false; startPoll(); }); next.disabled = false; next.textContent = '先保存,稍后再测';

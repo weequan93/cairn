@@ -1,0 +1,206 @@
+# 运行与恢复指南
+
+Cairn 0.2.3 把控制台、日志写入、检索、SQLite 目录、DuckDB 和 MCP 放在同一个进程中。一个项目只运行一个写入实例。默认用本地磁盘，接入对象存储后仍须保留本地数据目录。
+
+## 第一次运行
+
+已有对应平台的压缩包时，先核对配套的 SHA-256 文件，解压后进入目录并以普通用户运行 `./cairn`。Linux 可执行文件使用 Debian 13 的 glibc 与 libstdc++。从源码执行 `make package` 可在 `dist/` 生成本机压缩包与校验文件。使用 Docker 的 `make package-linux` 可生成对应 Docker 主机架构的 Linux 包。升级时先停止服务并备份数据，将新程序指向原有的持久化数据目录。
+
+在 macOS 或 Linux 上安装 Go 1.26 或更新版本、C/C++ 编译器和系统开发头文件。保持 CGO 开启。从仓库根目录执行以下命令。
+
+```sh
+make build
+./cairn serve -config deploy/config.example.json
+```
+
+也可以直接执行 `go build -o cairn .` 和 `./cairn`。默认监听 `127.0.0.1:4318`。打开本机 `http://127.0.0.1:4318/console/`，账号为 `admin`。首次在回环地址运行且没有注入密码时，程序生成随机密码，写入权限为 `0600` 的 `data/admin.password`。可用本机文本编辑器打开，避免在共享终端显示密码。停止进程用 Ctrl+C 或 SIGTERM。
+
+首次登录后，从概览添加 HTTP 数据源，选定服务和环境，保存写入令牌，再发送测试日志。收到首条日志后进入日志页，点击一行查看字段和 Trace。向导中的测试按钮会产生真实日志。访问 `site/app/` 只能看到原来的独立演示。
+
+```sh
+curl -fsS http://127.0.0.1:4318/healthz
+curl -fsS http://127.0.0.1:4318/readyz
+./cairn version
+./cairn help
+./cairn help upload
+```
+
+首次运行不需要模型、数据库服务器或云账号。控制台的字体、脚本和本指南都随可执行文件提供。更多步骤见[接入手册](10-collectors.md)和[API 与 MCP](12-api.md)。
+
+## 容器
+
+从仓库根目录运行。请在同一个终端会话中保存管理员密码，长期部署改用密钥管理工具。
+
+```sh
+export CAIRN_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+docker compose up --build
+```
+
+示例将服务发布在宿主机回环地址，容器采用只读根文件系统、非 root 用户、持久化数据卷、1 个 CPU 和 1 GiB 内存限制。容器内显式允许明文 HTTP，仅适合隔离的本机测试。`docker compose down` 保留卷。不要给这个命令加 `-v`，否则会移除数据卷。容器内的数据目录为 `/var/lib/cairn`，宿主机挂载目录要允许 UID 65532 写入。
+
+将服务开放给其他机器前，配置 TLS 或在受控网络内由反向代理终止 TLS。只开放确实需要的入口。对外配置 `public_url` 时使用实际访问的 HTTPS 源地址，代理需保留原始 Host 并转发 `/console/`、`/api/v1/` 及所用协议的根路径。服务采用根路径部署。代理和负载均衡器需要允许相应请求体大小及流式 HTTP。不要把调试环境中的明文参数带到公网。
+
+## 配置与凭证
+
+优先级从高到低为命令行、环境变量、JSON 文件、内置默认值。`-config` 或 `CAIRN_CONFIG` 选择配置文件，路径相对于工作目录。拼错字段或填写未知字段会导致启动失败。参考 `deploy/config.example.json`，不在 JSON 文件中填写密码、写入密钥或对象存储凭证。
+
+| JSON 字段 | 环境变量 | 说明 |
+| --- | --- | --- |
+| `data` | `CAIRN_DATA` | 默认为 `./data`，目录需要独占、持久、可写。路径不能含通配符 |
+| `wal_mirror` | `CAIRN_WAL_MIRROR` | 可选的 WAL 同步副本目录，建议放在第二块加密磁盘上。默认关闭 |
+| `listen`、`port` | `CAIRN_LISTEN`、`CAIRN_PORT` | 监听 IP 和 HTTP 端口，端口 0 表示分配空闲端口 |
+| `project`、`environment` | `CAIRN_PROJECT`、`CAIRN_ENV` | 顶栏显示的名称与环境。单项目部署 |
+| `public_url` | `CAIRN_PUBLIC_URL` | 向导生成命令使用的源地址，不带路径或查询串 |
+| `tls_cert`、`tls_key` | `CAIRN_TLS_CERT`、`CAIRN_TLS_KEY` | 证书链与私钥文件，一起配置。支持 TLS 1.2 及以上 |
+| `allow_http` | `CAIRN_ALLOW_HTTP` | 默认关闭。非回环明文 HTTP、gRPC 和明文 Syslog 必须显式放行 |
+| `grpc_port` | `CAIRN_GRPC_PORT` | OTLP/gRPC，默认 0 关闭 |
+| `syslog_udp`、`syslog_tcp`、`syslog_tls` | `CAIRN_SYSLOG_UDP`、`CAIRN_SYSLOG_TCP`、`CAIRN_SYSLOG_TLS` | 独立端口，默认都关闭。TLS 端口需要证书 |
+| `syslog_peers` | `CAIRN_SYSLOG_PEERS` | 允许的 CIDR 数组。环境变量使用逗号分隔，非回环监听时必填 |
+| `late_minutes` | `CAIRN_LATE_MINUTES` | 迟到阈值，默认 60 分钟。迟到写入和历史回填共用一个受限名额 |
+| `storage.hot_minutes`、`storage.cache_mb` | `CAIRN_HOT_MINUTES`、`CAIRN_CACHE_MB` | 远端归档后保留的热窗口和额外冷缓存，默认 15 分钟和 256 MiB |
+| `assistant.model`、`assistant.endpoint` | `CAIRN_LOCAL_MODEL`、`CAIRN_LOCAL_ENDPOINT` | 可选的本机 Ollama 模型和回环地址 |
+| `redact_patterns` | 仅配置文件 | 增加 RE2 脱敏规则，启动时编译，用于 AI 响应和查询审计，也适用于可选的写入脱敏 |
+| `redact_on_ingest` | `CAIRN_REDACT_ON_INGEST` | 默认关闭。开启时在解析之后、写入 WAL 之前处理消息与属性值。已替换的值无法从原文找回 |
+
+凭证用下列环境变量注入，也可改用同名变量加 `_FILE` 指向只读文件。例如 `CAIRN_ADMIN_PASSWORD_FILE=/run/secrets/admin`。同一种凭证只能选一种提供方式。各账号和用途使用不同的随机值。文件末尾的换行会被去除。
+
+| 变量 | 用途 |
+| --- | --- |
+| `CAIRN_ADMIN_PASSWORD` | 本地管理员。非回环地址必填 |
+| `CAIRN_VIEWER_PASSWORD` | 设置后开启 `viewer` 账号，可查全部服务和原文 |
+| `CAIRN_WRITE_TOKEN`、`CAIRN_READ_TOKEN` | 可选的全局引导令牌，分别只写和 AI 只读，实例重启时加载 |
+| `CAIRN_SYSLOG_TOKEN` | Syslog 接收端代表设备使用的服务端写入令牌。未设置时尝试全局写入令牌 |
+| `CAIRN_METRICS_TOKEN` | 设置后 `/metrics` 要求匹配的 Bearer 令牌，未设置时该路径公开 |
+| `CAIRN_S3_ACCESS_KEY`、`CAIRN_S3_SECRET_KEY`、`CAIRN_S3_SESSION_TOKEN` | 对象存储访问密钥、秘密和可选的临时会话令牌 |
+
+控制台密钥独立于引导令牌。使用控制台可配置服务、时间窗、有效期和每分钟速率，轮换、吊销与限额修改即时生效。引导令牌不会出现在管理列表中，变更需更新部署配置并重启。控制台会话空闲 30 分钟或累计 12 小时后过期，重启会使现有会话失效。变更部署密码后要重启进程。
+
+供人使用的 `human_read` 密钥可通过 `/v1/query` 读取授权范围内的日志，查询结果可能含敏感原文。`ai_read` 可使用该路径和 `/mcp`，响应应用脱敏规则。两者都不能登录控制台。即使开启写入脱敏，也请勿把敏感信息放进服务名、Trace ID、日志 ID、键名和路由元数据。规则无法识别所有隐私内容，启用前请用脱敏样本验证。
+
+## 对象存储
+
+先创建专用桶和空前缀。一个前缀只允许一个活动目录。归档账号需要探测桶、读取对象元数据、分段读取、写入、条件创建与删除对象的权限。列举权限用于判定对象是否存在及重建清单。只对指定前缀授予数据权限。启用桶端加密，并为本地 WAL、SQLite、缓存及备份使用加密磁盘。
+
+```json
+{
+  "data": "./data-archive",
+  "storage": {
+    "type": "minio",
+    "endpoint": "http://127.0.0.1:9000",
+    "bucket": "observability",
+    "prefix": "cairn/project-a",
+    "region": "us-east-1",
+    "hot_minutes": 15,
+    "cache_mb": 256
+  }
+}
+```
+
+将示例另存为 `archive.local.json`。先注入访问密钥文件，运行 `./cairn serve -config archive.local.json`。S3 用 `s3` 和实际区域，R2 用 `r2` 及账号的 HTTPS 端点，默认区域为 `auto`。MinIO 与 R2 使用路径式访问。对应变量为 `CAIRN_S3_TYPE`、`CAIRN_S3_ENDPOINT`、`CAIRN_S3_BUCKET`、`CAIRN_S3_PREFIX`、`CAIRN_S3_REGION`。非回环对象存储默认要求 HTTPS。`storage.allow_http` 或 `CAIRN_S3_ALLOW_HTTP` 仅供受控测试。
+
+- 首次绑定前检查已有的 `_cairn/catalog.sqlite`，以条件写入建立 `_cairn/owner`。新的空目录不能接管已经使用的前缀。已经绑定的目录要求原配置，重启遇到临时网络故障仍能使用本地数据。前缀标记无法协调两份从同一个备份恢复出来的目录。切换机器前务必停掉旧实例。
+- **测试连接** 会写入、回读、校验并删除专用测试对象。失败时根据权限、桶名、时钟或网络提示排查。请勿对正在使用的对象设置早于 Cairn 留存期的外部生命周期清理。
+- 远端布局为 `service=.../year=.../month=.../day=.../hour=.../*.parquet`。分区名按 URL 编码处理，超长服务名改用摘要，真实服务以列值为准。大字段原文另存于 `_cairn/blobs/`。外部引擎读文件时用 `coalesce(msg_preview,message)` 得到预览，并关闭自动覆盖 `service` 的 Hive 推断。
+- 直接扫描整个桶可能重复读到待回收文件，也会绕过访问范围、脱敏及逻辑删除。需要与控制台一致的结果时通过 API 查询。大字段恢复还需要对应的压缩原文文件。
+
+## 持久性边界
+
+接收端在确认成功之前，同步压缩 WAL，写入并同步所有分区和大字段文件，原子发布目录，再提交 SQLite 事务。启动时重放未完成的 WAL。归档模式会把已发布的 WAL 留在 `pending/`，待相关对象上传成功再释放。前台查询可立即读取已提交的本地文件。
+
+同一来源、服务和事件小时的实时小请求可在约 4 毫秒内合写。每个请求单独计算回执和去重结果。每组最多 16 个请求、4,096 条或 4 MiB 归一化内容。迟到、回填、跨分区或超过 512 条、256 KiB 的请求独立提交。合写不改变确认时点，进程中止时客户端应使用原请求键重试未收到回执的批次。
+
+后台约每 2 秒尝试上传和回收，约每分钟处理到期数据和已结束的 UTC 小时。小文件合并每次最多 16 MiB 原始数据、65,536 行。大分区逐个行组重写，目标为 128 至 256 MiB 的归档文件。每轮最多 64 个输入、512 MiB 原始数据和 200 万行，时间重叠时用独立临时 SQLite 文件排序。数据量少、重复 ID 或达到资源限制时允许更小的文件。新文件用 Parquet V2 和 Zstd，现有的早期文件仍可读。
+
+归档模式先记录合并计划，上传原文和新 Parquet 后，才在目录事务中切换活动文件。如果上传中断，旧文件仍可查。重试前核对删除范围，必要时废弃中间产物并重新生成。旧对象要等新目录快照发布、旧读者退出后才回收。超出热窗口的数据按最近使用顺序回收本地缓存。支持按列和行组读取，核对块摘要后重用本地副本。小文件可能一次读完。
+
+**本地确认不能保证整块磁盘损坏后无损恢复。** 归档上传和目录快照异步执行。正常情况下约每 15 分钟尝试快照，物理清理前和正常退出时也尝试。积压或网络故障会延长窗口。持续监视最新目录快照和上传队列。生产部署需自行配置跨故障域复制并演练恢复。
+
+### 第二块磁盘上的 WAL
+
+先确认第二块磁盘已挂载，准备独立的空目录，权限为 `0700`，由运行账号拥有。两个目录不能互相包含。程序能检测运行中挂载点被替换，无法替部署者确认物理磁盘独立性。通过配置文件、环境变量或下列命令启用。
+
+```sh
+./cairn serve -data ./data -wal-mirror /mnt/second/cairn-wal
+```
+
+副本保存带校验和的压缩 WAL。重启只修复有主目录写入记录或活动待上传分区佐证的副本。损坏的待上传文件只能在重新生成后与已提交的 SHA-256 完全一致时恢复。镜像不可用时就绪探测失败，写入可能返回 503。先恢复原挂载，再重试。停机维护时请保持参数一致。要关闭镜像，请先等待待上传批次清空，再停止服务并移除配置。
+
+仅使用本地存储时，目录提交后即可移除镜像段。归档模式会保留至各分区上传成功或按策略退役清理。副本无法覆盖已释放的日志、密钥、删除遮罩或目录快照之间的间隙。主盘不可恢复时，先停止原实例，保护好副本，在隔离环境审查候选清单。列表中可能有已删除、已过期、未确认或与远端重复的记录。
+
+```sh
+./cairn recover-wal -wal-mirror /mnt/second/cairn-wal > candidates-wal.txt
+# 只把审核通过的文件名逐行写到 reviewed-wal.txt
+./cairn recover-wal -wal-mirror /mnt/second/cairn-wal -files reviewed-wal.txt -out ./rescued
+./cairn verify -data ./rescued
+```
+
+恢复命令只向全新的本地目录写入。先核对事件、留存、删除范围和访问限制，再决定怎样使用恢复结果。不能把清单直接导入运行中的目录。
+
+### 大字段原文
+
+当 `message` 或 `attributes` 超过 4 KiB 时，Cairn 将原文移到相同分区的 `.ndjson.zst` 文件中。每条原文是一个独立的 Zstd 帧，解压后为带换行符的 JSON 对象，包含 `log_id`、`message` 和 `attributes`。可用支持连续帧的 Zstd 工具离线查看。读取归档原文会绕过控制台权限和查询脱敏，须遵守与原始数据一致的访问限制。
+
+Parquet 中的 `blob_ref` 使用 `分段/文件名#起始字节:压缩字节数:SHA256`。对象键在配置前缀的 `_cairn/blobs/` 下。查询一条冷数据时只读取对应的字节区间，核对帧摘要和日志 ID。多条原文匹配同一文件时会优先共享文件读取。目录第 4 版中的独立 `.json.zst` 原文仍可读，分区重写时会转成新格式。迁移或备份请保留 Parquet、原文和一致的元数据目录。
+
+## 留存、删除与审计
+
+默认留存为 0 天，表示无限期。支持按服务覆盖。使用事件时间，整个 UTC 小时都超过期限后才移出目录。普通写入的时间越过当前服务留存下界或超过未来一天时会改用接收时间并标记。历史导入保留有效的旧时间，因此已超期的回填可能在下一轮被清理。
+
+管理员在合规页提交精确字段、值、服务和时间窗。预估与确认绑定到当前会话、谓词及匹配文件与行，结果变化须重新预览。登记提交后，新的控制台及 MCP 查询都跳过这些行。先前已开始的读取可以完成。后台重写其余行，清理完已退役对象后才标记完成。删除只针对确认时匹配的记录，后来重新导入的数据要单独处理。
+
+审计保留操作人、SQL、删除条件、调用来源与时长。控制台检索记录成功、缓存命中和失败，隐藏 SQL 字符串，不另存原始关键词和筛选值。包含 `json_extract_string` 或点分属性路径的查询也会隐藏 SQL 字符串。普通 SQL 应用脱敏规则。SQLite 审计表和本地 `audit.ndjson` 仍可能含有未识别的敏感字面量。控制台不能删除审计记录。独立备份、对象存储旧版本、跨区副本、外部导出和审计数据由部署方另行治理。对象锁、凭证失效和联网失败都会影响物理清理时间。需要防篡改保留时将审计副本送往独立受控存储。
+
+目录应仅供服务账号访问。程序启动后对新文件应用至少 `0077` 的权限掩码，将旧 SQLite 主文件的访问权限收紧至 `0600`。启动持有独占目录锁时，清理中断的临时查询、下载、目录快照和写入暂存文件。已提交的分段、未完成的远端替换及待确认 WAL 按恢复流程处理。请勿把其他应用的文件放到数据目录中。
+
+## 备份、验证与恢复
+
+以下维护命令需要独占数据目录。先停止服务，并保持配置与凭证一致。`backup`、`compact` 和 `verify` 要求已有 Cairn 目录或可升级的旧版清单，空目录不会被当成已验证的项目。维护命令打开已有目录时也会执行必要的恢复和格式升级。存放备份的目标必须为空。操作后用 `verify` 检查并抽查一次已知 Trace。各命令的参数可用 `./cairn help 命令名` 查看。
+
+```sh
+./cairn verify -data ./data
+./cairn backup -data ./data -out ./backup-01
+./cairn verify -data ./backup-01
+./cairn compact -data ./data
+```
+
+`compact` 在停机时处理已有的删除遮罩、合并小文件、清理退役对象，并压缩 SQLite 目录。归档模式会先同步活动对象和目录快照再清理旧对象。合并和 SQLite 整理需要额外临时磁盘空间。命令出错时先处理故障，再重新运行。
+
+本地备份包含活动数据和一致的 SQLite 目录，包括密钥哈希、规则、删除记录和审计表。登录密码文件、部署配置和附加的 `audit.ndjson` 文件需另行妥善保管。恢复时使用一份完整备份副本作为新的 `-data` 目录，重新提供账号密码。检查成功再切换流量。
+
+```sh
+./cairn backup -config archive.local.json
+./cairn restore -config archive.local.json -data ./recovered
+./cairn verify -config archive.local.json -data ./recovered
+./cairn serve -config archive.local.json -data ./recovered
+```
+
+归档备份会先补齐上传，再在原前缀生成目录快照。`restore` 校验目录并恢复到空目录，后续读取按需下载。`verify` 对 SQLite 做完整性和外键检查，流式校验活动对象长度及 SHA-256。它会读取所有已归档对象，可能产生流量费。报告中的 `pending_partitions` 表示仅有本地副本的待上传分区。校验成功不代表历史快照比当前目录新。
+
+如果没有可用的目录快照，`rebuild` 可列出本地或归档中的候选文件。只有人工依据独立记录排除重复、已退役或包含删除数据的文件后，才可把审核过的清单用于新目录。
+
+```sh
+./cairn rebuild -config archive.local.json > candidates.txt
+# 保存审核后的路径到 reviewed.txt
+./cairn rebuild -config archive.local.json -files reviewed.txt -out ./rebuilt-local
+./cairn verify -data ./rebuilt-local
+```
+
+重建会下载选中的分区和原文到新本地目录，不会复原原目录中的账号范围、留存、删除遮罩、审计、解析版本或请求幂等键。恢复这些控制项并核验删除记录之前应限制访问。切勿直接将未经审核的文件列表公开。
+
+### 从 0.2.1 或 0.2.2 升级到 0.2.3
+
+目录版本仍为 6，无需迁移。停机，用原版本执行 `backup` 并对备份执行 `verify`，保留配置与密码文件。使用 0.2.3 指向原目录启动，检查 `/readyz` 和一条已有查询。模型工具调用演练可在任意临时目录中使用解压包独立执行，见[验收记录](11-evaluation.md)。
+
+### 从 0.2.0 升级
+
+停机后用旧二进制对现有项目执行 `backup` 和 `verify`。单独保存旧程序、配置和密码文件。0.2.1 至 0.2.3 首次打开旧目录时把 SQLite 目录从版本 5 迁移到版本 6。已有来源按 UTC 处理无时区的时间，解析规则的接收统计从升级后开始。旧文件的 `record_ref` 由所属分段派生，重写后保留其值。启动后检查就绪状态、旧日志查询、原文、令牌和新写入。回滚时使用旧程序与升级前同一时点的备份，另行处理升级期间收到的写入。旧程序不能直接打开升级后的目录。
+
+## 运行监控
+
+`/healthz` 表示进程可响应。`/readyz` 探测 SQLite、目录写入并在归档模式检查桶可达性。它无法替代完整的对象校验。`/metrics` 提供 Prometheus 文本指标。自身日志输出到标准输出，请把 Cairn 的日志从采集目标中排除。
+
+- 关注 `cairn_wal_bytes`、`cairn_pending_uploads` 和 `cairn_upload_failures_total`。持续上升时检查存储连接、令牌、网络及本地余量。
+- 当 `cairn_wal_mirror_enabled` 为 1 时，`cairn_wal_mirror_ready` 应为 1。结合 `/readyz` 检查两块盘的可写性。`cairn_disk_used_bytes` 和 `cairn_disk_available_bytes` 表示数据目录所在卷的占用与可用空间。
+- `cairn_buffer_bytes` 表示已归一化且尚未完成提交的内容大小。`cairn_grouped_requests_total` 统计参与合写的请求数。结合 `cairn_truncated_total`、`cairn_http_429_total`、`cairn_http_503_total` 观察超长记录、限流和服务异常。
+- 关注 `cairn_backpressure_total`、`cairn_throttled_total` 及 `cairn_query_errors_total`。建议在持续 5 分钟出现背压或磁盘用量达到 80% 时通知运维，具体数值按实际业务调整。
+- 磁盘规划要包括目录、审计、上传期间的 WAL、热数据、冷缓存和合并临时空间。控制台存储估算以活动 Parquet 和大字段文件为基础，另计请求、出口、版本、快照和复制费用。实测见[验收记录](11-evaluation.md)。

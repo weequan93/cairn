@@ -1,0 +1,126 @@
+import { $, $$, api, session, isAdmin, esc, ico, dialog, copyText, roleName, task, onForm, alertBox, busy, loadError } from './ui.js';
+
+const root=$('#root');
+const requestedPage=location.pathname.split('/').pop().replace(/\.html$/,'') || 'index';
+const navigation=[
+  ['index','layers','概览'],['sources','database','数据源'],['logs','search','日志'],
+  ['keys','lock','密钥'],['parsers','filter','解析规则'],['storage','box','存储与留存'],['compliance','shield','合规与审计']
+];
+const brand=`<a class="brand" href="/console/" aria-label="Cairn 控制台">
+  <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>
+  Cairn<span class="brand__cn">控制台</span></a>`;
+const theme=`<button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题">${ico('sun','icon-sun')}${ico('moon','icon-moon')}</button>`;
+
+function login(){
+  document.title='登录 · Cairn 控制台';
+  root.innerHTML=`<main class="login" id="main">
+   <div class="login-top">${brand}${theme}</div>
+   <div class="login-center">
+    <div class="login-card panel">
+     <div class="login-intro">
+      <span class="login-symbol">${ico('lock')}</span>
+      <h1>登录控制台</h1><p>使用此 Cairn 实例的本地账号。</p>
+     </div>
+     <form class="flow" id="login">
+      <label class="field">账号<input class="input" name="username" autocomplete="username" required value="admin" autocapitalize="none"></label>
+      <label class="field">密码<input class="input" type="password" name="password" autocomplete="current-password" required placeholder="输入密码"></label>
+      ${alertBox}
+      <button class="btn btn--primary" type="submit">登录 ${ico('arrow')}</button>
+     </form>
+     <details class="login-help"><summary>首次登录</summary>
+      <p>本机首次启动时，管理员密码保存在数据目录的 <code>admin.password</code> 文件中。若部署时已指定密码，请使用部署者提供的密码。</p>
+     </details>
+    </div>
+    <div class="instance mono">${ico('database')}${esc(location.host)}</div>
+   </div>
+  </main>`;
+  onForm($('#login'),async data=>{
+    Object.assign(session,await api('login','POST',data));
+    $('#login').reset();
+    await shell();
+  });
+  $('[name=password]').focus({preventScroll:true});
+}
+
+function help(){
+  const origin=session.public_url || location.origin;
+  const d=dialog({title:'使用帮助',wide:true,body:`<div class="flow">
+   <section><h4>接入日志</h4><p>${isAdmin()?'在数据源页面创建写入密钥，按向导将第一条日志送入 Cairn。发送端需要能访问当前服务地址。':'当前为只读账号。请联系管理员添加数据源或调整配置。'}</p></section>
+   <section><h4>搜索与追踪</h4><p>按 <kbd>/</kbd> 聚焦搜索，点击直方图缩小时间范围。打开日志即可查看原文、字段和同一条 Trace 的事件。</p></section>
+   <section><h4>连接 AI 助手</h4><p>${isAdmin()?'在密钥页面创建 AI 只读密钥。':'请向管理员申请范围合适的 AI 只读密钥。'}选择 Streamable HTTP，使用下方地址，并将密钥填入客户端的 Bearer 认证设置。</p>
+    <div class="secret-box"><span>${esc(origin)}/mcp</span><button class="btn btn--secondary btn--sm">复制</button></div></section>
+   <div class="actions-row"><a class="btn btn--secondary btn--sm" href="/console/guide/09-operations.html" target="_blank" rel="noopener">运行指南 ${ico('external')}</a><a class="btn btn--secondary btn--sm" href="/console/guide/10-collectors.html" target="_blank" rel="noopener">接入手册 ${ico('external')}</a><a class="btn btn--secondary btn--sm" href="/console/guide/12-api.html" target="_blank" rel="noopener">API 与 MCP ${ico('external')}</a></div>
+   <p class="muted">使用 <kbd>Esc</kbd> 关闭弹窗或详情。所有日期按浏览器的本地时区显示。</p></div>`});
+  $('.secret-box button',d).onclick=e=>copyText(origin+'/mcp',e.currentTarget);
+}
+
+async function shell(){
+  const pages=navigation.filter(([id])=>isAdmin()||['index','logs'].includes(id));
+  const active=pages.find(([id])=>id===requestedPage)||pages[0];
+  const page=active[0];
+  if(page!==requestedPage)history.replaceState(null,'','/console/');
+  document.title=active[2]+' · Cairn 控制台';
+  root.innerHTML=`<div class="app">
+   <aside class="app__side" id="side" aria-label="控制台导航">
+    <div class="side-head">${brand}<button class="icon-btn app__menu-btn" id="hide-menu" aria-label="关闭导航">${ico('x')}</button></div>
+    <nav class="side-nav" aria-label="主导航"><div class="side-nav__label">管理</div>
+     ${pages.map(([id,icon,title])=>`<a class="side-link" href="/console/${id}.html" ${id===page?'aria-current="page"':''}>${ico(icon)}${title}</a>`).join('')}
+    </nav>
+    <div class="app__side-foot"><div class="identity"><div class="avatar">${isAdmin()?'A':'V'}</div>
+     <div><strong>${esc(session.role)}</strong><span>${roleName(session.role)}</span></div></div>
+     <button class="btn btn--ghost btn--sm" id="logout">退出登录 ${ico('external')}</button></div>
+   </aside>
+   <div class="app__scrim"></div>
+   <div class="app__main">
+    <header class="app__top">
+     <button id="menu" class="icon-btn app__menu-btn" aria-label="打开导航" aria-controls="side" aria-expanded="false">${ico('menu')}</button>
+     <span class="project-pill"><span class="dot"></span><strong>${esc(session.project)}</strong><span class="badge">${esc(session.environment)}</span></span>
+     <span class="spacer"></span>${theme}<button class="icon-btn" id="help" aria-label="使用帮助">${ico('info')}</button>
+    </header>
+    <main id="main" class="app__content">${busy()}</main>
+   </div>
+  </div>`;
+  const small=matchMedia('(max-width: 64em)');
+  const menu=$('#menu');
+  const toggle=on=>{
+    // The layout can already be narrow while WebKit is delivering the resize.
+    const narrow=menu.getClientRects().length>0;
+    const open=narrow&&on,wasOpen=!!$('.app.is-side-open');
+    $('.app').classList.toggle('is-side-open',open);
+    menu.setAttribute('aria-expanded',String(open));
+    $('#side').inert=narrow&&!open;
+    $('.app__main').inert=open;
+    $('.skip-link').inert=open;
+    document.documentElement.classList.toggle('menu-open',open);
+    if(open&&!wasOpen)$('#hide-menu').focus();
+  };
+  toggle(false);
+  small.onchange=()=>toggle(!!$('.app.is-side-open'));
+  menu.onclick=()=>toggle(true);
+  const close=()=>{toggle(false);menu.focus();};
+  $('#hide-menu').onclick=$('.app__scrim').onclick=close;
+  $('#help').onclick=help;
+  $('#logout').onclick=e=>task(e.currentTarget,null,async()=>{
+    await api('logout','POST',{});
+    location.replace('/console/');
+  });
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&$('.app.is-side-open'))close();
+    if(event.key==='/'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!$('dialog[open]')&&!event.target.matches('input,select,textarea,[contenteditable]')){
+      event.preventDefault();
+      const search=$('#log-q');
+      if(search)search.focus();else location.assign('/console/logs.html?focus=1');
+    }
+  });
+  try {
+    const module=await import(`./${page}.js`);
+    await module.mount($('#main'));
+  } catch(err){loadError($('#main'),err,()=>location.reload());}
+}
+
+async function boot(){
+  try{Object.assign(session,await api('session'));await shell();}
+  catch(err){if(err.status===401)login();else loadError(root,err,boot);}
+}
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
+boot();

@@ -1,0 +1,485 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"math"
+	"mime"
+	"net"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"golang.org/x/time/rate"
+)
+
+const (
+	sessionCookie   = "cairn_session"
+	idleLifetime    = 30 * time.Minute
+	sessionLifetime = 12 * time.Hour
+)
+
+type appOptions struct {
+	Assistant                       assistantConfig
+	MetricsHash                     string
+	Project, Environment, PublicURL string
+	AdminPassword, ViewerPassword   string
+	WriteToken, ReadToken           string
+	SecureCookies                   bool
+}
+
+type application struct {
+	modelTransport http.RoundTripper
+	inference      chan struct{}
+	confirmKey     []byte
+	*store
+	options     appOptions
+	passwords   map[string]string
+	bootstrap   map[string]principal
+	sessionMu   sync.Mutex
+	sessions    map[string]*session
+	limiters    quotas
+	writing     chan struct{}
+	smallWrites chan struct{}
+}
+
+func newApplication(s *store, o appOptions) *application {
+	a := &application{modelTransport: &http.Transport{DisableKeepAlives: true}, inference: make(chan struct{}, 1), confirmKey: []byte(randomText(32)), store: s, passwords: map[string]string{}, bootstrap: map[string]principal{}, sessions: map[string]*session{}, writing: make(chan struct{}, 2)}
+	if o.Project == "" {
+		o.Project = "Cairn"
+	}
+	a.smallWrites = make(chan struct{}, maxSmallWriters)
+	if o.Environment == "" {
+		o.Environment = "local"
+	}
+	for role, pwd := range map[string]string{"admin": o.AdminPassword, "viewer": o.ViewerPassword} {
+		if pwd != "" {
+			a.passwords[role] = digest(pwd)
+		}
+	}
+	for kind, key := range map[string]string{"write": o.WriteToken, "ai_read": o.ReadToken} {
+		if key != "" {
+			a.bootstrap[digest(key)] = principal{ID: "env_" + kind, Type: kind, Rate: 6000}
+		}
+	}
+	o.AdminPassword, o.ViewerPassword, o.ReadToken, o.WriteToken = "", "", "", ""
+	a.options = o
+	return a
+}
+
+type principal struct {
+	Zone                              *time.Location
+	Browser                           bool
+	ID, Type, IP, CSRF, SourceID, Env string
+	Services                          []string
+	Since                             time.Time
+	Rate                              int
+}
+
+func (p principal) allows(service string) bool {
+	return len(p.Services) == 0 || slices.Contains(p.Services, service)
+}
+
+type session struct {
+	role, csrf   string
+	issued, used time.Time
+}
+
+func (s session) expired(now time.Time) bool {
+	return now.Sub(s.used) >= idleLifetime || now.Sub(s.issued) >= sessionLifetime
+}
+
+type principalKey struct{}
+
+func identity(ctx context.Context) principal {
+	p, _ := ctx.Value(principalKey{}).(principal)
+	return p
+}
+func asPrincipal(ctx context.Context, p principal) context.Context {
+	return context.WithValue(ctx, principalKey{}, p)
+}
+func randomText(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+func newID(prefix string) string { return prefix + "_" + randomText(12) }
+func ipOf(remote string) string {
+	if host, _, err := net.SplitHostPort(remote); err == nil {
+		return host
+	}
+	return remote
+}
+func validName(s string, n int) bool {
+	return s != "" && s == strings.TrimSpace(s) && len(s) <= n && utf8.ValidString(s) && !strings.ContainsAny(s, "\x00\r\n\t")
+}
+
+type quota struct {
+	l    *rate.Limiter
+	last time.Time
+	rpm  int
+}
+type quotas struct {
+	mu      sync.Mutex
+	entries map[string]*quota
+}
+
+func (q *quotas) check(id string, rpm int) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.entries == nil {
+		q.entries = map[string]*quota{}
+	}
+	now := time.Now()
+	current := q.entries[id]
+	if current == nil || current.rpm != rpm {
+		if len(q.entries) >= 8192 {
+			for k, v := range q.entries {
+				if now.Sub(v.last) > 2*time.Minute {
+					delete(q.entries, k)
+				}
+			}
+			if len(q.entries) >= 8192 {
+				return limited()
+			}
+		}
+		current = &quota{l: rate.NewLimiter(rate.Limit(rpm)/60, min(500, rpm)), rpm: rpm}
+		q.entries[id] = current
+	}
+	current.last = now
+	if current.l.AllowN(now, 1) {
+		return nil
+	}
+	// An early retry must not consume a future token. Report the time
+	// until the bucket can admit the next request, rounded up in seconds.
+	wait := (1 - current.l.TokensAt(now)) * 60 / float64(rpm)
+	return &quotaError{limited(), max(1, int(math.Ceil(wait)))}
+}
+
+type quotaError struct {
+	error
+	seconds int
+}
+
+func (q *quotaError) Unwrap() error { return q.error }
+
+type apiError struct {
+	status int
+	body   problem
+}
+
+func (e *apiError) Error() string { return e.body.Code + ": " + e.body.Message }
+func failure(status int, code, message, hint string) error {
+	return &apiError{status, problem{code, message, hint}}
+}
+func invalid(message string) error {
+	return failure(422, "VALIDATION", message, "Check the supplied fields and retry.")
+}
+func missing() error {
+	return failure(404, "NOT_FOUND", "The requested item does not exist", "Refresh the list.")
+}
+func limited() error {
+	return failure(429, "RATE_LIMIT", "Too many requests", "Retry after the indicated delay.")
+}
+func forbidden() error { return failure(403, "FORBIDDEN", "Access denied", "Check the role or scope.") }
+func writeFailure(w http.ResponseWriter, err error) {
+	var e *apiError
+	if errors.Is(err, sql.ErrNoRows) {
+		err = missing()
+	}
+	if !errors.As(err, &e) {
+		slog.Error("request failed", "error", err)
+		send(w, 500, internalError)
+		return
+	}
+	if e.status == 429 {
+		seconds := 1
+		var q *quotaError
+		if errors.As(err, &q) {
+			seconds = q.seconds
+		}
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+	}
+	send(w, e.status, e.body)
+}
+
+func bodyJSON(r *http.Request, dest any) error {
+	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if media != "application/json" {
+		return failure(415, "CONTENT_TYPE", "Expected application/json", "Send a JSON request.")
+	}
+	return decodeRequest(r.Body, dest)
+}
+
+func decodeRequest(body io.Reader, dest any) error {
+	raw, err := io.ReadAll(body)
+	if err != nil {
+		var size *http.MaxBytesError
+		if errors.As(err, &size) {
+			return failure(413, "TOO_LARGE", "Request too large", "Reduce the request size.")
+		}
+		return failure(400, "INVALID_REQUEST", "Could not read the request", "Retry the request.")
+	}
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || raw[0] != '{' || !utf8.Valid(raw) {
+		return failure(400, "INVALID_REQUEST", "Expected a UTF-8 JSON object", "Send one JSON object.")
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dest); err != nil {
+		return failure(400, "INVALID_REQUEST", "Invalid request body", "Send a single JSON object with supported fields.")
+	}
+	if dec.Decode(new(any)) != io.EOF {
+		return invalid("Expected one JSON object")
+	}
+	return nil
+}
+
+func (a *application) sessionInfo(p principal) map[string]any {
+	return map[string]any{"role": p.Type, "csrf": p.CSRF, "project": a.options.Project, "environment": a.options.Environment, "public_url": a.options.PublicURL, "local_model": a.options.Assistant.Model != ""}
+}
+func (a *application) cookie(r *http.Request, id string, maxAge int) *http.Cookie {
+	return &http.Cookie{Name: sessionCookie, Value: id, Path: "/api/v1/", HttpOnly: true, Secure: a.options.SecureCookies || r.TLS != nil, SameSite: http.SameSiteLaxMode, MaxAge: maxAge}
+}
+
+func (a *application) login(w http.ResponseWriter, r *http.Request) (any, error) {
+	ip := ipOf(r.RemoteAddr)
+	if err := a.limiters.check("login:"+ip, 12); err != nil {
+		return nil, err
+	}
+	var in struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := bodyJSON(r, &in); err != nil {
+		return nil, err
+	}
+	want, ok := a.passwords[in.Username]
+	if !ok || subtle.ConstantTimeCompare([]byte(want), []byte(digest(in.Password))) != 1 {
+		return nil, failure(401, "INVALID_LOGIN", "Incorrect username or password", "Check your local account settings.")
+	}
+	sid := randomText(32)
+	now := time.Now()
+	p := principal{ID: in.Username, Type: in.Username, CSRF: randomText(32), IP: ip}
+	if err := logAction(a.catalog, p, "login", p.ID, "Signed in"); err != nil {
+		return nil, err
+	}
+	a.sessionMu.Lock()
+	defer a.sessionMu.Unlock()
+	for key, s := range a.sessions {
+		if s.expired(now) {
+			delete(a.sessions, key)
+		}
+	}
+	if len(a.sessions) >= 2048 {
+		return nil, limited()
+	}
+	if previous, err := r.Cookie(sessionCookie); err == nil {
+		delete(a.sessions, digest(previous.Value))
+	}
+	a.sessions[digest(sid)] = &session{role: p.Type, csrf: p.CSRF, issued: now, used: now}
+	http.SetCookie(w, a.cookie(r, sid, int(sessionLifetime.Seconds())))
+	return a.sessionInfo(p), nil
+}
+
+func (a *application) logout(w http.ResponseWriter, r *http.Request) (any, error) {
+	c, _ := r.Cookie(sessionCookie)
+	a.sessionMu.Lock()
+	delete(a.sessions, digest(c.Value))
+	a.sessionMu.Unlock()
+	http.SetCookie(w, a.cookie(r, "", -1))
+	return map[string]bool{"ok": true}, logAction(a.catalog, identity(r.Context()), "logout", "session", "Signed out")
+}
+
+func (a *application) checkSession(r *http.Request, admin bool) (principal, error) {
+	errLogin := failure(401, "LOGIN_REQUIRED", "Session expired", "Sign in again.")
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return principal{}, errLogin
+	}
+	key := digest(c.Value)
+	now := time.Now()
+	a.sessionMu.Lock()
+	defer a.sessionMu.Unlock()
+	sess := a.sessions[key]
+	if sess == nil || sess.expired(now) {
+		delete(a.sessions, key)
+		return principal{}, errLogin
+	}
+	if admin && sess.role != "admin" {
+		return principal{}, forbidden()
+	}
+	if r.Method != "GET" && r.Method != "HEAD" && subtle.ConstantTimeCompare([]byte(sess.csrf), []byte(r.Header.Get("X-Cairn-CSRF"))) != 1 {
+		return principal{}, failure(403, "CSRF", "Request verification failed", "Reload the console before retrying.")
+	}
+	if err := a.limiters.check("web:"+key, 300); err != nil {
+		return principal{}, err
+	}
+	sess.used = now
+	return principal{ID: sess.role, Type: sess.role, IP: ipOf(r.RemoteAddr), CSRF: sess.csrf}, nil
+}
+
+type endpoint func(http.ResponseWriter, *http.Request) (any, error)
+
+func (a *application) api(mux *http.ServeMux, pattern string, admin bool, handler endpoint) {
+	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		if pattern != "POST /api/v1/login" {
+			p, err := a.checkSession(r, admin)
+			if err != nil {
+				writeFailure(w, err)
+				return
+			}
+			r = r.WithContext(asPrincipal(r.Context(), p))
+		}
+		out, err := handler(w, r)
+		if err != nil {
+			writeFailure(w, err)
+			return
+		}
+		if out != nil {
+			send(w, 200, out)
+		}
+	})
+}
+
+func (a *application) verify(token, kind, ip string) (principal, error) {
+	return a.verifyRequest(token, kind, ip, nil)
+}
+
+func (a *application) verifyRequest(token, kind, ip string, request *http.Request) (principal, error) {
+	denied := failure(401, "UNAUTHORIZED", "Invalid or expired token", "Use a Bearer token for this endpoint.")
+	if token == "" || len(token) > 512 {
+		return principal{}, denied
+	}
+	hash := digest(token)
+	p, bootstrap := a.bootstrap[hash]
+	if !bootstrap {
+		k, err := a.keyBy("hash", hash)
+		if errors.Is(err, sql.ErrNoRows) {
+			return principal{}, denied
+		}
+		if err != nil {
+			return principal{}, err
+		}
+		if status := k.Status; status != "active" && status != "grace" {
+			return principal{}, denied
+		}
+		p = principal{ID: k.ID, Type: k.Type, SourceID: k.SourceID, Services: k.Services, Rate: k.Rate}
+		if len(k.Origins) > 0 {
+			if request == nil || !browserEndpoint(request) || len(request.Header.Values("Origin")) != 1 || !slices.Contains(k.Origins, request.Header.Get("Origin")) {
+				return principal{}, forbidden()
+			}
+			p.Browser = true
+		}
+		if k.Since != nil {
+			p.Since = *k.Since
+		}
+		if k.SinceDays > 0 {
+			cutoff := time.Now().UTC().AddDate(0, 0, -k.SinceDays)
+			if cutoff.After(p.Since) {
+				p.Since = cutoff
+			}
+		}
+		if p.SourceID != "" {
+			var tz string
+			if err = a.catalog.QueryRow("SELECT env,timezone FROM sources WHERE id=?", p.SourceID).Scan(&p.Env, &tz); err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					return principal{}, denied
+				}
+				return principal{}, err
+			}
+			if p.Zone, err = location(tz); err != nil {
+				return principal{}, err
+			}
+		}
+	}
+	if p.Type != kind && !(kind == "query" && (p.Type == "ai_read" || p.Type == "human_read")) {
+		return principal{}, denied
+	}
+	if !p.Browser && request != nil && crossOrigin.Check(request) != nil {
+		return principal{}, forbidden()
+	}
+	p.IP = ip
+	if err := a.limiters.check("data:"+p.ID, p.Rate); err != nil {
+		a.stats.throttled.Add(1)
+		// Origin and token are already verified. The browser needs the
+		// response headers to honor the exact retry delay.
+		return p, err
+	}
+	if !bootstrap {
+		now := time.Now().UnixMilli()
+		err := inTx(a.catalog, func(tx *sql.Tx) error {
+			res, err := tx.Exec(`UPDATE api_keys SET last_used_at=?,last_ip=? WHERE id=? AND revoked_at=0 AND (grace_until=0 OR grace_until>?) AND (expires_at=0 OR expires_at>?)`, now, ip, p.ID, now, now)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				return denied
+			}
+			_, err = tx.Exec(`INSERT INTO key_usage(key_id,minute,source_ip,calls) VALUES(?,?,?,1)
+   ON CONFLICT(key_id,minute,source_ip) DO UPDATE SET calls=calls+1`, p.ID, now/60000, ip)
+			return err
+		})
+		if err != nil {
+			return principal{}, err
+		}
+	}
+	return p, nil
+}
+
+func (a *application) authorize(kind string, h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if len(r.Header.Values("Authorization")) != 1 || !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+			token = ""
+		}
+		p, err := a.verifyRequest(token, kind, ipOf(r.RemoteAddr), r)
+		if err != nil {
+			if p.Browser {
+				allowOrigin(w, r)
+			}
+			var auth *apiError
+			if errors.As(err, &auth) && auth.status == 401 {
+				w.Header().Set("WWW-Authenticate", "Bearer")
+			}
+			writeFailure(w, err)
+			return
+		}
+		if p.Browser {
+			allowOrigin(w, r)
+			if r.URL.RawQuery != "" || r.Header.Get("Content-Encoding") != "" {
+				writeFailure(w, invalid("Browser requests cannot set query parameters or content encoding"))
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, browserBytes)
+		}
+		h.ServeHTTP(w, r.WithContext(asPrincipal(r.Context(), p)))
+	})
+}
+
+func logAction(db executor, p principal, action, obj, detail string) error {
+	if p.ID == "" {
+		p.ID = "system"
+	}
+	_, err := db.Exec("INSERT INTO audit_log(ts,actor,action,object,detail,source_ip) VALUES(?,?,?,?,?,?)", time.Now().UnixMilli(), p.ID, action, obj, detail, p.IP)
+	if err != nil {
+		return fmt.Errorf("audit %s: %w", action, err)
+	}
+	return nil
+}

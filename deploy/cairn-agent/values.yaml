@@ -1,0 +1,23 @@
+endpoint: ""
+service: ""
+existingSecret: ""
+secretKey: token
+# By default only collect explicitly labelled pods.
+podSelector: "cairn.collect=true"
+image:
+  repository: timberio/vector
+  tag: 0.63.0-debian
+  pullPolicy: IfNotPresent
+# Choose disk for a separate persistent queue. See the delivery tradeoffs in the guide.
+bufferType: memory
+bufferBytes: 536870912
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    cpu: 500m
+    memory: 384Mi
+tolerations: []
+nodeSelector:
+  kubernetes.io/os: linux

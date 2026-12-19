@@ -210,3 +210,14 @@
 
   color-scheme: dark;
 }
+
+/* 控制台和使用指南中的小号状态文字需要较高对比度。 */
+:root[data-theme="light"] :is(.app-body, .guide-body) {
+  --text-faint: color-mix(in srgb, var(--stone-500), var(--stone-700) 47%);
+  --accent-text: color-mix(in srgb, var(--flame-600), var(--flame-700) 50%);
+  --success: color-mix(in srgb, var(--lichen-600), var(--stone-950) 26%);
+  --info: color-mix(in srgb, var(--sky-600), var(--stone-950) 10%);
+  --warning: color-mix(in srgb, var(--amber-600), var(--stone-950) 32%);
+  --danger: color-mix(in srgb, var(--rose-600), var(--stone-950) 10%);
+}
+:root[data-theme="dark"] :is(.app-body, .guide-body) { --text-faint: var(--stone-400); }

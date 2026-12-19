@@ -1,0 +1,50 @@
+# Combine with either file.yaml or docker.yaml. Keep this directory on a persistent disk.
+data_dir: /var/lib/cairn-vector
+secret:
+  inputs:
+    type: directory
+    path: /run/secrets
+    remove_trailing_whitespace: true
+transforms:
+  normalize:
+    type: remap
+    inputs: [application]
+    source: |
+      .service = get_env_var!("CAIRN_SERVICE")
+      if exists(.file_offset) && exists(.file) {
+        # Replaying an unacknowledged append after restart must reuse the ID.
+        .log_id = sha2(encode_json([.service, .host, .file, .file_offset, .message]), variant: "SHA-256")
+      } else {
+        .log_id = uuid_v4()
+      }
+sinks:
+  cairn:
+    type: http
+    inputs: [normalize]
+    uri: "http://127.0.0.1:4318/ingest/ndjson"
+    method: post
+    auth:
+      strategy: bearer
+      token: "SECRET[inputs.cairn_token]"
+    request:
+      headers:
+        Content-Type: application/x-ndjson
+      concurrency: 1
+      timeout_secs: 30
+    encoding:
+      codec: json
+    framing:
+      method: newline_delimited
+    compression: gzip
+    batch:
+      max_bytes: 1048576
+      max_events: 500
+      timeout_secs: 0.5
+    # The file source commits its position only after downstream acknowledgement.
+    # For a separate disk queue, set CAIRN_VECTOR_BUFFER=disk before rendering.
+    buffer:
+      type: memory
+      max_events: 256
+      when_full: block
+    healthcheck:
+      enabled: false

@@ -1,0 +1,19 @@
+# Tail complete lines. Group indented frames, Java causes, and Python tracebacks.
+# Global setting for this pipeline, respected by the file input.
+acknowledgements:
+  enabled: true
+sources:
+  application:
+    type: file
+    include:
+      - "/var/log/myapp/*.log"
+    read_from: beginning
+    glob_minimum_cooldown_ms: 250
+    # The first byte of each record distinguishes equal messages in the file.
+    offset_key: file_offset
+    max_line_bytes: 524288
+    multiline:
+      start_pattern: '^\S'
+      condition_pattern: '^(?:\s+|Caused by:|Suppressed:|Traceback \(most recent call last\):|[[:word:].]+(?:Error|Exception):)'
+      mode: continue_through
+      timeout_ms: 500

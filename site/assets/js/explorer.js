@@ -85,14 +85,13 @@
     const re = state.q ? new RegExp(`(${escRe(esc(state.q))})`, 'ig') : null;
     rowsEl.innerHTML = list.map((l, i) => {
       const msg = re ? esc(l.msg).replace(re, '<mark>$1</mark>') : esc(l.msg);
-      return `<button class="log-row" type="button" role="listitem" data-idx="${logs.indexOf(l)}" style="--i:${Math.min(i, 16)}">
+      return `<button class="log-row" type="button" data-idx="${logs.indexOf(l)}" style="--i:${Math.min(i, 16)}">
         <span class="log-row__time">${l.time}</span><span class="lvl lvl--${l.lvl}">${l.lvl}</span><span class="log-row__svc">${l.svc}</span><span class="log-row__msg">${msg}</span></button>`;
     }).join('');
   }
 
   /* ---- 事件 ---- */
-  let timer;
-  searchEl.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { state.q = searchEl.value.trim(); render(); }, 90); });
+  searchEl.addEventListener('input', () => { state.q = searchEl.value.trim(); render(); });
   levelsEl.addEventListener('click', (e) => {
     const chip = e.target.closest('[data-level]'); if (!chip) return;
     const on = chip.getAttribute('aria-pressed') !== 'true';
@@ -118,22 +117,16 @@
     if (typeof v === 'boolean') return `<span class="b">${v}</span>`;
     return `<span class="n">${v}</span>`;
   };
-  let lastFocus;
+  let closeDrawer;
   function openDrawer(l, trigger) {
-    lastFocus = trigger;
     const badge = $('#drawer-level');
     badge.textContent = l.lvl;
     badge.className = 'badge ' + ({ ERROR: 'badge--danger', WARN: 'badge--warning', INFO: 'badge--success', DEBUG: '' }[l.lvl]);
     $('#drawer-msg').textContent = l.msg;
     $('#drawer-kv').innerHTML = `<dt>时间</dt><dd>2026-12-14 ${l.time}</dd><dt>服务</dt><dd>${esc(l.svc)}</dd><dt>trace_id</dt><dd>${l.attrs.trace_id}</dd>`;
     $('#drawer-json').innerHTML = jsonHtml(l.attrs);
-    $('#drawer-sql').textContent = `SELECT *\nFROM logs\nWHERE trace_id = '${l.attrs.trace_id}'\n  AND ts BETWEEN '2026-12-14 ${fmt(l.ts - 60)}' AND '2026-12-14 ${fmt(l.ts + 60)}'\nORDER BY ts;`;
-    drawer.classList.add('is-open'); drawer.setAttribute('aria-hidden', 'false');
-    setTimeout(() => $('[data-drawer-close].icon-btn', drawer).focus({ preventScroll: true }), 80);
-  }
-  function closeDrawer() {
-    drawer.classList.remove('is-open'); drawer.setAttribute('aria-hidden', 'true');
-    if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+    $('#drawer-sql').textContent = `SELECT *\nFROM logs\nWHERE trace_id = '${l.attrs.trace_id}'\nORDER BY timestamp ASC LIMIT 50`;
+    closeDrawer = Cairn.openDrawer(drawer, trigger, $('#explorer-search'));
   }
   rowsEl.addEventListener('click', (e) => { const r = e.target.closest('.log-row'); if (r) openDrawer(logs[+r.dataset.idx], r); });
   drawer.addEventListener('click', (e) => { if (e.target.closest('[data-drawer-close]')) closeDrawer(); });

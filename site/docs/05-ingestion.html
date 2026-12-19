@@ -4,9 +4,13 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cairn · 接入与采集 · Cairn 文档</title>
   <meta name="theme-color" content="#faf9f7"><link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="../assets/css/fonts.css">
   <script>(function(){var t;try{t=localStorage.getItem('cairn-theme')}catch(e){}if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)})();</script>
   <link rel="stylesheet" href="../assets/css/tokens.css"><link rel="stylesheet" href="../assets/css/styles.css"><link rel="stylesheet" href="../assets/css/docs.css">
+<style>.prose { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.flow-scroll { max-width: 100%; overflow-x: auto; background: var(--surface); border-radius: var(--radius-md); }
+.flow-scroll svg { display: block; max-width: none; margin-inline: auto; }
+</style>
 </head>
 <body>
 <a class="skip-link" href="#main">跳到主要内容</a>
@@ -17,7 +21,7 @@
 </div></header>
 <div class="nav__menu" id="nav-menu"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html">文档</a></div>
 <div class="container docs-layout">
-  <aside aria-label="文档目录"><nav class="toc"><div class="toc__title">文档</div><a href="index.html">Cairn(寻迹)</a><a href="01-background-and-requirements.html">Cairn · 背景、目标与需求</a><a href="02-architecture-and-storage.html">Cairn · 总体架构与存储</a><a href="03-query-and-ai-gateway.html">Cairn · 查询与 AI 网关</a><a href="04-reliability-security-ops.html">Cairn · 可靠性、安全与运维</a><a href="05-ingestion.html" aria-current="page">Cairn · 接入与采集</a><a href="06-review-and-roadmap.html">Cairn · 问题评审与 MVP 路线图</a><a href="07-console-requirements.html">10. 自助控制台需求</a><a href="08-console-technical-design.html">11. 自助控制台技术设计</a></nav></aside>
+  <aside aria-label="文档目录"><nav class="toc"><div class="toc__title">文档</div><a href="index.html">Cairn(寻迹)</a><a href="01-background-and-requirements.html">Cairn · 背景、目标与需求</a><a href="02-architecture-and-storage.html">Cairn · 总体架构与存储</a><a href="03-query-and-ai-gateway.html">Cairn · 查询与 AI 网关</a><a href="04-reliability-security-ops.html">Cairn · 可靠性、安全与运维</a><a href="05-ingestion.html" aria-current="page">Cairn · 接入与采集</a><a href="06-review-and-roadmap.html">Cairn · 问题评审与 MVP 路线图</a><a href="07-console-requirements.html">10. 自助控制台需求</a><a href="08-console-technical-design.html">11. 自助控制台技术设计</a><a href="09-operations.html">运行与恢复指南</a><a href="10-collectors.html">日志接入手册</a><a href="11-evaluation.html">验收记录与复现方法</a><a href="12-api.html">API 与 MCP 参考</a><a href="13-requirements-review.html">0.2.3 需求与设计复核</a></nav></aside>
   <main id="main" class="prose"><h1 id="cairn-接入与采集">Cairn · 接入与采集</h1>
 <blockquote>《Cairn(寻迹)需求与技术方案》的一部分,章节编号沿用全文编号,目录见 <a href="index.html">README</a>。</blockquote>
 <h2 id="7-接入与采集方案">7. 接入与采集方案</h2>
@@ -38,8 +42,8 @@
 <p><strong>AI 辅助生成解析规则</strong>:用户选几行样本,AI 生成 grok 或正则,在样本上回测并展示解析结果,用户确认后才启用。这也是最轻的非技术用户上手方式。</p>
 <p><strong>统一归一规则</strong></p>
 <ul><li><strong>时间戳与时区</strong>:识别常见时间格式;没有时区时按数据源配置的时区,默认 UTC;缺失时用接收时间并标记。</li><li><strong><code>level</code></strong><strong> 归一</strong>:<code>warn</code> / <code>WARNING</code> / <code>W</code> 等映射到统一枚举;无法识别归为 UNKNOWN,原值保留在 <code>attributes.level_raw</code>。</li><li><strong>解析失败</strong>:不丢弃,原文照常入库,标记 <code>parse_error</code>;控制台按数据源显示解析失败比例。</li><li><strong>解析位置</strong>:默认在服务端解析,规则集中管理、采集端保持简单;采集端预解析为可选。服务端解析要限制规则复杂度,避免正则拖垮 1 核 1GB 的机器。</li><li><strong>规则变更</strong>:规则有版本,可在样本上预览;只影响之后写入的数据,历史数据因为保留了原文,可以在需要时重新解析(P2)。</li></ul>
-<h3 id="7-7-待决策">7.7 待决策</h3>
-<ul><li>[ ] 首版支持哪些协议与 Agent(建议 NDJSON、OTLP、Vector)</li><li>[ ] 是否自研轻量 SDK,还是首版只推荐 OTel SDK</li><li>[ ] 云平台转发优先支持哪几家(需先核实各平台当前的日志转发能力)</li><li>[ ] 浏览器端写入 key 的限额与防滥用方案</li></ul><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/05-ingestion.md</code> 生成。设计阶段文档,数值均为占位假设。</p></main>
+<h3 id="7-7-当前范围与后续验收">7.7 当前范围与后续验收</h3>
+<ul><li>[x] 首版支持 HTTP NDJSON、OTLP/HTTP、OTLP/gRPC、Elasticsearch Bulk、Loki push、Syslog、Vector 配置和 CLI 文件导入。</li><li>[x] 首版提供 Go、Python、Node.js、Java 和浏览器 SDK 示例,并保留原生 OTel 接入路径。</li><li>[x] 首版提供 CloudWatch 与 Cloudflare 转发模板,实际云平台权限和出口行为需在目标账户验证。</li><li>[ ] 浏览器端写入 key 的来源限制和防滥用策略仍需按实际部署流量确定。</li></ul><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/05-ingestion.md</code> 生成。原始方案中的目标和假设请对照<a href="09-operations.html">运行指南</a>与<a href="11-evaluation.html">验收记录</a>。</p></main>
 </div>
 <script src="../assets/js/main.js"></script>
 </body></html>

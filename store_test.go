@@ -1,0 +1,94 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+func testStore(t *testing.T, dir string) *store {
+	t.Helper()
+	s, err := openStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.close)
+	return s
+}
+
+func TestReplay(t *testing.T) {
+	dir := t.TempDir()
+	s := testStore(t, dir)
+	if other, err := openStore(dir); err == nil {
+		other.close()
+		t.Fatal("second writer opened")
+	}
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	seg := segment{ID: "sample", Events: []event{
+		{ID: "abc", Timestamp: now, Service: "../orders/x", Message: "ok", Attributes: "{}"},
+		{ID: "def", Timestamp: now.Add(-2 * time.Hour), Service: "worker", Message: "slow", Attributes: "{}"},
+	}}
+	if err := s.saveWAL(seg); err != nil {
+		t.Fatal(err)
+	}
+	s.close()
+	for range 2 {
+		s = testStore(t, dir)
+		if len(s.files) != 2 {
+			t.Fatalf("expected 2 partitions: %+v", s.files)
+		}
+		for _, p := range s.files {
+			data, err := os.ReadFile(s.path(p.Path))
+			if err != nil || !bytes.HasPrefix(data, []byte("PAR1")) {
+				t.Fatalf("parquet %s: %v", p.Path, err)
+			}
+			var n int
+			if err = s.reader.QueryRow("select count(*) from read_parquet(?,hive_partitioning=false)", s.path(p.Path)).Scan(&n); err != nil || n != 1 {
+				t.Fatal(err, n)
+			}
+		}
+		r, err := s.ingest(batch{events: seg.Events}, "")
+		if err != nil || r.Duplicates != 2 {
+			t.Fatal(err, r)
+		}
+		// Simulate an interruption between directory publication and WAL removal.
+		if err = s.saveWAL(seg); err != nil {
+			t.Fatal(err)
+		}
+		s.close()
+	}
+}
+
+// Sustained writes to the same hour once left every previous row group in
+// memory. Exercise more than the 128 MB writer limit without relying on host RSS.
+func TestWriterBoundedAcrossPartitions(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	now := time.Now().UTC().Truncate(time.Hour)
+	rows := make([]event, 2048)
+	for i := range rows {
+		id := fmt.Sprintf("id-%05d", i)
+		rows[i] = event{ID: id, Service: "http", Timestamp: now.Add(time.Duration(len(rows)-1-i) * time.Microsecond), Level: "INFO",
+			Message: strings.Repeat(digest(id), 24), Attributes: "{}"}
+	}
+	n := 44
+	if testing.Short() {
+		n = 2
+	}
+	for i := range n {
+		f := s.path("segments", fmt.Sprintf("%02d.parquet", i))
+		if err := s.copyGroup(f, rows, &part{}); err != nil {
+			t.Fatalf("partition %d: %v", i, err)
+		}
+		var tables int
+		if err := s.writer.QueryRow("SELECT count(*) FROM duckdb_tables() WHERE table_name='incoming'").Scan(&tables); err != nil || tables != 0 {
+			t.Fatal("completed partition retained its staging table", tables, err)
+		}
+		var first, last string
+		if err := s.reader.QueryRow("SELECT first(log_id),last(log_id) FROM read_parquet(?)", f).Scan(&first, &last); err != nil || first != "id-02047" || last != "id-00000" {
+			t.Fatal("Parquet sort order", first, last, err)
+		}
+	}
+}

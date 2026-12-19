@@ -1,0 +1,381 @@
+package main
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type keySpec struct {
+	Origins   []string   `json:"origins,omitempty"`
+	Name      string     `json:"name"`
+	Type      string     `json:"type"`
+	Services  []string   `json:"services"`
+	Since     *time.Time `json:"since,omitempty"`
+	SinceDays int        `json:"since_days"`
+	Rate      int        `json:"rate_limit"`
+	Expires   *time.Time `json:"expires_at,omitempty"`
+}
+
+type apiKey struct {
+	keySpec
+	ID          string     `json:"id"`
+	Prefix      string     `json:"prefix"`
+	Last4       string     `json:"last4"`
+	SourceID    string     `json:"source_id,omitempty"`
+	RotatedFrom string     `json:"rotated_from,omitempty"`
+	Created     time.Time  `json:"created_at"`
+	LastUsed    *time.Time `json:"last_used_at,omitempty"`
+	Grace       *time.Time `json:"grace_until,omitempty"`
+	LastIP      string     `json:"last_ip"`
+	Uses        int64      `json:"uses24h"`
+	Status      string     `json:"status"`
+}
+
+func timestamp(ms int64) *time.Time {
+	if ms == 0 {
+		return nil
+	}
+	t := time.UnixMilli(ms).UTC()
+	return &t
+}
+func millis(t *time.Time) int64 {
+	if t == nil {
+		return 0
+	}
+	return t.UnixMilli()
+}
+
+func (in *keySpec) validate() error {
+	in.Name = strings.TrimSpace(in.Name)
+	if !validName(in.Name, 100) {
+		return invalid("Enter a key name of up to 100 bytes")
+	}
+	if in.Type != "write" && in.Type != "ai_read" && in.Type != "human_read" {
+		return invalid("Choose write, ai_read or human_read")
+	}
+	if in.Type == "write" && (in.Since != nil || in.SinceDays != 0) {
+		return invalid("Read windows only apply to read keys")
+	}
+	if in.SinceDays < 0 || in.SinceDays > 36500 {
+		return invalid("Invalid read window")
+	}
+	if in.Since != nil {
+		if in.Since.UnixMilli() <= 0 {
+			return invalid("The earliest timestamp must be after 1970")
+		}
+		utc := in.Since.UTC().Add(time.Millisecond - time.Nanosecond).Truncate(time.Millisecond)
+		in.Since = &utc
+	}
+	if in.Expires != nil && (!in.Expires.After(time.Now()) || in.Since != nil && !in.Expires.After(*in.Since)) {
+		return invalid("Choose a future expiration after the start of the read window")
+	}
+	if in.Rate == 0 {
+		in.Rate = 60
+		if in.Type == "write" && len(in.Origins) == 0 {
+			in.Rate = 1000
+		}
+	}
+	if in.Rate < 1 || in.Rate > 1000000 {
+		return invalid("Use a rate between 1 and 1000000 requests per minute")
+	}
+	if len(in.Services) > 128 {
+		return invalid("Select at most 128 services")
+	}
+	if in.Services == nil {
+		in.Services = []string{}
+	}
+	for _, v := range in.Services {
+		if !validName(v, 128) {
+			return invalid("Invalid service scope")
+		}
+	}
+	slices.Sort(in.Services)
+	in.Services = slices.Compact(in.Services)
+	if len(in.Origins) > 0 {
+		if in.Type != "write" || len(in.Services) != 1 || in.Rate > 120 || len(in.Origins) > 10 {
+			return invalid("Browser keys require one write service, at most 10 exact origins and at most 120 requests per minute")
+		}
+		for _, origin := range in.Origins {
+			if !validOrigin(origin) {
+				return invalid("Use exact HTTPS origins or loopback HTTP origins without paths or wildcards")
+			}
+		}
+		slices.Sort(in.Origins)
+		in.Origins = slices.Compact(in.Origins)
+	}
+	return nil
+}
+
+const keyFields = `id,name,type,prefix,last4,services,since,since_days,rate_limit,created_at,expires_at,source_id,revoked_at,rotated_from,grace_until,last_used_at,last_ip,origins,
+ COALESCE((SELECT SUM(calls) FROM key_usage WHERE key_id=api_keys.id AND minute>unixepoch()/60-1440),0)`
+
+type scanner interface{ Scan(...any) error }
+
+func scanKey(row scanner) (apiKey, error) {
+	var k apiKey
+	var services, origins string
+	var since, created, expires, revoked, grace, used int64
+	if err := row.Scan(&k.ID, &k.Name, &k.Type, &k.Prefix, &k.Last4, &services, &since, &k.SinceDays, &k.Rate, &created, &expires, &k.SourceID, &revoked, &k.RotatedFrom, &grace, &used, &k.LastIP, &origins, &k.Uses); err != nil {
+		return k, err
+	}
+	if err := json.Unmarshal([]byte(origins), &k.Origins); err != nil {
+		return k, err
+	}
+	if err := json.Unmarshal([]byte(services), &k.Services); err != nil {
+		return k, err
+	}
+	k.Created = time.UnixMilli(created).UTC()
+	k.Expires = timestamp(expires)
+	k.Since = timestamp(since)
+	k.Grace = timestamp(grace)
+	k.LastUsed = timestamp(used)
+	now := time.Now().UnixMilli()
+	switch {
+	case revoked != 0:
+		k.Status = "revoked"
+	case expires != 0 && expires <= now || grace != 0 && grace <= now:
+		k.Status = "expired"
+	case grace > 0:
+		k.Status = "grace"
+	default:
+		k.Status = "active"
+	}
+	return k, nil
+}
+
+func (a *application) keyBy(field, value string) (apiKey, error) {
+	if field != "id" && field != "hash" {
+		return apiKey{}, errors.New("unsupported key lookup")
+	}
+	return scanKey(a.catalog.QueryRow("SELECT "+keyFields+" FROM api_keys WHERE "+field+"=?", value))
+}
+
+func issueKey(tx *sql.Tx, in keySpec, source, old string) (apiKey, string, error) {
+	if err := in.validate(); err != nil {
+		return apiKey{}, "", err
+	}
+	prefix := "cairn_w_"
+	if len(in.Origins) > 0 {
+		prefix = "cairn_b_"
+	} else if in.Type == "ai_read" {
+		prefix = "cairn_r_"
+	} else if in.Type == "human_read" {
+		prefix = "cairn_h_"
+	}
+	secret := prefix + randomText(32)
+	k := apiKey{keySpec: in, ID: newID("key"), Prefix: secret[:12], Last4: secret[len(secret)-4:], SourceID: source, RotatedFrom: old, Status: "active", Created: time.Now().UTC()}
+	services, err := json.Marshal(k.Services)
+	if err != nil {
+		return apiKey{}, "", err
+	}
+	_, err = tx.Exec(`INSERT INTO api_keys(id,name,type,prefix,last4,hash,services,since,since_days,rate_limit,created_at,expires_at,source_id,rotated_from,origins)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, k.ID, k.Name, k.Type, k.Prefix, k.Last4, digest(secret), string(services), millis(k.Since), k.SinceDays, k.Rate, k.Created.UnixMilli(), millis(k.Expires), source, old, asText(append([]string{}, k.Origins...)))
+	return k, secret, err
+}
+
+func (a *application) createKey(_ http.ResponseWriter, r *http.Request) (any, error) {
+	var in keySpec
+	if err := bodyJSON(r, &in); err != nil {
+		return nil, err
+	}
+	var out any
+	err := inTx(a.catalog, func(tx *sql.Tx) error {
+		k, secret, err := issueKey(tx, in, "", "")
+		if err != nil {
+			return err
+		}
+		out = map[string]any{"key": k, "secret": secret}
+		return logAction(tx, identity(r.Context()), "key_create", k.ID, k.Name+" · "+k.Type+" · "+strings.Join(k.Services, ", ")+" · "+strings.Join(k.Origins, ", "))
+	})
+	return out, err
+}
+
+func (a *application) rotateKey(_ http.ResponseWriter, r *http.Request) (any, error) {
+	var in struct {
+		Grace   *int `json:"grace_hours"`
+		Confirm bool `json:"confirm"`
+	}
+	if err := bodyJSON(r, &in); err != nil {
+		return nil, err
+	}
+	hours := 24
+	if in.Grace != nil {
+		hours = *in.Grace
+	}
+	if !in.Confirm || hours < 0 || hours > 720 {
+		return nil, invalid("Confirm rotation and choose 0 to 720 grace hours")
+	}
+	id := r.PathValue("id")
+	var out any
+	err := inTx(a.catalog, func(tx *sql.Tx) error {
+		k, err := scanKey(tx.QueryRow("SELECT "+keyFields+" FROM api_keys WHERE id=?", id))
+		if err != nil {
+			return err
+		}
+		if k.Status != "active" {
+			return invalid("Only active keys can be rotated")
+		}
+		replacement, secret, err := issueKey(tx, k.keySpec, k.SourceID, k.ID)
+		if err != nil {
+			return err
+		}
+		until := time.Now().UTC().Add(time.Duration(hours) * time.Hour)
+		if k.Expires != nil && k.Expires.Before(until) {
+			until = *k.Expires
+		}
+		if _, err = tx.Exec("UPDATE api_keys SET grace_until=? WHERE id=?", until.UnixMilli(), id); err != nil {
+			return err
+		}
+		if k.SourceID != "" {
+			if _, err = tx.Exec("UPDATE sources SET token_id=? WHERE id=?", replacement.ID, k.SourceID); err != nil {
+				return err
+			}
+		}
+		out = map[string]any{"key": replacement, "secret": secret, "grace_until": until}
+		return logAction(tx, identity(r.Context()), "key_rotate", k.ID, fmt.Sprintf("Replacement %s, grace until %s", replacement.ID, until.Format(time.RFC3339)))
+	})
+	return out, err
+}
+
+func confirm(r *http.Request) error {
+	var in struct {
+		Confirm bool `json:"confirm"`
+	}
+	if err := bodyJSON(r, &in); err != nil {
+		return err
+	}
+	if !in.Confirm {
+		return invalid("Explicit confirmation is required")
+	}
+	return nil
+}
+
+func (a *application) revokeKey(_ http.ResponseWriter, r *http.Request) (any, error) {
+	if err := confirm(r); err != nil {
+		return nil, err
+	}
+	id := r.PathValue("id")
+	return map[string]bool{"revoked": true}, inTx(a.catalog, func(tx *sql.Tx) error {
+		res, err := tx.Exec("UPDATE api_keys SET revoked_at=? WHERE id=? AND revoked_at=0", time.Now().UnixMilli(), id)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return missing()
+		}
+		return logAction(tx, identity(r.Context()), "key_revoke", id, "Revoked")
+	})
+}
+
+func pagination(r *http.Request) (int, int, error) {
+	q := r.URL.Query()
+	limit, offset := 50, 0
+	var err error
+	if q.Has("limit") {
+		limit, err = strconv.Atoi(q.Get("limit"))
+	}
+	if err != nil || limit < 1 || limit > 200 {
+		return 0, 0, invalid("Choose a page size from 1 to 200")
+	}
+	if q.Get("cursor") != "" {
+		offset, err = strconv.Atoi(q.Get("cursor"))
+	}
+	if err != nil || offset < 0 || offset > 100000000 {
+		return 0, 0, invalid("Invalid cursor")
+	}
+	return limit, offset, nil
+}
+
+func page[T any](items []T, limit, offset int) map[string]any {
+	next := ""
+	if len(items) > limit {
+		items = items[:limit]
+		next = strconv.Itoa(offset + limit)
+	}
+	if items == nil {
+		items = []T{}
+	}
+	return map[string]any{"items": items, "next_cursor": next}
+}
+
+func (a *application) keys(_ http.ResponseWriter, r *http.Request) (any, error) {
+	limit, offset, err := pagination(r)
+	if err != nil {
+		return nil, err
+	}
+	kind := r.URL.Query().Get("type")
+	rows, err := a.catalog.Query("SELECT "+keyFields+" FROM api_keys WHERE (?='' OR type=?) ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?", kind, kind, limit+1, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []apiKey
+	for rows.Next() {
+		k, err := scanKey(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, k)
+	}
+	return page(items, limit, offset), rows.Err()
+}
+
+func (a *application) keyUsage(_ http.ResponseWriter, r *http.Request) (any, error) {
+	k, err := a.keyBy("id", r.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := a.catalog.Query(`SELECT source_ip,SUM(calls),max(minute) FROM key_usage WHERE key_id=? AND minute>? GROUP BY source_ip ORDER BY 2 DESC LIMIT 100`, k.ID, time.Now().Unix()/60-1440)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ips := []any{}
+	for rows.Next() {
+		var ip string
+		var calls, minute int64
+		if err = rows.Scan(&ip, &calls, &minute); err != nil {
+			return nil, err
+		}
+		ips = append(ips, map[string]any{"ip": ip, "calls": calls, "last_used_at": time.Unix(minute*60, 0).UTC()})
+	}
+	return map[string]any{"key": k, "sources": ips}, rows.Err()
+}
+
+func (a *application) keyLimit(_ http.ResponseWriter, r *http.Request) (any, error) {
+	var in struct {
+		Previous int `json:"previous"`
+		Rate     int `json:"rate_limit"`
+	}
+	if err := bodyJSON(r, &in); err != nil {
+		return nil, err
+	}
+	if in.Rate < 1 || in.Rate > 1000000 || in.Previous <= 0 {
+		return nil, invalid("Provide the current limit and a new rate from 1 to 1000000")
+	}
+	id := r.PathValue("id")
+	err := inTx(a.catalog, func(tx *sql.Tx) error {
+		k, err := scanKey(tx.QueryRow("SELECT "+keyFields+" FROM api_keys WHERE id=?", id))
+		if err != nil {
+			return err
+		}
+		if k.Status != "active" || k.Rate != in.Previous {
+			return failure(409, "KEY_CHANGED", "The key or current limit changed", "Refresh the key and try again")
+		}
+		if len(k.Origins) > 0 && in.Rate > 120 {
+			return invalid("Browser keys allow at most 120 requests per minute")
+		}
+		if _, err = tx.Exec("UPDATE api_keys SET rate_limit=? WHERE id=?", in.Rate, k.ID); err != nil {
+			return err
+		}
+		return logAction(tx, identity(r.Context()), "key_limit", id, fmt.Sprintf("%d to %d requests per minute", k.Rate, in.Rate))
+	})
+	return map[string]int{"rate_limit": in.Rate}, err
+}

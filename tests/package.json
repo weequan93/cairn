@@ -1,0 +1,14 @@
+{
+  "name": "cairn-integration-tests",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "axe-core": "4.14.1",
+    "pino": "10.4.0",
+    "playwright-core": "1.66.0",
+    "winston": "3.19.0",
+    "winston-transport": "4.9.0"
+  }
+}

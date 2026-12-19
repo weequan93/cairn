@@ -1,0 +1,28 @@
+[Unit]
+Description=Cairn file log collector (Vector)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=cairn-vector
+Group=cairn-vector
+EnvironmentFile=/etc/cairn-vector/service.env
+StateDirectory=cairn-vector
+StateDirectoryMode=0700
+ExecStart=/usr/local/libexec/cairn-vector --config /etc/cairn-vector/file.yaml --config /etc/cairn-vector/http.yaml
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+PrivateDevices=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

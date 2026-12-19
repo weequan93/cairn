@@ -31,8 +31,8 @@
         { id: 'src_auth', name: 'auth', scenario: 'otel', service: 'auth', env: 'staging', created_at: now - 6 * DAY, last_seen_at: now - 40 * MIN, ago_ms: 40 * MIN, per24h: 88000, parse_fail: 0.034 }
       ],
       keys: [
-        { id: 'key_1', type: 'write', name: 'api-gateway 写入', prefix: 'cairn_demo_w_a1f3', last4: '9c2e', scope: { services: ['api-gateway'] }, rate: 2000, status: 'active', created_at: now - 30 * DAY, expires_at: null, last_used_at: now - 4e3, used_ago_ms: 4e3, uses24h: 1840, source: '10.0.3.14' },
-        { id: 'key_2', type: 'write', name: 'payments 写入', prefix: 'cairn_demo_w_77be', last4: '41d0', scope: { services: ['payments'] }, rate: 1000, status: 'active', created_at: now - 22 * DAY, expires_at: null, last_used_at: now - 9e3, used_ago_ms: 9e3, uses24h: 920, source: '10.0.5.2' },
+        { id: 'key_1', source_id: 'src_gw', type: 'write', name: 'api-gateway 写入', prefix: 'cairn_demo_w_a1f3', last4: '9c2e', scope: { services: ['api-gateway'] }, rate: 2000, status: 'active', created_at: now - 30 * DAY, expires_at: null, last_used_at: now - 4e3, used_ago_ms: 4e3, uses24h: 1840, source: '10.0.3.14' },
+        { id: 'key_2', source_id: 'src_pay', type: 'write', name: 'payments 写入', prefix: 'cairn_demo_w_77be', last4: '41d0', scope: { services: ['payments'] }, rate: 1000, status: 'active', created_at: now - 22 * DAY, expires_at: null, last_used_at: now - 9e3, used_ago_ms: 9e3, uses24h: 920, source: '10.0.5.2' },
         { id: 'key_3', type: 'ai_read', name: 'Claude Code · 排障', prefix: 'cairn_demo_r_05ac', last4: 'be77', scope: { services: ['payments', 'api-gateway'], since_days: 7 }, rate: 60, status: 'active', created_at: now - 9 * DAY, expires_at: now + 21 * DAY, last_used_at: now - 3 * HOUR, used_ago_ms: 3 * HOUR, uses24h: 37, source: '203.0.113.8' },
         { id: 'key_4', type: 'write', name: '旧采集器(已替换)', prefix: 'cairn_demo_w_c0de', last4: '0a1b', scope: { services: ['worker'] }, rate: 500, status: 'revoked', created_at: now - 50 * DAY, expires_at: null, last_used_at: now - 20 * DAY, used_ago_ms: 20 * DAY, uses24h: 0, source: '10.0.7.7' }
       ],
@@ -51,7 +51,7 @@
   function seedAudit(s) {
     const now = Date.now();
     const rows = [
-      [3 * HOUR, 'ai_query', 'key_3', 'SELECT error_type, count(*) FROM logs WHERE level=\'ERROR\' GROUP BY 1', 'Claude Code · 排障'],
+      [3 * HOUR, 'ai_query', 'key_3', 'SELECT service, count(*) FROM logs WHERE level=\'ERROR\' GROUP BY service', 'Claude Code · 排障'],
       [3 * HOUR + 2 * MIN, 'ai_query', 'key_3', 'SELECT * FROM logs WHERE trace_id=\'110c5d56ac85bb32\'', 'Claude Code · 排障'],
       [5 * HOUR, 'key_rotate', 'key_2', '轮换 payments 写入,旧密钥宽限 24 小时', 'admin@example.com'],
       [1 * DAY, 'config', 'retention', 'payments 保留期 90 → 365 天', 'admin@example.com'],
@@ -73,7 +73,11 @@
   function refreshAges() {
     const now = Date.now();
     state.sources.forEach((x) => { if (x.ago_ms != null) x.last_seen_at = now - x.ago_ms; });
-    state.keys.forEach((x) => { if (x.used_ago_ms != null) x.last_used_at = now - x.used_ago_ms; });
+    state.keys.forEach((x) => {
+      if (x.used_ago_ms != null) x.last_used_at = now - x.used_ago_ms;
+      if (x.status === 'grace' && x.grace_until <= now) x.status = 'revoked';
+      if (x.expires_at && x.expires_at <= now) x.status = 'revoked';
+    });
   }
   state = load(); refreshAges(); save();
 
@@ -117,6 +121,11 @@
         attrs: { trace_id: tid, host: `${svc}-${hexOf(r, 4)}`, region: 'ap-east-1', 'http.status': lvl === 'ERROR' ? 500 : 200, duration_ms: 20 + Math.floor(r() * 400), user_id: 'u_' + (100 + Math.floor(r() * 800)) }
       });
     }
+    // Reconstruct the demo event from the receipt, without storing log bodies.
+    for (const receipt of state.receipts || []) {
+      out.push({ id: 'log_' + receipt.id, ts: receipt.time, svc: receipt.service, lvl: 'INFO',
+        msg: 'hello cairn', attrs: { trace_id: 'demo_' + receipt.id } });
+    }
     out.sort((a, b) => b.ts - a.ts);
     return out;
   }
@@ -139,6 +148,9 @@
   /* ---- 对外 API ---- */
   const API = {
     DEL_STAGES,
+    services() {
+      return [...new Set([...SVC, ...state.sources.map(s => s.service), ...(state.receipts || []).map(r => r.service)])].filter(name => /^[\w-]+$/.test(name));
+    },
     reset() { localStorage.removeItem(KEY); state = seedState(); seedAudit(state); save(); LOGS = null; },
 
     /* 概览与用量 */
@@ -168,6 +180,7 @@
       const secret = randomSecret('write');
       const s = { id: uid('src'), name, scenario, service, env, created_at: Date.now(), last_seen_at: 0, per24h: 0, parse_fail: 0 };
       const k = { id: uid('key'), type: 'write', name: `${name} 写入`, prefix: secret.slice(0, 18), last4: secret.slice(-4), scope: { services: [service] }, rate: 1000, status: 'active', created_at: Date.now(), expires_at: null, last_used_at: 0, uses24h: 0, source: '-' };
+      k.source_id = s.id;
       state.sources.unshift(s); state.keys.unshift(k);
       audit('source_create', s.id, `创建数据源 ${name}(${scenario})`); save();
       return delay({ source: clone(s), secret });
@@ -175,13 +188,26 @@
     async firstLog(id, { simulateTimeout = false, waitedMs = 0 } = {}) {
       const s = state.sources.find((x) => x.id === id);
       const ready = !simulateTimeout && waitedMs >= 6000;
-      if (ready && s && !s.last_seen_at) { s.last_seen_at = Date.now(); s.per24h = 12; save(); }
+      if (ready && s && !s.last_seen_at) {
+        s.last_seen_at = Date.now();
+        s.per24h = 1;
+        state.receipts = [{ id, time: s.last_seen_at, service: s.service }, ...(state.receipts || [])].slice(0, 100);
+        LOGS = null;
+        save();
+      }
       return delay({ received: ready, received_at: ready ? Date.now() : null, sample: ready ? { level: 'INFO', service: s ? s.service : '', message: 'hello cairn' } : null }, 200);
     },
     async deleteSource(id) {
       const s = state.sources.find((x) => x.id === id);
       state.sources = state.sources.filter((x) => x.id !== id);
-      if (s) audit('source_delete', id, `删除数据源 ${s.name}(不删除已写入的日志)`);
+      if (s) {
+        for (const key of state.keys) {
+          if (key.source_id !== id || key.status === 'revoked') continue;
+          key.status = 'revoked';
+          audit('key_revoke', key.id, `吊销 ${key.name}`);
+        }
+        audit('source_delete', id, `删除数据源 ${s.name}(不删除已写入的日志)`);
+      }
       save(); return delay({ ok: true });
     },
 
@@ -211,15 +237,17 @@
     /* 日志检索 */
     async searchLogs({ from, to, q = '', levels = ['ERROR', 'WARN', 'INFO', 'DEBUG'], services = [], limit = 100, offset = 0, filters = [] }) {
       if (!from || !to) return delay({ error: { code: 'TIME_RANGE_REQUIRED', message: '必须指定时间范围', hint: '选择 15 分钟、1 小时或 24 小时' } });
-      const lc = q.toLowerCase();
+      const started = performance.now(), lc = q.toLowerCase();
       const all = logs().filter((l) => l.ts >= from && l.ts <= to && levels.includes(l.lvl) && (!services.length || services.includes(l.svc)) &&
         (!lc || (l.msg + ' ' + l.svc).toLowerCase().includes(lc)) &&
         filters.every((f) => String(l.attrs[f.field] ?? '') === String(f.value)));
       const N = 36, span = (to - from) / N, hist = Array.from({ length: N }, (_, i) => ({ from: from + i * span, to: from + (i + 1) * span, n: 0, err: false }));
       all.forEach((l) => { const b = hist[Math.min(N - 1, Math.floor((l.ts - from) / span))]; b.n++; if (l.lvl === 'ERROR') b.err = true; });
       const scannedMB = Math.max(0.2, ((to - from) / DAY) * 38 * (services.length ? services.length / 4 : 1));
-      const sql = buildSql({ from, to, q, levels, services, filters, limit });
-      return delay({ total: all.length, rows: all.slice(offset, offset + limit), hist, scanned_bytes: scannedMB * 1e6, took_ms: Math.round(18 + scannedMB * 2.2), sql }, 180);
+      const sql = buildSql({ q, levels, services, filters, limit });
+      return { total: all.length, rows: all.slice(offset, offset + limit), hist,
+        scanned_bytes: scannedMB * 1e6, took_ms: Math.ceil(performance.now() - started), sql,
+        time_range: { from: new Date(from).toISOString(), to: new Date(to).toISOString() } };
     },
     async traceLogs(traceId) { return delay(logs().filter((l) => l.attrs.trace_id === traceId).slice(0, 50), 120); },
 
@@ -314,14 +342,13 @@
   function flat(o, p = '', out = {}) { Object.entries(o).forEach(([k, v]) => { const key = p ? p + '.' + k : k; v && typeof v === 'object' && !Array.isArray(v) ? flat(v, key, out) : (out[key] = String(v)); }); return out; }
 
   /* ---- 等价 SQL ---- */
-  function buildSql({ from, to, q, levels, services, filters, limit }) {
-    const iso = (t) => new Date(t).toISOString().slice(0, 19).replace('T', ' ');
-    const w = [`timestamp BETWEEN '${iso(from)}' AND '${iso(to)}'`];
+  function buildSql({ q, levels, services, filters, limit }) {
+    const w = [];
     if (levels.length && levels.length < 4) w.push(`level IN (${levels.map((l) => `'${l}'`).join(', ')})`);
     if (services.length) w.push(`service IN (${services.map((s) => `'${s}'`).join(', ')})`);
     if (q) w.push(`message ILIKE '%${q.replace(/'/g, "''")}%'`);
     filters.forEach((f) => w.push(`json_extract_string(attributes, '$.${f.field}') = '${String(f.value).replace(/'/g, "''")}'`));
-    return `SELECT timestamp, level, service, message, attributes\nFROM logs\nWHERE ${w.join('\n  AND ')}\nORDER BY timestamp DESC\nLIMIT ${limit};`;
+    return `SELECT timestamp, level, service, message, attributes\nFROM logs${w.length ? '\nWHERE ' + w.join('\n  AND ') : ''}\nORDER BY timestamp DESC\nLIMIT ${limit}`;
   }
 
   window.CairnDemo = API;

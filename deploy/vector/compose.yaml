@@ -1,0 +1,28 @@
+services:
+  vector:
+    image: timberio/vector:0.63.0-debian
+    entrypoint: ["/bin/sh", "/etc/vector/start.sh"]
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    environment:
+      CAIRN_URL: "${CAIRN_URL:?Set the Cairn URL}"
+      CAIRN_SERVICE: "${CAIRN_SERVICE:?Set the service name}"
+      CAIRN_VECTOR_BUFFER: "${CAIRN_VECTOR_BUFFER:-memory}"
+      CAIRN_ALLOW_HTTP: "${CAIRN_ALLOW_HTTP:-false}"
+    secrets: [cairn_token]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./docker.yaml:/etc/vector/docker.yaml:ro
+      - ./http.yaml:/etc/vector/http.yaml:ro
+      - ./start.sh:/etc/vector/start.sh:ro
+      - checkpoints:/var/lib/cairn-vector
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    stop_grace_period: 45s
+volumes:
+  checkpoints: {}
+secrets:
+  cairn_token:
+    environment: CAIRN_WRITE_TOKEN

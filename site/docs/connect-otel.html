@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenTelemetry 日志 · Cairn 文档</title>
+  <meta name="theme-color" content="#faf9f7"><link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/css/fonts.css">
+  <script>(function(){var t;try{t=localStorage.getItem('cairn-theme')}catch(e){}if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)})();</script>
+  <link rel="stylesheet" href="../assets/css/tokens.css"><link rel="stylesheet" href="../assets/css/styles.css"><link rel="stylesheet" href="../assets/css/docs.css">
+<style>.prose { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.flow-scroll { max-width: 100%; overflow-x: auto; background: var(--surface); border-radius: var(--radius-md); }
+.flow-scroll svg { display: block; max-width: none; margin-inline: auto; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="nav"><div class="container nav__inner">
+  <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>Cairn<span class="brand__cn">文档</span></a>
+  <nav class="nav__links" aria-label="主导航"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html" aria-current="page">文档</a></nav>
+  <div class="nav__actions"><button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题"><svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg></button><button class="icon-btn nav__toggle" type="button" data-nav-toggle aria-label="打开菜单" aria-expanded="false" aria-controls="nav-menu"></button></div>
+</div></header>
+<div class="nav__menu" id="nav-menu"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html">文档</a></div>
+<div class="container docs-layout">
+  <aside aria-label="文档目录"><nav class="toc"><div class="toc__title">文档</div><a href="index.html">Cairn(寻迹)</a><a href="01-background-and-requirements.html">Cairn · 背景、目标与需求</a><a href="02-architecture-and-storage.html">Cairn · 总体架构与存储</a><a href="03-query-and-ai-gateway.html">Cairn · 查询与 AI 网关</a><a href="04-reliability-security-ops.html">Cairn · 可靠性、安全与运维</a><a href="05-ingestion.html">Cairn · 接入与采集</a><a href="06-review-and-roadmap.html">Cairn · 问题评审与 MVP 路线图</a><a href="07-console-requirements.html">10. 自助控制台需求</a><a href="08-console-technical-design.html">11. 自助控制台技术设计</a><a href="09-operations.html">运行与恢复指南</a><a href="10-collectors.html">日志接入手册</a><a href="connect-otel.html" aria-current="page">OpenTelemetry 日志</a><a href="11-evaluation.html">验收记录与复现方法</a><a href="12-api.html">API 与 MCP 参考</a><a href="13-requirements-review.html">0.2.3 需求与设计复核</a></nav></aside>
+  <main id="main" class="prose"><h1 id="opentelemetry-日志">OpenTelemetry 日志</h1>
+<p>使用已启用日志导出器的 OpenTelemetry SDK 或 Collector。Cairn 接收 OTLP 日志，可按日志中的 Trace ID 关联事件。独立的指标和 span 导出需使用对应的其他接收端。</p>
+<h2 id="配置应用">配置应用</h2>
+<ol><li>在 <strong>数据源</strong> 中选择 <strong>OpenTelemetry</strong>。确认应用的 <code>service.name</code> 和写入令牌绑定的 Service 一致。</li><li>将 Cairn 访问地址、服务和写入令牌分别注入 <code>CAIRN_URL</code>、<code>CAIRN_SERVICE</code> 和 <code>CAIRN_WRITE_TOKEN</code>。以下环境变量适用于支持标准配置的 HTTP 导出器。</li><li>确认日志管道实际启用，再用新配置启动应用。若使用 Collector，请将认证信息配置在对应的日志输出端。</li></ol>
+<div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">export OTEL_SERVICE_NAME=&quot;$CAIRN_SERVICE&quot;
+export OTEL_LOGS_EXPORTER=otlp
+export OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=&quot;$CAIRN_URL/v1/logs&quot;
+export OTEL_EXPORTER_OTLP_LOGS_HEADERS=&quot;Authorization=Bearer%20$CAIRN_WRITE_TOKEN&quot;</pre></div>
+<h2 id="验证">验证</h2>
+<p>让应用的一个请求输出 <code>checkout otel check</code>，等候导出器刷新队列。在 <strong>日志</strong> 中按服务搜索，核对时间、级别和资源属性。若请求带有效的 Trace 上下文，打开详情并选择 <strong>查看同一 Trace</strong>。</p>
+<h2 id="排查">排查</h2>
+<ul><li>404 或 415 时核对路径 <code>/v1/logs</code>、传输协议和内容类型。HTTP 端口默认 4318。gRPC 需要在服务端单独启用 <code>grpc_port</code>。</li><li>401 时核对 SDK 是否按预期解码 <code>%20</code>。直接设置元数据时使用 <code>authorization: Bearer &lt;token&gt;</code>。</li><li>检查应用是否把日志框架连接到导出器，短生命周期进程须在退出前刷新。查看响应中是否有部分拒收信息。</li></ul>
+<p><a href="10-collectors.html">全部接入方式</a> · <a href="09-operations.html">运行与恢复</a> · <a href="12-api.html">接口与错误处理</a></p><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/connect-otel.md</code> 生成。</p></main>
+</div>
+<script src="../assets/js/main.js"></script>
+</body></html>

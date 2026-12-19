@@ -4,9 +4,13 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cairn(寻迹) · Cairn 文档</title>
   <meta name="theme-color" content="#faf9f7"><link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="../assets/css/fonts.css">
   <script>(function(){var t;try{t=localStorage.getItem('cairn-theme')}catch(e){}if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)})();</script>
   <link rel="stylesheet" href="../assets/css/tokens.css"><link rel="stylesheet" href="../assets/css/styles.css"><link rel="stylesheet" href="../assets/css/docs.css">
+<style>.prose { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.flow-scroll { max-width: 100%; overflow-x: auto; background: var(--surface); border-radius: var(--radius-md); }
+.flow-scroll svg { display: block; max-width: none; margin-inline: auto; }
+</style>
 </head>
 <body>
 <a class="skip-link" href="#main">跳到主要内容</a>
@@ -17,18 +21,18 @@
 </div></header>
 <div class="nav__menu" id="nav-menu"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html">文档</a></div>
 <div class="container docs-layout">
-  <aside aria-label="文档目录"><nav class="toc"><div class="toc__title">文档</div><a href="index.html" aria-current="page">Cairn(寻迹)</a><a href="01-background-and-requirements.html">Cairn · 背景、目标与需求</a><a href="02-architecture-and-storage.html">Cairn · 总体架构与存储</a><a href="03-query-and-ai-gateway.html">Cairn · 查询与 AI 网关</a><a href="04-reliability-security-ops.html">Cairn · 可靠性、安全与运维</a><a href="05-ingestion.html">Cairn · 接入与采集</a><a href="06-review-and-roadmap.html">Cairn · 问题评审与 MVP 路线图</a><a href="07-console-requirements.html">10. 自助控制台需求</a><a href="08-console-technical-design.html">11. 自助控制台技术设计</a></nav></aside>
+  <aside aria-label="文档目录"><nav class="toc"><div class="toc__title">文档</div><a href="index.html" aria-current="page">Cairn(寻迹)</a><a href="01-background-and-requirements.html">Cairn · 背景、目标与需求</a><a href="02-architecture-and-storage.html">Cairn · 总体架构与存储</a><a href="03-query-and-ai-gateway.html">Cairn · 查询与 AI 网关</a><a href="04-reliability-security-ops.html">Cairn · 可靠性、安全与运维</a><a href="05-ingestion.html">Cairn · 接入与采集</a><a href="06-review-and-roadmap.html">Cairn · 问题评审与 MVP 路线图</a><a href="07-console-requirements.html">10. 自助控制台需求</a><a href="08-console-technical-design.html">11. 自助控制台技术设计</a><a href="09-operations.html">运行与恢复指南</a><a href="10-collectors.html">日志接入手册</a><a href="11-evaluation.html">验收记录与复现方法</a><a href="12-api.html">API 与 MCP 参考</a><a href="13-requirements-review.html">0.2.3 需求与设计复核</a></nav></aside>
   <main id="main" class="prose"><h1 id="cairn-寻迹">Cairn(寻迹)</h1>
 <p>Cairn 是一个 AI 原生的开放可观测性平台:单二进制、低资源占用,日志以 Parquet + Zstd 存放在用户自己的 S3 兼容对象存储里,同时为人类(Web 控制台)和 AI Agent(MCP Server、SQL / HTTP API)提供一致的检索入口。</p>
-<h2 id="当前状态">当前状态</h2>
-<ul><li>处于<strong>设计阶段</strong>,还没有任何原型验证。</li><li>文档中的性能、内存、压缩比、成本、限速、刷盘间隔等数值都是<strong>占位假设</strong>,要在路线图的阶段 1 和 2 用真实日志实测后确定。</li><li>名字尚未核查商标、域名、GitHub 组织名与包名。</li></ul>
-<h2 id="文档目录">文档目录</h2>
-<p>章节编号为全文统一编号(1 到 11),拆成多个文件只为便于维护。</p>
+<h2 id="开始使用">开始使用</h2>
+<p>当前版本为 0.2.3。按<a href="09-operations.html">运行与恢复指南</a>启动 <code>./cairn</code>，在 <code>http://127.0.0.1:4318/console/</code> 使用真实日志。默认本机账号为 <code>admin</code>，首次启动会在 <code>data/admin.password</code> 生成密码。官网的 <code>site/app/</code> 仍是独立静态演示。</p>
+<div class="table-wrap"><table class="table"><thead><tr><th>手册</th><th>内容</th></tr></thead><tbody><tr><td><a href="09-operations.html">运行与恢复</a></td><td>本地启动、Docker、配置、TLS、对象存储、监控、备份、恢复和升级</td></tr><tr><td><a href="10-collectors.html">日志接入</a></td><td>数据源、采集器、应用 SDK、导入、协议、云转发和 Grafana</td></tr><tr><td><a href="11-evaluation.html">验收记录</a></td><td>资源限制、故障恢复、浏览器、存储大小与 MCP 测试复现</td></tr><tr><td><a href="12-api.html">API 与 MCP</a></td><td>身份验证、SQL 语法、工具调用、过滤、控制接口与错误处理</td></tr><tr><td><a href="13-requirements-review.html">需求与设计复核</a></td><td>01 至 08 与代码、七个控制台页面、测试及外部验收项的对应关系</td></tr></tbody></table></div>
+<p>单写入节点支持本地与 S3 兼容存储。上线前需要在目标环境验证容量、留存、删除、备份及恢复。成本比例与人工接入时间尚待独立验收。名称、域名、商标及包名可用性仍未核查。</p>
+<h2 id="需求和设计">需求和设计</h2>
+<p>01 至 08 保存最初方案与验收条件，其中的规划值和接口草案请对照以上手册与实测结果。</p>
 <div class="table-wrap"><table class="table"><thead><tr><th>文件</th><th>章节</th><th>内容</th></tr></thead><tbody><tr><td><a href="01-background-and-requirements.html">01-background-and-requirements.md</a></td><td>1、2</td><td>背景与目标、用户与场景、功能与非功能需求、优先级与阶段、验收指标</td></tr><tr><td><a href="02-architecture-and-storage.html">02-architecture-and-storage.md</a></td><td>3、4</td><td>总体架构图、文件布局、Schema、元数据目录、Compaction、全文旁路索引、一致性、迟到数据、保留与删除、日志 ID</td></tr><tr><td><a href="03-query-and-ai-gateway.html">03-query-and-ai-gateway.md</a></td><td>5</td><td>混合查询引擎、MCP 工具、AI 护栏与检索增强、查询沙箱、接口规范</td></tr><tr><td><a href="04-reliability-security-ops.html">04-reliability-security-ops.md</a></td><td>6</td><td>持久性、资源预算、边界、安全与鉴权、自身运维、容量与成本模型、测试与基准</td></tr><tr><td><a href="05-ingestion.html">05-ingestion.md</a></td><td>7</td><td>接入原则、场景与方式、非技术用户引导、Driver 与 SDK、写入服务要求、用户自有格式处理</td></tr><tr><td><a href="06-review-and-roadmap.html">06-review-and-roadmap.md</a></td><td>8、9</td><td>11 项问题评审、MVP 路线图与待决策项</td></tr><tr><td><a href="07-console-requirements.html">07-console-requirements.md</a></td><td>10</td><td>自助控制台需求:接入向导、日志检索、密钥、解析规则、存储留存、合规与审计</td></tr><tr><td><a href="08-console-technical-design.html">08-console-technical-design.md</a></td><td>11</td><td>控制面 API、数据模型、安全设计,以及 <code>site/app/</code> 静态原型的实现方案</td></tr></tbody></table></div>
 <h2 id="生成网页版">生成网页版</h2>
-<p><code>python3 scripts/build_docs.py</code> 会把这些文档生成到 <code>site/docs/</code>,供官网和控制台演示里的链接使用。</p>
-<h2 id="阅读顺序">阅读顺序</h2>
-<p>先读 01 了解要做什么,再读 02 和 03 了解核心设计;04 和 05 是落地所需的补充;06 里的问题评审和路线图决定从哪里开工。</p><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/README.md</code> 生成。设计阶段文档,数值均为占位假设。</p></main>
+<p>在根目录运行 <code>make docs</code>，生成 <code>site/docs/</code> 完整文档和 <code>console/guide/</code> 离线手册并校验链接。重新构建二进制后，控制台“使用帮助”中会提供新版本。</p><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/README.md</code> 生成。</p></main>
 </div>
 <script src="../assets/js/main.js"></script>
 </body></html>

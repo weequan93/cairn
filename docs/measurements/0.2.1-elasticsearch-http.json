@@ -1,0 +1,34 @@
+{
+  "corpus": "http",
+  "events_per_index": 75000,
+  "document_bytes": 13701346,
+  "bulk_bytes": 14751346,
+  "bulk_sha256": "ad1e69bc361a8f6181b08f7453374792fe66ce1a115a55bf4e645199e06e09a8",
+  "cairn": {
+    "data": 801582,
+    "catalog": 2080768,
+    "total": 2882737,
+    "partitions": 1
+  },
+  "elasticsearch_image": "docker.elastic.co/elasticsearch/elasticsearch:9.6.0",
+  "elasticsearch": {
+    "cairn-default": {
+      "data": 9312425,
+      "segments": 1,
+      "segment_bytes": 9312038,
+      "translog": 55,
+      "docs": 75000,
+      "cairn_data_ratio": 0.0861,
+      "cairn_total_to_store_ratio": 0.3096
+    },
+    "cairn-compact": {
+      "data": 4846478,
+      "segments": 1,
+      "segment_bytes": 4846091,
+      "translog": 55,
+      "docs": 75000,
+      "cairn_data_ratio": 0.1654,
+      "cairn_total_to_store_ratio": 0.5948
+    }
+  }
+}

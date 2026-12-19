@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>浏览器 SDK · Cairn 文档</title>
+  <meta name="theme-color" content="#faf9f7"><link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/css/fonts.css">
+  <script>(function(){var t;try{t=localStorage.getItem('cairn-theme')}catch(e){}if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)})();</script>
+  <link rel="stylesheet" href="../assets/css/tokens.css"><link rel="stylesheet" href="../assets/css/styles.css"><link rel="stylesheet" href="../assets/css/docs.css">
+<style>.prose { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.flow-scroll { max-width: 100%; overflow-x: auto; background: var(--surface); border-radius: var(--radius-md); }
+.flow-scroll svg { display: block; max-width: none; margin-inline: auto; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="nav"><div class="container nav__inner">
+  <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>Cairn<span class="brand__cn">文档</span></a>
+  <nav class="nav__links" aria-label="主导航"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html" aria-current="page">文档</a></nav>
+  <div class="nav__actions"><button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题"><svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg></button><button class="icon-btn nav__toggle" type="button" data-nav-toggle aria-label="打开菜单" aria-expanded="false" aria-controls="nav-menu"></button></div>
+</div></header>
+<div class="nav__menu" id="nav-menu"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html">文档</a></div>
+<div class="container docs-layout">
+  <aside aria-label="文档目录"><nav class="toc"><div class="toc__title">文档</div><a href="index.html">Cairn(寻迹)</a><a href="01-background-and-requirements.html">Cairn · 背景、目标与需求</a><a href="02-architecture-and-storage.html">Cairn · 总体架构与存储</a><a href="03-query-and-ai-gateway.html">Cairn · 查询与 AI 网关</a><a href="04-reliability-security-ops.html">Cairn · 可靠性、安全与运维</a><a href="05-ingestion.html">Cairn · 接入与采集</a><a href="06-review-and-roadmap.html">Cairn · 问题评审与 MVP 路线图</a><a href="07-console-requirements.html">10. 自助控制台需求</a><a href="08-console-technical-design.html">11. 自助控制台技术设计</a><a href="09-operations.html">运行与恢复指南</a><a href="10-collectors.html">日志接入手册</a><a href="connect-browser.html" aria-current="page">浏览器 SDK</a><a href="11-evaluation.html">验收记录与复现方法</a><a href="12-api.html">API 与 MCP 参考</a><a href="13-requirements-review.html">0.2.3 需求与设计复核</a></nav></aside>
+  <main id="main" class="prose"><h1 id="浏览器-sdk">浏览器 SDK</h1>
+<p>只在 HTTPS 页面或本地回环测试页上使用浏览器专用写入令牌。网页访客可以读到它。请为前端单独分配服务、限制来源与速率，并只发送经过筛选的字段。普通后端写入令牌、AI 只读密钥和管理密码不能放到网页上。</p>
+<h2 id="初始化">初始化</h2>
+<ol><li>在 <strong>数据源</strong> 中选择 <strong>浏览器 SDK</strong>。填入实际网页的来源，例如 <code>https://shop.example.com</code>。协议、主机和端口必须匹配，省略页面路径。</li><li>在前端项目执行 <code>npm install /absolute/path/to/cairn/sdk/browser</code>，将路径替换成解压目录。使用支持 ES 模块的构建工具。</li><li>将向导生成的浏览器令牌交给下方的 <code>browserWriteKey</code>，将服务和地址换成实际值。网页内容安全策略需要允许连接该 Cairn 源。</li></ol>
+<div class="code"><div class="code__bar"><span>js</span></div><pre tabindex="0" role="group" aria-label="js 代码">import { createLogger } from &#x27;@cairn/browser&#x27;;
+const logger = createLogger({
+  endpoint: &#x27;https://logs.example.com&#x27;,
+  service: &#x27;storefront&#x27;,
+  token: browserWriteKey,
+  onError: error =&gt; console.warn(error.message)
+});
+const queued = logger.log(&#x27;checkout browser check&#x27;, {fields: {route: &#x27;checkout&#x27;}});
+if (queued) await logger.flush();</pre></div>
+<h2 id="验证">验证</h2>
+<p>在允许的来源打开测试页面。确认 <code>queued</code> 为真，并在浏览器网络面板查看 <code>/v1/logs</code> 的响应。回到 <strong>日志</strong> 选择该前端服务，搜索 <code>checkout browser check</code>，核对 <code>route</code> 字段。向导从服务端确认收到事件。</p>
+<h2 id="排查">排查</h2>
+<ul><li>跨域或 403 错误时核对网页来源、浏览器专用令牌及绑定服务。反向代理需要正确转发 OPTIONS 和 POST。</li><li><code>log</code> 返回 <code>false</code> 时检查队列容量、单条大小和客户端是否关闭。收到 429 时调整采样与发送频率。</li><li>关闭页面可能中断请求，重要的业务记录应另由后端保存。禁止主动采集表单内容、Cookie、请求头或会话信息。</li></ul>
+<p><a href="10-collectors.html">全部接入方式</a> · <a href="09-operations.html">运行与恢复</a> · <a href="12-api.html">接口与错误处理</a></p><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/connect-browser.md</code> 生成。</p></main>
+</div>
+<script src="../assets/js/main.js"></script>
+</body></html>

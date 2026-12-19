@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CloudWatch Logs 转发 · Cairn 文档</title>
+  <meta name="theme-color" content="#faf9f7"><link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/css/fonts.css">
+  <script>(function(){var t;try{t=localStorage.getItem('cairn-theme')}catch(e){}if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)})();</script>
+  <link rel="stylesheet" href="../assets/css/tokens.css"><link rel="stylesheet" href="../assets/css/styles.css"><link rel="stylesheet" href="../assets/css/docs.css">
+<style>.prose { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.flow-scroll { max-width: 100%; overflow-x: auto; background: var(--surface); border-radius: var(--radius-md); }
+.flow-scroll svg { display: block; max-width: none; margin-inline: auto; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="nav"><div class="container nav__inner">
+  <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>Cairn<span class="brand__cn">文档</span></a>
+  <nav class="nav__links" aria-label="主导航"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html" aria-current="page">文档</a></nav>
+  <div class="nav__actions"><button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题"><svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg></button><button class="icon-btn nav__toggle" type="button" data-nav-toggle aria-label="打开菜单" aria-expanded="false" aria-controls="nav-menu"></button></div>
+</div></header>
+<div class="nav__menu" id="nav-menu"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html">文档</a></div>
+<div class="container docs-layout">
+  <aside aria-label="文档目录"><nav class="toc"><div class="toc__title">文档</div><a href="index.html">Cairn(寻迹)</a><a href="01-background-and-requirements.html">Cairn · 背景、目标与需求</a><a href="02-architecture-and-storage.html">Cairn · 总体架构与存储</a><a href="03-query-and-ai-gateway.html">Cairn · 查询与 AI 网关</a><a href="04-reliability-security-ops.html">Cairn · 可靠性、安全与运维</a><a href="05-ingestion.html">Cairn · 接入与采集</a><a href="06-review-and-roadmap.html">Cairn · 问题评审与 MVP 路线图</a><a href="07-console-requirements.html">10. 自助控制台需求</a><a href="08-console-technical-design.html">11. 自助控制台技术设计</a><a href="09-operations.html">运行与恢复指南</a><a href="10-collectors.html">日志接入手册</a><a href="connect-cloudwatch.html" aria-current="page">CloudWatch Logs 转发</a><a href="11-evaluation.html">验收记录与复现方法</a><a href="12-api.html">API 与 MCP 参考</a><a href="13-requirements-review.html">0.2.3 需求与设计复核</a></nav></aside>
+  <main id="main" class="prose"><h1 id="cloudwatch-logs-转发">CloudWatch Logs 转发</h1>
+<p>适合已有 AWS 日志组的应用。需要配置 Lambda 和日志组订阅的权限、具备原生 fetch 与 Web Crypto 的 Node.js 运行时，以及函数可访问的 Cairn HTTPS 地址。</p>
+<h2 id="配置函数">配置函数</h2>
+<ol><li>在 <strong>数据源</strong> 中选择 <strong>CloudWatch</strong>。为该组日志分配服务和独立的写入令牌。</li><li>将 <code>deploy/cloud/aws.mjs</code> 和 <code>deploy/cloud/forward.mjs</code> 放在同一部署包的根目录。入口为 <code>aws.handler</code>。</li><li>为函数提供 <code>CAIRN_URL</code>、<code>CAIRN_SERVICE</code>，并由受保护的配置注入 <code>CAIRN_WRITE_TOKEN</code>。地址只填写 HTTPS 源地址。</li><li>限定允许调用函数的日志组，先接一个低流量的业务<a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters.html">订阅过滤器</a>。排除转发器自己的日志组，避免递归发送。</li></ol>
+<h2 id="验证">验证</h2>
+<p>从订阅的应用记录一条 <code>checkout cloudwatch check</code>，先在原始日志组确认事件出现，再在 <strong>日志</strong> 中选择绑定的服务和相应时间段。展开 Attributes，核对 <code>provider</code>、<code>log_group</code>、<code>log_stream</code> 和 <code>event_id</code>。比较事件时间与原始记录。</p>
+<h2 id="排查">排查</h2>
+<ul><li>没有调用记录时检查调用授权、区域、日志组与订阅过滤模式。<code>CONTROL_MESSAGE</code> 仅用于检查，不会产生业务日志。</li><li>初始化失败时检查入口和两个模块是否放在同一层级。请求失败时检查 DNS、HTTPS 证书链、网络出口和令牌范围。</li><li>查看函数的失败与重试情况，保留上游记录。模板按来源与事件 ID 生成稳定的日志 ID。重复重放超过去重窗口后仍需对账。</li></ul>
+<p><a href="10-collectors.html">全部接入方式</a> · <a href="09-operations.html">运行与恢复</a> · <a href="12-api.html">接口与错误处理</a></p><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/connect-cloudwatch.md</code> 生成。</p></main>
+</div>
+<script src="../assets/js/main.js"></script>
+</body></html>

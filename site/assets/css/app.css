@@ -88,7 +88,7 @@ body.app-body { background: var(--bg-subtle, var(--bg)); }
 .data-table .cell-main { font-weight: var(--fw-semibold); display: block; }
 .data-table .cell-sub { color: var(--text-faint); font-size: var(--fs-xs); }
 .data-table .actions { text-align: right; white-space: nowrap; }
-.scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.scroll-x { position: relative; min-width: 0; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .mono { font-family: var(--font-mono); font-size: 0.8125rem; }
 .btn--danger { background: var(--danger); color: #fff; border-color: transparent; }
 .btn--danger:hover { filter: brightness(1.08); }
@@ -175,8 +175,8 @@ body.app-body { background: var(--bg-subtle, var(--bg)); }
 .hist { display: flex; align-items: flex-end; gap: 2px; height: 5rem; padding: var(--space-3) var(--space-5) 0; border-bottom: 1px solid var(--border); cursor: crosshair; user-select: none; }
 .hist i { flex: 1; min-width: 2px; background: var(--border-strong); border-radius: 2px 2px 0 0; height: var(--h); transition: height var(--dur-base) var(--ease-out), background-color var(--dur-fast); position: relative; }
 .hist i.has-err { background: var(--danger); opacity: 0.85; }
-.hist i:hover { background: var(--accent); }
-.hist i.is-sel { background: var(--accent); }
+#lg-hist button { min-width: 1px; flex: 1; display: flex; align-items: end; height: 100%; padding: 0; background: none; border: 0; cursor: pointer; }
+#lg-hist button:is(:hover, :focus-visible) i { background: var(--accent); }
 .log-list { max-height: 34rem; overflow: auto; }
 .log-list .log-row { width: 100%; }
 .pager { display: flex; justify-content: space-between; align-items: center; padding: var(--space-3) var(--space-5); font-size: var(--fs-xs); color: var(--text-muted); }
@@ -233,3 +233,6 @@ label.switch { display: inline-block; }
 .panel__body { grid-template-columns: minmax(0, 1fr); } .panel__body > * { min-width: 0; }
 .app__content { grid-template-columns: minmax(0, 1fr); } .app__content > * { min-width: 0; }
 .data-table td.mono { white-space: nowrap; }
+
+:root[data-theme=dark] .btn--danger, :root[data-theme=dark] .wizard-steps .is-done .n { color: var(--stone-950); }
+:root[data-theme=dark] .badge--danger { color: color-mix(in srgb, var(--danger), white 18%); }

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>上传文件与历史回填 · Cairn 文档</title>
+  <meta name="theme-color" content="#faf9f7"><link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <script src="../theme.js"></script>
+  <link rel="stylesheet" href="../css/fonts.css">
+  <link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="../docs.css"><link rel="stylesheet" href="../live.css">
+</head>
+<body class="guide-body">
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="nav"><div class="container nav__inner">
+  <a class="brand" href="/console/"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>Cairn<span class="brand__cn">使用指南</span></a>
+  <div class="nav__actions"><button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题"><svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg></button><a class="btn btn--secondary btn--sm" href="/console/">返回控制台</a></div>
+</div></header>
+<div class="container docs-layout">
+  <aside aria-label="使用指南"><nav class="toc"><div class="toc__title">使用指南</div><a href="09-operations.html">运行与恢复指南</a><a href="10-collectors.html">日志接入手册</a><a href="connect-file.html" aria-current="page">上传文件与历史回填</a><a href="11-evaluation.html">验收记录与复现方法</a><a href="12-api.html">API 与 MCP 参考</a><a href="13-requirements-review.html">0.2.3 需求与设计复核</a></nav></aside>
+  <main id="main" class="prose"><h1 id="上传文件与历史回填">上传文件与历史回填</h1>
+<p>浏览器可上传 32 MiB 以内的 UTF-8 文本、NDJSON 或 JSON Lines 文件。更大的文件、gzip、Zstd、Parquet 和 S3 输入前缀可用 CLI。导入前请确认事件日期、服务范围、留存期和可用空间。</p>
+<h2 id="导入小文件">导入小文件</h2>
+<ol><li>在 <strong>数据源</strong> 中选择 <strong>文件上传</strong>，设置服务名 <code>payments</code>，安全保存写入令牌。</li><li>将以下两行保存到本地的 <code>check.ndjson</code>。每行一个 JSON 对象。进入验证步骤，选择文件和 <strong>JSON 对象</strong>，点击 <strong>开始导入</strong>。</li><li>使用 CLI 时，将源地址和令牌注入 <code>CAIRN_URL</code> 和 <code>CAIRN_WRITE_TOKEN</code>。下方命令与浏览器上传任选一种即可。</li></ol>
+<div class="code"><div class="code__bar"><span>ndjson</span></div><pre tabindex="0" role="group" aria-label="ndjson 代码">{&quot;service&quot;:&quot;payments&quot;,&quot;message&quot;:&quot;checkout import check 1&quot;,&quot;trace_id&quot;:&quot;import-check&quot;}
+{&quot;service&quot;:&quot;payments&quot;,&quot;message&quot;:&quot;checkout import check 2&quot;,&quot;trace_id&quot;:&quot;import-check&quot;}</pre></div>
+<div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">./cairn upload -service payments -id payments-check-1 ./check.ndjson</pre></div>
+<h2 id="验证">验证</h2>
+<p>确认新增两条、拒绝零条。在 <strong>日志</strong> 按服务搜索 <code>checkout import check</code>，进入详情查看同一 Trace。实际回填时按文件中事件的原始时间选择查询范围。</p>
+<h2 id="排查">排查</h2>
+<ul><li>解析失败时核对编码和格式。普通逐行文本请选 <strong>原始文本</strong>，CLI 用 <code>-format text</code>。</li><li>导入可能只完成部分批次。核对已写入和重复条数。重试相同批次时保持内容、顺序和导入 ID 一致。大批量回填要分段记录进度。</li><li>S3 前缀先用 <code>-dry-run</code> 检查对象数量和体积。请使用独立输入前缀，已有 Cairn 归档请按<a href="09-operations.html#备份-验证与恢复">恢复流程</a>处理。</li></ul>
+<p><a href="10-collectors.html">全部接入方式</a> · <a href="09-operations.html">运行与恢复</a> · <a href="12-api.html">接口与错误处理</a></p></main>
+</div>
+<script src="../main.js"></script>
+<script type="module" src="../guide.js"></script>
+</body></html>

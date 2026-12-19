@@ -7,9 +7,7 @@
   <meta name="description" content="Cairn 产品详情:日志控制台、AI 检索入口、存储与成本、接入方式、安全与可靠性、路线图与规格。">
   <meta name="theme-color" content="#faf9f7">
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="assets/css/fonts.css">
   <script>
     (function () {
       var t; try { t = localStorage.getItem('cairn-theme'); } catch (e) {}
@@ -42,7 +40,7 @@
         <button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题">
           <svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg>
         </button>
-        <button class="btn btn--primary btn--sm" type="button" data-modal-open="waitlist-modal">加入早期体验</button>
+        <a class="btn btn--primary btn--sm" href="docs/09-operations.html" data-start>开始使用</a>
         <button class="icon-btn nav__toggle" type="button" data-nav-toggle aria-label="打开菜单" aria-expanded="false" aria-controls="nav-menu"></button>
       </div>
     </div>
@@ -54,18 +52,18 @@
     <a class="nav__link" href="index.html#ingest">接入</a>
     <a class="nav__link" href="index.html#compare">对比</a>
     <a class="nav__link" href="index.html#faq">常见问题</a>
-    <button class="btn btn--primary" type="button" data-modal-open="waitlist-modal" style="margin-top:var(--space-3)">加入早期体验</button>
+    <a class="btn btn--primary" href="docs/09-operations.html" data-start style="margin-top:var(--space-3)">开始使用</a>
   </div>
 
   <main id="main">
     <section class="page-hero">
       <div class="hero__bg" aria-hidden="true"><div class="hero__glow hero__glow--a"></div><div class="hero__glow hero__glow--b"></div></div>
       <div class="container">
-        <span class="badge badge--accent reveal"><span class="dot dot--pulse"></span>设计阶段 · 早期预览</span>
+        <span class="badge badge--accent reveal"><span class="dot dot--pulse"></span>Cairn 0.2.3 · 单机版</span>
         <h1 class="reveal" style="--i:1">一份日志,两种读者:人用控制台,AI 用 MCP</h1>
         <p class="lead reveal" style="--i:2">下面是 Cairn 的产品全貌。页面里的控制台是可以操作的示例,数据为演示用,不是真实日志。</p>
         <div class="cluster reveal" style="--i:3">
-          <button class="btn btn--primary" type="button" data-modal-open="waitlist-modal">加入早期体验</button>
+          <a class="btn btn--primary" href="docs/09-operations.html" data-start>开始使用</a>
           <a class="btn btn--secondary" href="docs/index.html">阅读技术文档</a>
         </div>
       </div>
@@ -123,7 +121,7 @@
             </div>
             <div class="explorer__hist" id="explorer-hist" aria-hidden="true"></div>
             <div class="explorer__meta"><span id="explorer-count" aria-live="polite"></span><span>近 15 分钟 · 示例数据</span></div>
-            <div class="explorer__rows" id="explorer-rows" role="list" aria-label="日志列表"></div>
+            <div class="explorer__rows" id="explorer-rows" role="group" aria-label="日志列表"></div>
           </div>
           <div class="grid grid-2">
             <ul class="list-check">
@@ -152,11 +150,11 @@
           </div>
           <div class="code reveal">
             <div class="code__bar"><span>query_logs 返回示例(紧凑格式)</span><button class="copy-btn" type="button" data-copy-target="#c-resp"></button></div>
-<pre id="c-resp">{
-  "columns": ["ts", "service", "error_type", "n"],
+<pre id="c-resp" tabindex="0">{
+  "columns": ["service", "n"],
   "rows": [
-    ["14:12", "payments", "db_timeout", 212],
-    ["14:12", "payments", "retry_exhausted", 41]
+    ["payments", 212],
+    ["api-gateway", 41]
   ],
   "row_count": 2,
   "truncated": false,
@@ -183,10 +181,10 @@
           </header>
           <div class="code reveal">
             <div class="code__bar"><span>桶内布局</span><button class="copy-btn" type="button" data-copy-target="#c-layout"></button></div>
-<pre id="c-layout">s3://your-bucket/cairn/
-└── payments/
+<pre id="c-layout" tabindex="0">s3://your-bucket/cairn/
+└── service=payments/
     └── year=2026/month=12/day=14/hour=14/
-        ├── 000001.parquet     # 128–256MB,由后台合并
+        ├── segment-….parquet      # 后台按小时合并
         └── ...</pre>
           </div>
           <div class="table-wrap reveal">
@@ -196,16 +194,16 @@
                 <tr><th scope="row"><code>timestamp</code></th><td>TIMESTAMP</td><td>事件时间,分区与排序依据</td></tr>
                 <tr><th scope="row"><code>level</code> / <code>service</code></th><td>枚举字符串</td><td>字典编码,压缩率高</td></tr>
                 <tr><th scope="row"><code>trace_id</code></th><td>字符串</td><td>开启 Bloom Filter,按 trace 查询可直接跳过无关行组</td></tr>
-                <tr><th scope="row"><code>message</code> / <code>msg_preview</code></th><td>字符串</td><td>超过 4KB 的大字段另存,列表只返回预览</td></tr>
-                <tr><th scope="row"><code>attributes</code></th><td>JSON 字符串</td><td>所有其他动态字段,无损保存,不怕字段变化</td></tr>
+                <tr><th scope="row"><code>message</code> / <code>msg_preview</code></th><td>字符串</td><td>超过 4 KiB 的大字段另存，列表只返回预览</td></tr>
+                <tr><th scope="row"><code>attributes</code></th><td>JSON 字符串</td><td>可按路径读取嵌套字段，支持写入前脱敏</td></tr>
               </tbody>
             </table>
           </div>
           <div class="grid grid-2">
-            <div class="card feature"><h4>把小文件合并成大文件</h4><p>写入先生成较小的文件,后台 Compaction 合并为 128 到 256MB,既减少对象存储请求,也让查询更快。</p></div>
+            <div class="card feature"><h4>把小文件合并成大文件</h4><p>写入先生成较小的文件,后台在资源允许时按 128 到 256 MiB 的目标合并,既减少对象存储请求,也让查询更快。</p></div>
             <div class="card feature"><h4>删除分两种</h4><p>按时间到期,整分区删除,很便宜;按内容删除(合规请求)需要先让数据不可见,再后台重写文件。</p></div>
           </div>
-          <div class="callout callout--warn"><svg class="i"><use href="#i-alert"/></svg><p><strong>成本数字尚未实测。</strong>"约 1/10 到 1/20"是设计目标,依赖真实日志的压缩比,会在第 2 阶段验证。</p></div>
+          <div class="callout callout--warn"><svg class="i"><use href="#i-alert"/></svg><p><strong>长期成本比例仍待验证。</strong>已对比相同样本在 Cairn、Elasticsearch 与 Loki 中的存储占用。容量比例不足以确定长期总成本是否达到 ELK 的 1/10 到 1/20。<a href="docs/11-evaluation.html">查看测试结果</a>。</p></div>
         </section>
 
         <!-- ============ 接入方式 ============ -->
@@ -252,11 +250,11 @@
           </header>
           <div class="grid grid-2">
             <div class="card feature reveal"><span class="icon-box"><svg class="i"><use href="#i-lock"/></svg></span><h4>分角色的密钥</h4><p>写入 token 只写、可轮换;AI 使用独立的只读 key,可限定 service 与时间范围,便于审计和吊销。</p></div>
-            <div class="card feature reveal" style="--i:1"><span class="icon-box icon-box--green"><svg class="i"><use href="#i-shield"/></svg></span><h4>已确认的日志不丢</h4><p>先写本地 WAL,收到对象存储确认后才删除;崩溃重启后回放,重复写入可识别。</p></div>
+            <div class="card feature reveal" style="--i:1"><span class="icon-box icon-box--green"><svg class="i"><use href="#i-shield"/></svg></span><h4>本地持久化后确认</h4><p>先写本地 WAL,收到对象存储确认后才删除;崩溃重启后回放,重复写入可识别。</p></div>
             <div class="card feature reveal"><span class="icon-box icon-box--blue"><svg class="i"><use href="#i-clock"/></svg></span><h4>迟到数据也有位置</h4><p>按事件时间分区,迟到数据走独立通道,再由 Compaction 合并回原分区。</p></div>
             <div class="card feature reveal" style="--i:1"><span class="icon-box"><svg class="i"><use href="#i-search"/></svg></span><h4>全程可审计</h4><p>AI 查询、密钥操作、按内容删除都会留下记录。</p></div>
           </div>
-          <div class="callout callout--warn"><svg class="i"><use href="#i-alert"/></svg><p><strong>已知边界:</strong>首版为单写入节点;本地 WAL 只在本地盘上,磁盘损坏会丢失尚未上传的日志,因此会限制最大刷盘间隔。</p></div>
+          <div class="callout callout--warn"><svg class="i"><use href="#i-alert"/></svg><p><strong>故障恢复范围</strong>　首版采用单写入节点。远端上传和目录备份异步执行。可选第二块磁盘同步保存待处理的 WAL。部署前请验证<a href="docs/09-operations.html">备份和恢复流程</a>。</p></div>
         </section>
 
         <!-- ============ 路线图 ============ -->
@@ -264,15 +262,15 @@
           <header>
             <span class="eyebrow">路线图</span>
             <h2>六个阶段,每个阶段一个关口</h2>
-            <p class="lead">过不了关口不进下一阶段。最关键的是第 1 阶段:它最先验证"AI 原生"这个卖点。</p>
+            <p class="lead">以下是原计划的阶段和验收目标。单机版本已覆盖六个阶段的功能，外部部署与人工试用仍待验证。<a href="docs/13-requirements-review.html">逐项查看实现与边界</a>。</p>
           </header>
           <div class="roadmap">
             <div class="phase reveal"><div class="phase__tag">阶段 0</div><div class="phase__card"><h4>设计定案</h4><p>定下目录事务、热数据可见性与 AI 查询沙箱方案。</p><div class="phase__gate">评审前 5 项都有书面结论</div></div></div>
             <div class="phase is-key reveal"><div class="phase__tag">阶段 1</div><div class="phase__card"><h4>单机原型 <span class="badge badge--accent" style="margin-left:var(--space-2)">最关键</span></h4><p>NDJSON / OTLP 写入、WAL、本地 Parquet、DuckDB 查询、MCP 工具与护栏、审计。</p><div class="phase__gate">Agent 仅凭 MCP 自主定位一次真实故障</div></div></div>
             <div class="phase reveal"><div class="phase__tag">阶段 2</div><div class="phase__card"><h4>对象存储</h4><p>S3 上传、元数据目录、原子 Compaction、崩溃恢复。</p><div class="phase__gate">1 核 1GB 压测不 OOM,崩溃恢复不丢不重</div></div></div>
             <div class="phase reveal"><div class="phase__tag">阶段 3</div><div class="phase__card"><h4>接入工具</h4><p>采集 Agent 配置、解析器库、ES / Loki 兼容、Syslog、SDK、接入向导、历史导入。</p><div class="phase__gate">新用户 5 分钟内收到第一条日志</div></div></div>
-            <div class="phase reveal"><div class="phase__tag">阶段 4</div><div class="phase__card"><h4>检索加速</h4><p>token / n-gram 旁路索引、日志聚类与脱敏、两级缓存、按内容删除。</p><div class="phase__gate">跨天关键词检索达到实测定的延迟目标</div></div></div>
-            <div class="phase reveal"><div class="phase__tag">阶段 5</div><div class="phase__card"><h4>人类控制台</h4><p>Web UI、直方图、JSON 树、Trace 联动、自然语言转 SQL。</p><div class="phase__gate">试用用户能用它完成日常排障</div></div></div>
+            <div class="phase reveal"><div class="phase__tag">阶段 4</div><div class="phase__card"><h4>检索加速</h4><p>消息片段和字段索引、日志聚类与脱敏、两级缓存、按内容删除。</p><div class="phase__gate">跨天关键词检索达到实测定的延迟目标</div></div></div>
+            <div class="phase reveal"><div class="phase__tag">阶段 5</div><div class="phase__card"><h4>人类控制台</h4><p>Web UI、直方图、JSON 树、Trace 联动、自然语言筛选建议。</p><div class="phase__gate">试用用户能用它完成日常排障</div></div></div>
           </div>
         </section>
 
@@ -286,13 +284,13 @@
             <table class="table">
               <thead><tr><th>项目</th><th>内容</th><th>状态</th></tr></thead>
               <tbody>
-                <tr><th scope="row">部署形态</th><td>单二进制,无 JVM、无 ZooKeeper</td><td><span class="badge">设计中</span></td></tr>
-                <tr><th scope="row">运行资源</th><td>目标 1 核 1GB</td><td><span class="badge badge--warning">待实测</span></td></tr>
-                <tr><th scope="row">写入协议</th><td>OTLP/HTTP、NDJSON、ES Bulk、Loki push、Syslog</td><td><span class="badge">设计中</span></td></tr>
-                <tr><th scope="row">存储格式</th><td>Hive 分区 Parquet + Zstd,S3 / MinIO / R2</td><td><span class="badge">设计中</span></td></tr>
-                <tr><th scope="row">查询</th><td>标准 SQL(嵌入式 DuckDB),热冷联邦</td><td><span class="badge">设计中</span></td></tr>
-                <tr><th scope="row">AI 接口</th><td>MCP Server,4 个工具,内置护栏与审计</td><td><span class="badge">设计中</span></td></tr>
-                <tr><th scope="row">写入可见性</th><td>目标 1 到 2 秒内可查</td><td><span class="badge badge--warning">待实测</span></td></tr>
+                <tr><th scope="row">部署形态</th><td>单二进制,无 JVM、无 ZooKeeper</td><td><span class="badge badge--success">已实现</span></td></tr>
+                <tr><th scope="row">运行资源</th><td>1 核 / 1 GiB 容器，90 万条日志</td><td><span class="badge badge--success">本地实测</span></td></tr>
+                <tr><th scope="row">写入协议</th><td>OTLP HTTP 与 gRPC、NDJSON、文本、ES Bulk、Loki push、Syslog</td><td><span class="badge badge--success">已实现</span></td></tr>
+                <tr><th scope="row">存储格式</th><td>按服务和小时分区的 Parquet + Zstd，本地或 S3 兼容存储</td><td><span class="badge">本地与 MinIO 实测</span></td></tr>
+                <tr><th scope="row">查询</th><td>受限 SELECT，嵌入式 DuckDB，冷热数据查询</td><td><span class="badge badge--success">已实现</span></td></tr>
+                <tr><th scope="row">AI 接口</th><td>MCP Server,4 个工具,内置护栏与审计</td><td><span class="badge badge--success">已实现</span></td></tr>
+                <tr><th scope="row">写入可见性</th><td>混合样本首批约 94 毫秒可查</td><td><span class="badge badge--success">本地实测</span></td></tr>
                 <tr><th scope="row">存储成本</th><td>目标约为 ELK 的 1/10 到 1/20</td><td><span class="badge badge--warning">待实测</span></td></tr>
               </tbody>
             </table>
@@ -304,10 +302,10 @@
     <section class="section" style="padding-top:0">
       <div class="container">
         <div class="cta-band reveal reveal--scale">
-          <h2>想第一时间用上?</h2>
-          <p>加入早期体验名单,原型可用时我们会通知你。</p>
+          <h2>体验七页控制台</h2>
+          <p>先用示例数据熟悉界面，再从本机接入自己的日志。</p>
           <div class="cluster" style="justify-content:center">
-            <button class="btn btn--primary btn--lg" type="button" data-modal-open="waitlist-modal">加入早期体验</button>
+            <a class="btn btn--primary btn--lg" href="app/index.html">打开控制台演示</a>
             <a class="btn btn--secondary btn--lg" href="docs/index.html">阅读技术文档</a>
           </div>
         </div>
@@ -324,14 +322,14 @@
         </div>
         <div><h5>产品</h5><ul><li><a href="product.html">产品详情</a></li><li><a href="#explorer">日志控制台</a></li><li><a href="#ai">AI 入口</a></li><li><a href="#roadmap">路线图</a></li></ul></div>
         <div><h5>资源</h5><ul><li><a href="docs/index.html">技术文档</a></li><li><a href="app/index.html">控制台演示</a></li><li><a href="design-system.html">设计规范</a></li><li><a href="index.html#faq">常见问题</a></li></ul></div>
-        <div><h5>状态</h5><ul><li><span class="badge badge--accent"><span class="dot dot--pulse"></span>设计阶段</span></li><li><a href="docs/06-review-and-roadmap.html">问题评审</a></li></ul></div>
+        <div><h5>状态</h5><ul><li><span class="badge badge--accent"><span class="dot dot--pulse"></span>0.2.3 单机版</span></li><li><a href="docs/13-requirements-review.html">需求复核</a></li></ul></div>
       </div>
-      <div class="footer__bottom"><span>© <span data-year>2026</span> Cairn。设计阶段,所有数值均为目标。</span><span>用 Parquet 和一点耐心做成。</span></div>
+      <div class="footer__bottom"><span>© <span data-year>2026</span> Cairn。<a href="docs/11-evaluation.html">测试结果与适用范围</a></span><span>用 Parquet 和一点耐心做成。</span></div>
     </div>
   </footer>
 
   <!-- 日志详情抽屉 -->
-  <div class="drawer" id="log-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true">
+  <div class="drawer" id="log-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true" inert>
     <div class="drawer__scrim" data-drawer-close></div>
     <aside class="drawer__panel">
       <div class="drawer__head">
@@ -341,9 +339,9 @@
       <div class="drawer__body">
         <p class="mono" id="drawer-msg" style="font-size:var(--fs-sm);line-height:1.7;word-break:break-word"></p>
         <dl class="kv" id="drawer-kv"></dl>
-        <div class="stack"><h4 style="font-size:var(--fs-sm)">attributes</h4><pre class="json-tree" id="drawer-json"></pre></div>
-        <div class="stack"><h4 style="font-size:var(--fs-sm)">等价 SQL(人和 AI 用的是同一个)</h4>
-          <div class="code"><div class="code__bar"><span>query_logs</span><button class="copy-btn" type="button" data-copy-target="#drawer-sql"></button></div><pre id="drawer-sql"></pre></div>
+        <div class="stack"><h4 style="font-size:var(--fs-sm)">attributes</h4><pre class="json-tree" id="drawer-json" tabindex="0"></pre></div>
+        <div class="stack"><h4 style="font-size:var(--fs-sm)">Trace 查询 SQL（另传 time_range）</h4>
+          <div class="code"><div class="code__bar"><span>query_logs</span><button class="copy-btn" type="button" data-copy-target="#drawer-sql"></button></div><pre id="drawer-sql" tabindex="0"></pre></div>
         </div>
       </div>
     </aside>
@@ -353,7 +351,7 @@
   <dialog class="modal" id="waitlist-modal" aria-labelledby="wl-title">
     <div class="modal__panel">
       <div class="modal__head">
-        <div><h3 id="wl-title">加入早期体验</h3><p>原型可用时,我们会第一时间通知你。不发无关邮件。</p></div>
+        <div><h3 id="wl-title">加入早期体验</h3><p>留下邮箱，接收后续版本的体验通知。</p></div>
         <button class="icon-btn" type="button" data-modal-close aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
       </div>
       <form id="waitlist-form" novalidate>

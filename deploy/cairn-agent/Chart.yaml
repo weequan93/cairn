@@ -1,0 +1,6 @@
+apiVersion: v2
+name: cairn-agent
+description: Collect opt-in Kubernetes pod logs with Vector and send them to Cairn
+type: application
+version: 0.2.1
+appVersion: "0.63.0"

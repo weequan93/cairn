@@ -1,0 +1,313 @@
+package main
+
+import (
+	"bytes"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+type configuration struct {
+	Assistant      assistantConfig `json:"assistant"`
+	LateMinutes    int             `json:"late_minutes"`
+	Redact         []string        `json:"redact_patterns"`
+	RedactOnIngest bool            `json:"redact_on_ingest"`
+	Data           string          `json:"data"`
+	WALMirror      string          `json:"wal_mirror"`
+	Host           string          `json:"listen"`
+	Port           int             `json:"port"`
+	Project        string          `json:"project"`
+	Environment    string          `json:"environment"`
+	PublicURL      string          `json:"public_url"`
+	Cert           string          `json:"tls_cert"`
+	Key            string          `json:"tls_key"`
+	Insecure       bool            `json:"allow_http"`
+	GRPC           int             `json:"grpc_port"`
+	SyslogUDP      int             `json:"syslog_udp"`
+	SyslogTCP      int             `json:"syslog_tcp"`
+	SyslogTLS      int             `json:"syslog_tls"`
+	SyslogPeers    []string        `json:"syslog_peers"`
+	Archive        archiveConfig   `json:"storage"`
+	Output         string          `json:"-"`
+	Selection      string          `json:"-"`
+}
+
+func env(name string, defaultValue string) string {
+	if value, ok := os.LookupEnv("CAIRN_" + name); ok {
+		return value
+	}
+	return defaultValue
+}
+
+func helpRequested(args []string) bool {
+	return len(args) == 1 && (args[0] == "-h" || args[0] == "-help" || args[0] == "--help")
+}
+
+func parseConfig(command string, args []string) (configuration, error) {
+	cfg := configuration{LateMinutes: 60, Host: "127.0.0.1", Port: 4318, Data: "data", Project: "Cairn", Environment: "local", Archive: archiveConfig{Prefix: "cairn/", HotMinutes: 15, CacheMB: 256}}
+	// Keep help usable even if the configured instance cannot start.
+	if helpRequested(args) {
+		flags := configFlags(command, &cfg)
+		flags.Usage()
+		return cfg, flag.ErrHelp
+	}
+	file := env("CONFIG", "")
+	for i, arg := range args {
+		if arg == "-config" || arg == "--config" {
+			if i+1 < len(args) {
+				file = args[i+1]
+			}
+		} else if v, ok := strings.CutPrefix(strings.TrimPrefix(strings.TrimPrefix(arg, "-"), "-"), "config="); ok {
+			file = v
+		}
+	}
+	if file != "" {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			return cfg, err
+		}
+		d := json.NewDecoder(bytes.NewReader(raw))
+		d.DisallowUnknownFields()
+		if err = d.Decode(&cfg); err != nil {
+			return cfg, err
+		}
+		if d.Decode(new(any)) != io.EOF {
+			return cfg, errors.New("expected one JSON configuration object")
+		}
+	}
+	for name, to := range map[string]*string{
+		"WAL_MIRROR":  &cfg.WALMirror,
+		"LOCAL_MODEL": &cfg.Assistant.Model, "LOCAL_ENDPOINT": &cfg.Assistant.Endpoint,
+		"DATA": &cfg.Data, "LISTEN": &cfg.Host, "PROJECT": &cfg.Project, "ENV": &cfg.Environment,
+		"TLS_CERT": &cfg.Cert, "TLS_KEY": &cfg.Key, "PUBLIC_URL": &cfg.PublicURL,
+		"S3_TYPE": &cfg.Archive.Type, "S3_BUCKET": &cfg.Archive.Bucket, "S3_ENDPOINT": &cfg.Archive.Endpoint,
+		"S3_REGION": &cfg.Archive.Region, "S3_PREFIX": &cfg.Archive.Prefix,
+	} {
+		*to = env(name, *to)
+	}
+	for name, to := range map[string]*int{
+		"PORT": &cfg.Port, "GRPC_PORT": &cfg.GRPC, "SYSLOG_UDP": &cfg.SyslogUDP, "SYSLOG_TCP": &cfg.SyslogTCP, "SYSLOG_TLS": &cfg.SyslogTLS,
+		"LATE_MINUTES": &cfg.LateMinutes, "HOT_MINUTES": &cfg.Archive.HotMinutes, "CACHE_MB": &cfg.Archive.CacheMB,
+	} {
+		v, err := strconv.Atoi(env(name, strconv.Itoa(*to)))
+		if err != nil {
+			return cfg, fmt.Errorf("CAIRN_%s must be an integer", name)
+		}
+		*to = v
+	}
+	for name, to := range map[string]*bool{"ALLOW_HTTP": &cfg.Insecure, "S3_ALLOW_HTTP": &cfg.Archive.AllowHTTP, "REDACT_ON_INGEST": &cfg.RedactOnIngest} {
+		v, err := strconv.ParseBool(env(name, strconv.FormatBool(*to)))
+		if err != nil {
+			return cfg, fmt.Errorf("CAIRN_%s must be a boolean", name)
+		}
+		*to = v
+	}
+	if peers := env("SYSLOG_PEERS", ""); peers != "" {
+		cfg.SyslogPeers = strings.Split(peers, ",")
+	}
+	flags := configFlags(command, &cfg)
+	if err := flags.Parse(args); err != nil {
+		return cfg, err
+	}
+	if flags.NArg() != 0 {
+		return cfg, fmt.Errorf("unexpected argument %q", flags.Arg(0))
+	}
+	if err := cfg.Assistant.validate(); err != nil {
+		return cfg, err
+	}
+	if cfg.LateMinutes < 1 || cfg.LateMinutes > 525600 {
+		return cfg, errors.New("late_minutes must be between 1 and 525600")
+	}
+	ip := net.ParseIP(cfg.Host)
+	if ip == nil || cfg.Data == "" {
+		return cfg, errors.New("specify a listen IP and data directory")
+	}
+	for _, n := range []int{cfg.Port, cfg.GRPC, cfg.SyslogUDP, cfg.SyslogTCP, cfg.SyslogTLS} {
+		if n < 0 || n > 65535 {
+			return cfg, errors.New("invalid listener port")
+		}
+	}
+	if (cfg.Cert == "") != (cfg.Key == "") || cfg.SyslogTLS > 0 && cfg.Cert == "" {
+		return cfg, errors.New("configure both a TLS certificate and key")
+	}
+	if !ip.IsLoopback() && !cfg.Insecure && (cfg.Cert == "" || cfg.SyslogUDP != 0 || cfg.SyslogTCP != 0) {
+		return cfg, errors.New("non-loopback listeners require TLS or explicit -allow-http")
+	}
+	if !ip.IsLoopback() && (cfg.SyslogUDP+cfg.SyslogTCP+cfg.SyslogTLS > 0) && len(cfg.SyslogPeers) == 0 {
+		return cfg, errors.New("set syslog_peers CIDRs for non-loopback Syslog")
+	}
+	if cfg.PublicURL != "" {
+		u, err := url.Parse(cfg.PublicURL)
+		if err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" && u.Path != "/" || strings.ContainsAny(u.Host, "'\"$\x60 ") {
+			return cfg, errors.New("public_url must be an HTTP(S) origin")
+		}
+		cfg.PublicURL = strings.TrimRight(cfg.PublicURL, "/")
+	}
+	return cfg, nil
+}
+
+func configFlags(command string, cfg *configuration) *flag.FlagSet {
+	flags := flag.NewFlagSet("cairn "+command, flag.ContinueOnError)
+	flags.Usage = func() {
+		fmt.Fprintln(flags.Output(), `Cairn · 寻迹
+
+Usage: cairn [command] [options]
+  serve      Run the server and console (default)
+  upload     Import a file, standard input or an S3 prefix
+  backup     Save a local copy with -out DIR or snapshot the configured archive
+  restore    Restore the archive catalog into an empty -data DIR
+  verify     Check an existing catalog and its data files
+  compact    Rewrite small files and complete pending cleanup
+  rebuild    List recovery candidates, or rebuild with -files LIST -out DIR
+  recover-wal  List mirrored batches, or recover a reviewed list to an empty local directory
+  version    Print the installed version
+
+Stop the writer before offline maintenance. Use 'cairn help COMMAND' for options.`)
+		fmt.Fprintf(flags.Output(), "\nOptions for %s:\n", command)
+		flags.PrintDefaults()
+	}
+	flags.String("config", "", "JSON configuration file")
+	flags.StringVar(&cfg.Data, "data", cfg.Data, "private data directory")
+	if command != "restore" && command != "rebuild" {
+		flags.StringVar(&cfg.WALMirror, "wal-mirror", cfg.WALMirror, "optional private WAL directory on a separate disk")
+	}
+	flags.BoolVar(&cfg.Insecure, "allow-http", cfg.Insecure, "explicitly permit plaintext on a non-loopback address")
+	if command == "serve" {
+		flags.StringVar(&cfg.Host, "listen", cfg.Host, "listen IP address")
+		flags.IntVar(&cfg.Port, "port", cfg.Port, "console, OTLP/HTTP and MCP port")
+		flags.StringVar(&cfg.Cert, "tls-cert", cfg.Cert, "server certificate chain")
+		flags.StringVar(&cfg.Key, "tls-key", cfg.Key, "server private key")
+		flags.IntVar(&cfg.GRPC, "grpc-port", cfg.GRPC, "OTLP/gRPC port (0 disables)")
+		flags.IntVar(&cfg.SyslogUDP, "syslog-udp", cfg.SyslogUDP, "Syslog UDP port (0 disables)")
+		flags.IntVar(&cfg.SyslogTCP, "syslog-tcp", cfg.SyslogTCP, "Syslog TCP port (0 disables)")
+		flags.IntVar(&cfg.SyslogTLS, "syslog-tls", cfg.SyslogTLS, "Syslog TLS port (0 disables)")
+	}
+	if command == "backup" || command == "rebuild" || command == "recover-wal" {
+		flags.StringVar(&cfg.Output, "out", "", "new directory for local backup or recovery")
+	}
+	if command == "rebuild" || command == "recover-wal" {
+		flags.StringVar(&cfg.Selection, "files", "", "reviewed file list for recovery")
+	}
+	return flags
+}
+
+func (c configuration) tlsConfig() (*tls.Config, error) {
+	if c.Cert == "" {
+		return nil, nil
+	}
+	cert, err := tls.LoadX509KeyPair(c.Cert, c.Key)
+	if err != nil {
+		return nil, err
+	}
+	return &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}, nil
+}
+
+func secret(name string) (string, error) {
+	value := env(name, "")
+	if file := env(name+"_FILE", ""); file != "" {
+		if value != "" {
+			return "", fmt.Errorf("provide only one of CAIRN_%s and its _FILE form", name)
+		}
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return "", err
+		}
+		value = strings.TrimRight(string(data), "\r\n")
+	}
+	return value, nil
+}
+
+func (c configuration) bucket() (archiveConfig, archive, error) {
+	if c.Archive.Bucket == "" {
+		if c.Archive.Type != "" && c.Archive.Type != "local" || c.Archive.Endpoint != "" {
+			return c.Archive, nil, errors.New("missing S3 bucket")
+		}
+		return c.Archive, nil, nil
+	}
+	keys := make([]string, 3)
+	for i, name := range []string{"S3_ACCESS_KEY", "S3_SECRET_KEY", "S3_SESSION_TOKEN"} {
+		v, err := secret(name)
+		if err != nil {
+			return c.Archive, nil, err
+		}
+		keys[i] = v
+	}
+	b, err := newBucket(c.Archive, keys[0], keys[1], keys[2])
+	if err != nil {
+		return c.Archive, nil, err
+	}
+	return b.config, b, nil
+}
+
+// On a local first run create a random administrator password without
+// printing it, placing it in shell history, or baking it into a web asset.
+func localPassword(dir string) (string, string, error) {
+	file := filepath.Join(dir, "admin.password")
+	data, err := os.ReadFile(file)
+	if os.IsNotExist(err) {
+		data = []byte(randomText(24) + "\n")
+		f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			return "", "", err
+		}
+		_, err = f.Write(data)
+		if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+			return "", "", err
+		}
+	} else if err != nil {
+		return "", "", err
+	}
+	pass := strings.TrimSpace(string(data))
+	if pass == "" {
+		return "", "", errors.New("empty local admin.password")
+	}
+	return pass, file, nil
+}
+func (c configuration) accounts() (appOptions, string, error) {
+	opts := appOptions{Assistant: c.Assistant, Project: c.Project, Environment: c.Environment, PublicURL: c.PublicURL, SecureCookies: c.Cert != "" || strings.HasPrefix(c.PublicURL, "https://")}
+	for name, to := range map[string]*string{"ADMIN_PASSWORD": &opts.AdminPassword, "VIEWER_PASSWORD": &opts.ViewerPassword, "WRITE_TOKEN": &opts.WriteToken, "READ_TOKEN": &opts.ReadToken} {
+		v, err := secret(name)
+		if err != nil {
+			return opts, "", err
+		}
+		*to = v
+	}
+	var path string
+	var err error
+	if opts.AdminPassword == "" {
+		if !net.ParseIP(c.Host).IsLoopback() {
+			return opts, "", errors.New("set CAIRN_ADMIN_PASSWORD or CAIRN_ADMIN_PASSWORD_FILE before listening externally")
+		}
+		opts.AdminPassword, path, err = localPassword(c.Data)
+		if err != nil {
+			return opts, "", err
+		}
+	}
+	metrics, err := secret("METRICS_TOKEN")
+	if err != nil {
+		return opts, "", err
+	}
+	if metrics != "" {
+		opts.MetricsHash = digest("Bearer " + metrics)
+	}
+	seen := map[string]bool{}
+	for _, value := range []string{opts.AdminPassword, opts.ViewerPassword, opts.WriteToken, opts.ReadToken, metrics} {
+		if value == "" {
+			continue
+		}
+		if seen[value] {
+			return opts, "", errors.New("use distinct account passwords and tokens")
+		}
+		seen[value] = true
+	}
+	return opts, path, nil
+}
