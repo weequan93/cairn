@@ -184,6 +184,22 @@ func TestSuspendedTenantBlocksSessionAndToken(t *testing.T) {
 	}
 }
 
+func TestPlatformAdminCanRecoverSuspendedDefaultTenant(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a, c := adminApp(t, s)
+	if _, err := s.catalog.Exec("UPDATE tenants SET status='suspended' WHERE id='tenant_default'"); err != nil {
+		t.Fatal(err)
+	}
+	// The platform administrator retains the lifecycle recovery path.
+	updated := c.request("PUT", "tenants/tenant_default", map[string]string{"status": "active"})
+	if updated["status"] != "active" {
+		t.Fatal(updated)
+	}
+	if err := a.requireActiveTenant(principal{TenantID: "tenant_default", PlatformAdmin: true}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestScopeEveryReader(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	_, c := adminApp(t, s)

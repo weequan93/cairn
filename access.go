@@ -117,7 +117,7 @@ func asPrincipal(ctx context.Context, p principal) context.Context {
 }
 
 func (a *application) requireActiveTenant(p principal) error {
-	if p.TenantID == "" {
+	if p.TenantID == "" || p.PlatformAdmin {
 		return nil
 	}
 	var status string
