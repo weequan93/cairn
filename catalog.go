@@ -567,7 +567,7 @@ func (s *store) install(id string, m manifest, old []part, extra ...func(*sql.Tx
 		}
 		now := time.Now().UnixMilli()
 		for _, p := range old {
-			r, err := tx.Exec("UPDATE files SET retired_at=?,replacement=? WHERE path=? AND retired_at=0", now, id, p.Path)
+			r, err := tx.Exec("UPDATE files SET retired_at=?,replacement=? WHERE path=? AND tenant_id=? AND retired_at=0", now, id, p.Path, tenantOrDefault(p.Tenant))
 			if err != nil {
 				return err
 			}

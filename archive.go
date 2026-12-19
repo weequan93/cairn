@@ -300,7 +300,7 @@ func (s *store) uploadPending(ctx context.Context, limit int) error {
 		}
 		now := time.Now().UnixMilli()
 		s.mu.Lock()
-		_, err := s.catalog.Exec("UPDATE files SET uploaded_at=? WHERE path=? AND retired_at=0", now, p.Path)
+		_, err := s.catalog.Exec("UPDATE files SET uploaded_at=? WHERE path=? AND tenant_id=? AND retired_at=0", now, p.Path, tenantOrDefault(p.Tenant))
 		if err == nil {
 			for i := range s.files {
 				if s.files[i].Path == p.Path {

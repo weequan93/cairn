@@ -392,11 +392,11 @@ func (s *store) removeRetired(ctx context.Context, p part) error {
 		if _, err := tx.Exec("DELETE FROM deletion_files WHERE path=? AND EXISTS (SELECT 1 FROM files f WHERE f.path=deletion_files.path AND f.tenant_id=deletion_files.tenant_id)", p.Path); err != nil {
 			return err
 		}
-		if _, err := tx.Exec("DELETE FROM files WHERE path=? AND retired_at>0", p.Path); err != nil {
+		if _, err := tx.Exec("DELETE FROM files WHERE path=? AND tenant_id=? AND retired_at>0", p.Path, tenantOrDefault(p.Tenant)); err != nil {
 			return err
 		}
 		if remaining == 0 {
-			if _, err := tx.Exec("DELETE FROM segments WHERE id=?", seg); err != nil {
+			if _, err := tx.Exec("DELETE FROM segments WHERE id=? AND tenant_id=?", seg, tenantOrDefault(p.Tenant)); err != nil {
 				return err
 			}
 		}
