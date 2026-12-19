@@ -21,6 +21,7 @@ type keySpec struct {
 	SinceDays int        `json:"since_days"`
 	Rate      int        `json:"rate_limit"`
 	Expires   *time.Time `json:"expires_at,omitempty"`
+	TenantID  string     `json:"-"`
 }
 
 type apiKey struct {
@@ -151,9 +152,12 @@ func scanKey(row scanner) (apiKey, error) {
 	return k, nil
 }
 
-func (a *application) keyBy(field, value string) (apiKey, error) {
+func (a *application) keyBy(field, value string, tenant ...string) (apiKey, error) {
 	if field != "id" && field != "hash" {
 		return apiKey{}, errors.New("unsupported key lookup")
+	}
+	if field == "id" && len(tenant) > 0 && tenant[0] != "" {
+		return scanKey(a.catalog.QueryRow("SELECT "+keyFields+" FROM api_keys WHERE "+field+"=? AND tenant_id=?", value, tenant[0]))
 	}
 	return scanKey(a.catalog.QueryRow("SELECT "+keyFields+" FROM api_keys WHERE "+field+"=?", value))
 }
@@ -171,7 +175,10 @@ func issueKey(tx *sql.Tx, in keySpec, source, old string) (apiKey, string, error
 		prefix = "cairn_h_"
 	}
 	secret := prefix + randomText(32)
-	k := apiKey{keySpec: in, ID: newID("key"), TenantID: "tenant_default", Prefix: secret[:12], Last4: secret[len(secret)-4:], SourceID: source, RotatedFrom: old, Status: "active", Created: time.Now().UTC()}
+	if in.TenantID == "" {
+		in.TenantID = "tenant_default"
+	}
+	k := apiKey{keySpec: in, ID: newID("key"), TenantID: in.TenantID, Prefix: secret[:12], Last4: secret[len(secret)-4:], SourceID: source, RotatedFrom: old, Status: "active", Created: time.Now().UTC()}
 	services, err := json.Marshal(k.Services)
 	if err != nil {
 		return apiKey{}, "", err
@@ -186,6 +193,7 @@ func (a *application) createKey(_ http.ResponseWriter, r *http.Request) (any, er
 	if err := bodyJSON(r, &in); err != nil {
 		return nil, err
 	}
+	in.TenantID = identity(r.Context()).TenantID
 	var out any
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
 		k, secret, err := issueKey(tx, in, "", "")
@@ -214,15 +222,17 @@ func (a *application) rotateKey(_ http.ResponseWriter, r *http.Request) (any, er
 		return nil, invalid("Confirm rotation and choose 0 to 720 grace hours")
 	}
 	id := r.PathValue("id")
+	tenant := identity(r.Context()).TenantID
 	var out any
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
-		k, err := scanKey(tx.QueryRow("SELECT "+keyFields+" FROM api_keys WHERE id=?", id))
+		k, err := scanKey(tx.QueryRow("SELECT "+keyFields+" FROM api_keys WHERE id=? AND tenant_id=?", id, tenant))
 		if err != nil {
 			return err
 		}
 		if k.Status != "active" {
 			return invalid("Only active keys can be rotated")
 		}
+		k.keySpec.TenantID = k.TenantID
 		replacement, secret, err := issueKey(tx, k.keySpec, k.SourceID, k.ID)
 		if err != nil {
 			return err
@@ -231,7 +241,7 @@ func (a *application) rotateKey(_ http.ResponseWriter, r *http.Request) (any, er
 		if k.Expires != nil && k.Expires.Before(until) {
 			until = *k.Expires
 		}
-		if _, err = tx.Exec("UPDATE api_keys SET grace_until=? WHERE id=?", until.UnixMilli(), id); err != nil {
+		if _, err = tx.Exec("UPDATE api_keys SET grace_until=? WHERE id=? AND tenant_id=?", until.UnixMilli(), id, tenant); err != nil {
 			return err
 		}
 		if k.SourceID != "" {
@@ -263,8 +273,9 @@ func (a *application) revokeKey(_ http.ResponseWriter, r *http.Request) (any, er
 		return nil, err
 	}
 	id := r.PathValue("id")
+	tenant := identity(r.Context()).TenantID
 	return map[string]bool{"revoked": true}, inTx(a.catalog, func(tx *sql.Tx) error {
-		res, err := tx.Exec("UPDATE api_keys SET revoked_at=? WHERE id=? AND revoked_at=0", time.Now().UnixMilli(), id)
+		res, err := tx.Exec("UPDATE api_keys SET revoked_at=? WHERE id=? AND tenant_id=? AND revoked_at=0", time.Now().UnixMilli(), id, tenant)
 		if err != nil {
 			return err
 		}
@@ -312,7 +323,8 @@ func (a *application) keys(_ http.ResponseWriter, r *http.Request) (any, error) 
 		return nil, err
 	}
 	kind := r.URL.Query().Get("type")
-	rows, err := a.catalog.Query("SELECT "+keyFields+" FROM api_keys WHERE (?='' OR type=?) ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?", kind, kind, limit+1, offset)
+	tenant := identity(r.Context()).TenantID
+	rows, err := a.catalog.Query("SELECT "+keyFields+" FROM api_keys WHERE tenant_id=? AND (?='' OR type=?) ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?", tenant, kind, kind, limit+1, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -329,11 +341,11 @@ func (a *application) keys(_ http.ResponseWriter, r *http.Request) (any, error) 
 }
 
 func (a *application) keyUsage(_ http.ResponseWriter, r *http.Request) (any, error) {
-	k, err := a.keyBy("id", r.PathValue("id"))
+	k, err := a.keyBy("id", r.PathValue("id"), identity(r.Context()).TenantID)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := a.catalog.Query(`SELECT source_ip,SUM(calls),max(minute) FROM key_usage WHERE key_id=? AND minute>? GROUP BY source_ip ORDER BY 2 DESC LIMIT 100`, k.ID, time.Now().Unix()/60-1440)
+	rows, err := a.catalog.Query(`SELECT source_ip,SUM(calls),max(minute) FROM key_usage WHERE tenant_id=? AND key_id=? AND minute>? GROUP BY source_ip ORDER BY 2 DESC LIMIT 100`, identity(r.Context()).TenantID, k.ID, time.Now().Unix()/60-1440)
 	if err != nil {
 		return nil, err
 	}
@@ -373,7 +385,7 @@ func (a *application) keyLimit(_ http.ResponseWriter, r *http.Request) (any, err
 		if len(k.Origins) > 0 && in.Rate > 120 {
 			return invalid("Browser keys allow at most 120 requests per minute")
 		}
-		if _, err = tx.Exec("UPDATE api_keys SET rate_limit=? WHERE id=?", in.Rate, k.ID); err != nil {
+		if _, err = tx.Exec("UPDATE api_keys SET rate_limit=? WHERE id=? AND tenant_id=?", in.Rate, k.ID, identity(r.Context()).TenantID); err != nil {
 			return err
 		}
 		return logAction(tx, identity(r.Context()), "key_limit", id, fmt.Sprintf("%d to %d requests per minute", k.Rate, in.Rate))

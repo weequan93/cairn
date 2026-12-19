@@ -86,15 +86,15 @@ func (a *application) overview(_ http.ResponseWriter, r *http.Request) (any, err
 		count += p.Rows
 		errors += p.Errors
 	}
-	src, err := a.sourcePage(6, 0)
+	src, err := a.sourcePage(identity(r.Context()).TenantID, 6, 0)
 	if err != nil {
 		return nil, err
 	}
 	var total, online int
 	now := time.Now()
 	err = a.catalog.QueryRow(`SELECT count(*),count(*) FILTER (WHERE s.last_seen_at>=? AND k.revoked_at=0
- AND (k.expires_at=0 OR k.expires_at>?)) FROM sources s LEFT JOIN api_keys k ON k.id=s.token_id`,
-		now.Add(-15*time.Minute).UnixMilli(), now.UnixMilli()).Scan(&total, &online)
+ AND (k.expires_at=0 OR k.expires_at>?)) FROM sources s LEFT JOIN api_keys k ON k.id=s.token_id
+ WHERE s.tenant_id=?`, now.Add(-15*time.Minute).UnixMilli(), now.UnixMilli(), identity(r.Context()).TenantID).Scan(&total, &online)
 	if err != nil {
 		return nil, err
 	}
@@ -118,12 +118,12 @@ func (a *application) overview(_ http.ResponseWriter, r *http.Request) (any, err
 }
 
 func (a *application) services(_ http.ResponseWriter, r *http.Request) (any, error) {
-	names, err := a.serviceNames()
+	names, err := a.serviceNames(identity(r.Context()).TenantID)
 	return map[string]any{"services": names}, err
 }
 
-func (a *application) serviceNames() ([]string, error) {
-	rows, err := a.catalog.Query("SELECT DISTINCT service FROM sources UNION SELECT DISTINCT service FROM files WHERE retired_at=0")
+func (a *application) serviceNames(tenant string) ([]string, error) {
+	rows, err := a.catalog.Query("SELECT DISTINCT service FROM sources WHERE tenant_id=? UNION SELECT DISTINCT service FROM files WHERE retired_at=0 AND tenant_id=?", tenant, tenant)
 	if err != nil {
 		return nil, err
 	}

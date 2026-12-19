@@ -74,13 +74,13 @@ func (a *application) createSource(_ http.ResponseWriter, r *http.Request) (any,
 	src := source{sourceSpec: in, ID: newID("src"), Created: time.Now().UTC(), Status: "silent", TokenStatus: "active"}
 	var token string
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
-		k, secret, err := issueKey(tx, keySpec{Name: src.Name + " write", Type: "write", Services: []string{in.Service}, Origins: origins}, src.ID, "")
+		k, secret, err := issueKey(tx, keySpec{Name: src.Name + " write", Type: "write", Services: []string{in.Service}, Origins: origins, TenantID: identity(r.Context()).TenantID}, src.ID, "")
 		if err != nil {
 			return err
 		}
 		src.Token = k.ID
 		token = secret
-		if _, err = tx.Exec("INSERT INTO sources(id,name,scenario,service,env,token_id,created_at,timezone) VALUES(?,?,?,?,?,?,?,?)", src.ID, in.Name, in.Scenario, in.Service, in.Env, k.ID, src.Created.UnixMilli(), in.Timezone); err != nil {
+		if _, err = tx.Exec("INSERT INTO sources(id,tenant_id,name,scenario,service,env,token_id,created_at,timezone) VALUES(?,?,?,?,?,?,?,?,?)", src.ID, identity(r.Context()).TenantID, in.Name, in.Scenario, in.Service, in.Env, k.ID, src.Created.UnixMilli(), in.Timezone); err != nil {
 			return conflict(err, "Source")
 		}
 		p := identity(r.Context())
@@ -107,8 +107,9 @@ func (a *application) sourceZone(_ http.ResponseWriter, r *http.Request) (any, e
 		return nil, err
 	}
 	id := r.PathValue("id")
+	tenant := identity(r.Context()).TenantID
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
-		result, err := tx.Exec("UPDATE sources SET timezone=? WHERE id=? AND timezone=?", in.Timezone, id, in.Previous)
+		result, err := tx.Exec("UPDATE sources SET timezone=? WHERE id=? AND tenant_id=? AND timezone=?", in.Timezone, id, tenant, in.Previous)
 		if err != nil {
 			return err
 		}
@@ -127,10 +128,11 @@ func (a *application) reissueSource(_ http.ResponseWriter, r *http.Request) (any
 		return nil, err
 	}
 	id := r.PathValue("id")
+	tenant := identity(r.Context()).TenantID
 	var out any
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
 		var token, service, scenario string
-		if err := tx.QueryRow("SELECT token_id,service,scenario FROM sources WHERE id=?", id).Scan(&token, &service, &scenario); err != nil {
+		if err := tx.QueryRow("SELECT token_id,service,scenario FROM sources WHERE id=? AND tenant_id=?", id, tenant).Scan(&token, &service, &scenario); err != nil {
 			return err
 		}
 		old, err := scanKey(tx.QueryRow("SELECT "+keyFields+" FROM api_keys WHERE id=?", token))
@@ -163,15 +165,16 @@ func (a *application) deleteSource(_ http.ResponseWriter, r *http.Request) (any,
 	}
 	id := r.PathValue("id")
 	p := identity(r.Context())
+	tenant := p.TenantID
 	return map[string]bool{"removed": true}, inTx(a.catalog, func(tx *sql.Tx) error {
-		res, err := tx.Exec("DELETE FROM sources WHERE id=?", id)
+		res, err := tx.Exec("DELETE FROM sources WHERE id=? AND tenant_id=?", id, tenant)
 		if err != nil {
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			return missing()
 		}
-		rows, err := tx.Query("SELECT id FROM api_keys WHERE source_id=? AND revoked_at=0", id)
+		rows, err := tx.Query("SELECT id FROM api_keys WHERE source_id=? AND tenant_id=? AND revoked_at=0", id, tenant)
 		if err != nil {
 			return err
 		}
@@ -188,7 +191,7 @@ func (a *application) deleteSource(_ http.ResponseWriter, r *http.Request) (any,
 			return err
 		}
 		rows.Close()
-		if _, err = tx.Exec("UPDATE api_keys SET revoked_at=? WHERE source_id=? AND revoked_at=0", time.Now().UnixMilli(), id); err != nil {
+		if _, err = tx.Exec("UPDATE api_keys SET revoked_at=? WHERE source_id=? AND tenant_id=? AND revoked_at=0", time.Now().UnixMilli(), id, tenant); err != nil {
 			return err
 		}
 		for _, key := range ids {
@@ -196,19 +199,19 @@ func (a *application) deleteSource(_ http.ResponseWriter, r *http.Request) (any,
 				return err
 			}
 		}
-		if _, err = tx.Exec("UPDATE parsers SET active_version=0 WHERE source_id=?", id); err != nil {
+		if _, err = tx.Exec("UPDATE parsers SET active_version=0 WHERE source_id=? AND tenant_id=?", id, tenant); err != nil {
 			return err
 		}
 		return logAction(tx, p, "source_delete", id, "Removed source and revoked all bound keys")
 	})
 }
 
-func (a *application) sourcePage(limit, offset int) ([]source, error) {
+func (a *application) sourcePage(tenant string, limit, offset int) ([]source, error) {
 	rows, err := a.catalog.Query(`SELECT s.id,s.name,s.scenario,s.service,s.env,s.token_id,s.created_at,s.last_seen_at,COALESCE(sum(t.accepted),0),COALESCE(sum(t.failed),0),
  s.timezone,CASE WHEN k.id IS NULL OR k.revoked_at!=0 THEN 'revoked' WHEN k.expires_at>0 AND k.expires_at<=? THEN 'expired' ELSE 'active' END,
  coalesce(json_extract(k.origins,'$[0]'),'')
  FROM sources s LEFT JOIN api_keys k ON k.id=s.token_id LEFT JOIN traffic t ON t.source_id=s.id AND t.minute>?
- GROUP BY s.id ORDER BY s.created_at DESC,s.id LIMIT ? OFFSET ?`, time.Now().UnixMilli(), time.Now().Unix()/60-1440, limit, offset)
+ WHERE s.tenant_id=? GROUP BY s.id ORDER BY s.created_at DESC,s.id LIMIT ? OFFSET ?`, time.Now().UnixMilli(), time.Now().Unix()/60-1440, tenant, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -241,14 +244,14 @@ func (a *application) sources(_ http.ResponseWriter, r *http.Request) (any, erro
 	if err != nil {
 		return nil, err
 	}
-	items, err := a.sourcePage(limit+1, offset)
+	items, err := a.sourcePage(identity(r.Context()).TenantID, limit+1, offset)
 	return page(items, limit, offset), err
 }
 
 func (a *application) firstLog(_ http.ResponseWriter, r *http.Request) (any, error) {
 	var first int64
 	var logID, service string
-	if err := a.catalog.QueryRow("SELECT first_at, first_log,service FROM sources WHERE id=?", r.PathValue("id")).Scan(&first, &logID, &service); err != nil {
+	if err := a.catalog.QueryRow("SELECT first_at, first_log,service FROM sources WHERE id=? AND tenant_id=?", r.PathValue("id"), identity(r.Context()).TenantID).Scan(&first, &logID, &service); err != nil {
 		return nil, err
 	}
 	result := map[string]any{"received": first > 0, "received_at": timestamp(first)}

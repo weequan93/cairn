@@ -156,7 +156,7 @@ func (a *application) suggestFilters(_ http.ResponseWriter, r *http.Request) (an
 	if strings.TrimSpace(in.Text) == "" || len(in.Text) > 2048 {
 		return nil, invalid("Use a short question")
 	}
-	names, err := a.serviceNames()
+	names, err := a.serviceNames(identity(r.Context()).TenantID)
 	if err != nil {
 		return nil, err
 	}
