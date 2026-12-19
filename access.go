@@ -113,6 +113,23 @@ func identity(ctx context.Context) principal {
 func asPrincipal(ctx context.Context, p principal) context.Context {
 	return context.WithValue(ctx, principalKey{}, p)
 }
+
+func (a *application) requireActiveTenant(p principal) error {
+	if p.TenantID == "" {
+		return nil
+	}
+	var status string
+	if err := a.catalog.QueryRow("SELECT status FROM tenants WHERE id=?", p.TenantID).Scan(&status); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return failure(403, "TENANT_NOT_FOUND", "Tenant is unavailable", "Choose an active tenant.")
+		}
+		return err
+	}
+	if status != "active" {
+		return failure(403, "TENANT_SUSPENDED", "Tenant is suspended", "Contact a tenant administrator.")
+	}
+	return nil
+}
 func randomText(n int) string {
 	b := make([]byte, n)
 	rand.Read(b)
@@ -339,7 +356,11 @@ func (a *application) checkSession(r *http.Request, admin bool) (principal, erro
 	if tenant == "" {
 		tenant = "tenant_default"
 	}
-	return principal{ID: sess.role, Type: sess.role, TenantID: tenant, IP: ipOf(r.RemoteAddr), CSRF: sess.csrf}, nil
+	p := principal{ID: sess.role, Type: sess.role, TenantID: tenant, IP: ipOf(r.RemoteAddr), CSRF: sess.csrf}
+	if err := a.requireActiveTenant(p); err != nil {
+		return principal{}, err
+	}
+	return p, nil
 }
 
 type endpoint func(http.ResponseWriter, *http.Request) (any, error)
@@ -420,6 +441,9 @@ func (a *application) verifyRequest(token, kind, ip string, request *http.Reques
 	}
 	if p.Type != kind && !(kind == "query" && (p.Type == "ai_read" || p.Type == "human_read")) {
 		return principal{}, denied
+	}
+	if err := a.requireActiveTenant(p); err != nil {
+		return principal{}, err
 	}
 	if !p.Browser && request != nil && crossOrigin.Check(request) != nil {
 		return principal{}, forbidden()

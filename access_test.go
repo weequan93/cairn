@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -139,6 +140,9 @@ func TestSessionAndKeys(t *testing.T) {
 func TestOwnerSessionHasAdminAccess(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	a := newApplication(s, appOptions{})
+	if _, err := s.catalog.Exec("INSERT INTO tenants(id,name,status,created_at) VALUES('tenant_custom','Custom','active',?)", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
 	sid := randomText(32)
 	a.sessions[digest(sid)] = &session{role: "owner", tenant: "tenant_custom", csrf: "csrf", issued: time.Now(), used: time.Now()}
 	r := httptest.NewRequest("GET", "http://127.0.0.1/api/v1/usage", nil)
@@ -146,6 +150,37 @@ func TestOwnerSessionHasAdminAccess(t *testing.T) {
 	p, err := a.checkSession(r, true)
 	if err != nil || p.Type != "owner" || p.TenantID != "tenant_custom" {
 		t.Fatalf("owner rejected: %#v %v", p, err)
+	}
+}
+
+func TestSuspendedTenantBlocksSessionAndToken(t *testing.T) {
+
+	s := testStore(t, t.TempDir())
+	a, c := adminApp(t, s)
+	c.request("POST", "tenants", tenantRecord{ID: "tenant_paused", Name: "Paused", Status: "active"})
+	if _, err := s.catalog.Exec("UPDATE tenants SET status='suspended' WHERE id='tenant_paused'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.requireActiveTenant(principal{TenantID: "tenant_paused"}); err == nil || !strings.Contains(err.Error(), "TENANT_SUSPENDED") {
+		t.Fatalf("expected suspended tenant error, got %v", err)
+	}
+	var secret string
+	if err := inTx(s.catalog, func(tx *sql.Tx) error {
+		_, value, err := issueKey(tx, keySpec{Name: "paused", Type: "write", TenantID: "tenant_paused"}, "", "")
+		secret = value
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.verify(secret, "write", "test"); err == nil || !strings.Contains(err.Error(), "TENANT_SUSPENDED") {
+		t.Fatalf("expected suspended token error, got %v", err)
+	}
+	sid := randomText(32)
+	a.sessions[digest(sid)] = &session{role: "owner", tenant: "tenant_paused", csrf: "csrf", issued: time.Now(), used: time.Now()}
+	r := httptest.NewRequest("GET", "http://127.0.0.1/api/v1/session", nil)
+	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: sid})
+	if _, err := a.checkSession(r, false); err == nil || !strings.Contains(err.Error(), "TENANT_SUSPENDED") {
+		t.Fatalf("expected suspended session error, got %v", err)
 	}
 }
 
