@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"slices"
 	"time"
@@ -57,24 +58,39 @@ type usageMonth struct {
 }
 
 func (s *store) usageSummary() (usage, error) {
+	return s.usageSummaryTenant("tenant_default")
+}
+
+func (s *store) usageSummaryTenant(tenant string) (usage, error) {
 	out := usage{}
 	if err := s.setting("price", &out.Price); err != nil {
 		return out, err
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	for _, p := range s.files {
+	rows, err := s.catalog.Query("SELECT metadata FROM files WHERE tenant_id=? AND retired_at=0", tenant)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return out, err
+		}
+		var p part
+		if err := json.Unmarshal([]byte(raw), &p); err != nil {
+			return out, err
+		}
 		out.Files++
 		out.Rows += int64(p.Rows - len(s.hidden[p.Path]))
 		out.Raw += p.RawBytes
 		out.Compressed += p.totalBytes()
 	}
 	out.Estimate = float64(out.Compressed) / 1e9 * out.Price
-	return out, nil
+	return out, rows.Err()
 }
 
 func (a *application) usageInfo(_ http.ResponseWriter, r *http.Request) (any, error) {
-	out, err := a.usageSummary()
+	out, err := a.usageSummaryTenant(identity(r.Context()).TenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +148,7 @@ func (a *application) overview(_ http.ResponseWriter, r *http.Request) (any, err
 	if err != nil {
 		return nil, err
 	}
-	usage, err := a.usageSummary()
+	usage, err := a.usageSummaryTenant(identity(r.Context()).TenantID)
 	if err != nil {
 		return nil, err
 	}
