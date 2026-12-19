@@ -1,0 +1,39 @@
+package main
+
+import (
+	"testing"
+	"time"
+)
+
+func TestTenantAlertRulesAndEvaluation(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a, c := adminApp(t, s)
+	rule := c.request("POST", "alerts", alertRule{
+		Name: "ingest volume", Metric: "ingest_events", WindowMinutes: 10,
+		Threshold: 3, Recovery: 1, CooldownMinutes: 5, Severity: "critical",
+	})
+	id := rule["id"].(string)
+	listed := c.request("GET", "alerts", nil)
+	items := listed["items"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["id"] != id {
+		t.Fatalf("unexpected alert list: %#v", listed)
+	}
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	if err := s.recordUsage("tenant_default", "ingest_events", 3, "test"); err != nil {
+		t.Fatal(err)
+	}
+	state, value, err := a.evaluateAlert("tenant_default", id, now.Add(time.Second))
+	if err != nil || state != "firing" || value != 3 {
+		t.Fatalf("firing evaluation: state=%s value=%d err=%v", state, value, err)
+	}
+	if err := s.catalog.QueryRow("SELECT tenant_id,state FROM alert_events WHERE rule_id=?", id).Scan(new(string), new(string)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.catalog.Exec("DELETE FROM usage_events WHERE tenant_id=?", "tenant_default"); err != nil {
+		t.Fatal(err)
+	}
+	state, value, err = a.evaluateAlert("tenant_default", id, now.Add(2*time.Second))
+	if err != nil || state != "resolved" || value != 0 {
+		t.Fatalf("resolved evaluation: state=%s value=%d err=%v", state, value, err)
+	}
+}

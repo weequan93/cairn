@@ -19,8 +19,12 @@ type auditRecord struct {
 }
 
 func (s *store) auditPage(r *http.Request, limit int, before int64) ([]auditRecord, error) {
-	clauses := []string{"id < ?"}
-	args := []any{before}
+	tenant := "tenant_default"
+	if r != nil {
+		tenant = identity(r.Context()).TenantID
+	}
+	clauses := []string{"tenant_id = ?", "id < ?"}
+	args := []any{tenant, before}
 	if r != nil {
 		q := r.URL.Query()
 		for _, field := range []string{"from", "to"} {

@@ -90,4 +90,18 @@ CREATE TABLE IF NOT EXISTS usage_events (
     source TEXT NOT NULL, UNIQUE(tenant_id, occurred_at, metric, source)
 );
 CREATE INDEX IF NOT EXISTS usage_by_tenant_time ON usage_events(tenant_id, occurred_at, metric);
+CREATE TABLE IF NOT EXISTS alert_rules (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id),
+    name TEXT NOT NULL, metric TEXT NOT NULL, window_minutes INTEGER NOT NULL,
+    threshold INTEGER NOT NULL, recovery INTEGER NOT NULL DEFAULT 0,
+    cooldown_minutes INTEGER NOT NULL DEFAULT 15, severity TEXT NOT NULL DEFAULT 'warning',
+    enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, UNIQUE(tenant_id,name)
+);
+CREATE TABLE IF NOT EXISTS alert_events (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id),
+    rule_id TEXT NOT NULL REFERENCES alert_rules(id), state TEXT NOT NULL,
+    value INTEGER NOT NULL, occurred_at INTEGER NOT NULL, detail TEXT NOT NULL DEFAULT '',
+    UNIQUE(tenant_id,rule_id,state,occurred_at)
+);
+CREATE INDEX IF NOT EXISTS alerts_by_tenant ON alert_rules(tenant_id,enabled);
 PRAGMA user_version = 7;

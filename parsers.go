@@ -93,8 +93,8 @@ func (a *application) parserPreview(_ http.ResponseWriter, r *http.Request) (any
 }
 
 const parserFields = `SELECT p.id,p.name,p.service,p.source_id,p.current_version,p.active_version,p.updated_at,v.spec,v.tested,v.passed,
- COALESCE((SELECT SUM(accepted) FROM parser_traffic WHERE parser_id=p.id AND minute>unixepoch()/60-1440),0),
- COALESCE((SELECT SUM(failed) FROM parser_traffic WHERE parser_id=p.id AND minute>unixepoch()/60-1440),0)
+ COALESCE((SELECT SUM(accepted) FROM parser_traffic WHERE parser_id=p.id AND tenant_id=p.tenant_id AND minute>unixepoch()/60-1440),0),
+ COALESCE((SELECT SUM(failed) FROM parser_traffic WHERE parser_id=p.id AND tenant_id=p.tenant_id AND minute>unixepoch()/60-1440),0)
  FROM parsers p JOIN parser_versions v ON v.parser_id=p.id AND v.version=p.current_version `
 
 func parserPassed(tested, passed int) bool { return tested > 0 && passed*100 >= 95*tested }
@@ -115,13 +115,14 @@ func scanParser(row scanner) (parserItem, error) {
 }
 
 func (a *application) parsers(_ http.ResponseWriter, r *http.Request) (any, error) {
+	tenant := identity(r.Context()).TenantID
 	id := r.PathValue("id")
 	if id != "" {
-		current, err := scanParser(a.catalog.QueryRow(parserFields+" WHERE p.id=?", id))
+		current, err := scanParser(a.catalog.QueryRow(parserFields+" WHERE p.id=? AND p.tenant_id=?", id, tenant))
 		if err != nil {
 			return nil, err
 		}
-		rows, err := a.catalog.Query("SELECT version,spec,created_at,tested,passed FROM parser_versions WHERE parser_id=? ORDER BY version DESC", id)
+		rows, err := a.catalog.Query("SELECT v.version,v.spec,v.created_at,v.tested,v.passed FROM parser_versions v JOIN parsers p ON p.id=v.parser_id WHERE v.parser_id=? AND p.tenant_id=? ORDER BY v.version DESC", id, tenant)
 		if err != nil {
 			return nil, err
 		}
@@ -142,7 +143,7 @@ func (a *application) parsers(_ http.ResponseWriter, r *http.Request) (any, erro
 	if err != nil {
 		return nil, err
 	}
-	rows, err := a.catalog.Query(parserFields+" ORDER BY p.updated_at DESC,p.id LIMIT ? OFFSET ?", limit+1, offset)
+	rows, err := a.catalog.Query(parserFields+" WHERE p.tenant_id=? ORDER BY p.updated_at DESC,p.id LIMIT ? OFFSET ?", tenant, limit+1, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -178,25 +179,25 @@ func (a *application) saveParser(_ http.ResponseWriter, r *http.Request) (any, e
 	item := parserItem{parserDraft: in, ID: r.PathValue("id"), Version: 1, Updated: time.Now().UTC()}
 	err = inTx(a.catalog, func(tx *sql.Tx) error {
 		if item.Source != "" {
-			if err := tx.QueryRow("SELECT service FROM sources WHERE id=?", item.Source).Scan(&item.Service); err != nil {
+			if err := tx.QueryRow("SELECT service FROM sources WHERE id=? AND tenant_id=?", item.Source, actor.TenantID).Scan(&item.Service); err != nil {
 				return err
 			}
 		}
 		if item.ID == "" {
 			item.ID = newID("par")
-			if _, err := tx.Exec("INSERT INTO parsers(id,name,service,source_id,current_version,updated_at) VALUES(?,?,?,?,1,?)", item.ID, item.Name, item.Service, item.Source, item.Updated.UnixMilli()); err != nil {
+			if _, err := tx.Exec("INSERT INTO parsers(id,tenant_id,name,service,source_id,current_version,updated_at) VALUES(?,?,?,?,?,1,?)", item.ID, actor.TenantID, item.Name, item.Service, item.Source, item.Updated.UnixMilli()); err != nil {
 				return conflict(err, "Parser")
 			}
 		} else {
 			var service, source string
-			if err := tx.QueryRow("SELECT service,source_id,current_version,active_version FROM parsers WHERE id=?", item.ID).Scan(&service, &source, &item.Version, &item.Active); err != nil {
+			if err := tx.QueryRow("SELECT service,source_id,current_version,active_version FROM parsers WHERE id=? AND tenant_id=?", item.ID, actor.TenantID).Scan(&service, &source, &item.Version, &item.Active); err != nil {
 				return err
 			}
 			if item.Service != service || item.Source != source {
 				return invalid("Create a separate parser for another binding")
 			}
 			item.Version++
-			if _, err := tx.Exec("UPDATE parsers SET current_version=?,name=?,updated_at=? WHERE id=?", item.Version, item.Name, item.Updated.UnixMilli(), item.ID); err != nil {
+			if _, err := tx.Exec("UPDATE parsers SET current_version=?,name=?,updated_at=? WHERE id=? AND tenant_id=?", item.Version, item.Name, item.Updated.UnixMilli(), item.ID, actor.TenantID); err != nil {
 				return conflict(err, "Parser")
 			}
 		}
@@ -214,7 +215,7 @@ func (a *application) removeParser(_ http.ResponseWriter, r *http.Request) (any,
 	}
 	id := r.PathValue("id")
 	return map[string]any{"deleted": true}, inTx(a.catalog, func(tx *sql.Tx) error {
-		result, err := tx.Exec("DELETE FROM parsers WHERE id=?", id)
+		result, err := tx.Exec("DELETE FROM parsers WHERE id=? AND tenant_id=?", id, identity(r.Context()).TenantID)
 		if err != nil {
 			return err
 		}
@@ -277,7 +278,7 @@ func (a *application) changeParser(_ http.ResponseWriter, r *http.Request) (any,
 	}
 	active := 0
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
-		p, err := scanParser(tx.QueryRow(parserFields+"WHERE p.id=?", id))
+		p, err := scanParser(tx.QueryRow(parserFields+"WHERE p.id=? AND p.tenant_id=?", id, identity(r.Context()).TenantID))
 		if err != nil {
 			return err
 		}
@@ -294,7 +295,7 @@ func (a *application) changeParser(_ http.ResponseWriter, r *http.Request) (any,
 		case "rollback":
 			active = in.Version
 			if active == 0 {
-				if err = tx.QueryRow("SELECT coalesce(max(version),0) FROM parser_versions WHERE parser_id=? AND version<? AND tested>0 AND passed*100>=95*tested", id, p.Active).Scan(&active); err != nil {
+				if err = tx.QueryRow("SELECT coalesce(max(version),0) FROM parser_versions v JOIN parsers p ON p.id=v.parser_id WHERE v.parser_id=? AND p.tenant_id=? AND v.version<? AND v.tested>0 AND v.passed*100>=95*v.tested", id, identity(r.Context()).TenantID, p.Active).Scan(&active); err != nil {
 					return err
 				}
 			}
@@ -302,7 +303,7 @@ func (a *application) changeParser(_ http.ResponseWriter, r *http.Request) (any,
 				return invalid("Choose a previous passing version")
 			}
 			var tested, passed int
-			if err = tx.QueryRow("SELECT tested,passed FROM parser_versions WHERE parser_id=? AND version=?", id, active).Scan(&tested, &passed); err != nil {
+			if err = tx.QueryRow("SELECT v.tested,v.passed FROM parser_versions v JOIN parsers p ON p.id=v.parser_id WHERE v.parser_id=? AND p.tenant_id=? AND v.version=?", id, identity(r.Context()).TenantID, active).Scan(&tested, &passed); err != nil {
 				return err
 			}
 			if !parserPassed(tested, passed) {
@@ -313,7 +314,7 @@ func (a *application) changeParser(_ http.ResponseWriter, r *http.Request) (any,
 		}
 		if active > 0 {
 			var busy bool
-			if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM parsers WHERE id<>? AND active_version<>0 AND source_id=? AND service=?)", id, p.Source, p.Service).Scan(&busy); err != nil {
+			if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM parsers WHERE id<>? AND tenant_id=? AND active_version<>0 AND source_id=? AND service=?)", id, identity(r.Context()).TenantID, p.Source, p.Service).Scan(&busy); err != nil {
 				return err
 			}
 			if busy {
@@ -321,7 +322,7 @@ func (a *application) changeParser(_ http.ResponseWriter, r *http.Request) (any,
 			}
 			if p.Source != "" {
 				var exists bool
-				if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM sources WHERE id=?)", p.Source).Scan(&exists); err != nil {
+				if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM sources WHERE id=? AND tenant_id=?)", p.Source, identity(r.Context()).TenantID).Scan(&exists); err != nil {
 					return err
 				}
 				if !exists {
@@ -329,7 +330,7 @@ func (a *application) changeParser(_ http.ResponseWriter, r *http.Request) (any,
 				}
 			}
 		}
-		if _, err = tx.Exec("UPDATE parsers SET active_version=?,updated_at=? WHERE id=?", active, time.Now().UnixMilli(), id); err != nil {
+		if _, err = tx.Exec("UPDATE parsers SET active_version=?,updated_at=? WHERE id=? AND tenant_id=?", active, time.Now().UnixMilli(), id, identity(r.Context()).TenantID); err != nil {
 			return err
 		}
 		return logAction(tx, identity(r.Context()), "parser_"+action, id, fmt.Sprintf("active v%d", active))
@@ -388,14 +389,14 @@ func compareSamples(a, b parserSample) int {
 func (a *application) sourceFailures(_ http.ResponseWriter, r *http.Request) (any, error) {
 	var service string
 	id := r.PathValue("id")
-	if err := a.catalog.QueryRow("SELECT service FROM sources WHERE id=?", id).Scan(&service); err != nil {
+	if err := a.catalog.QueryRow("SELECT service FROM sources WHERE id=? AND tenant_id=?", id, identity(r.Context()).TenantID).Scan(&service); err != nil {
 		return nil, err
 	}
 	samples, err := a.recentSamples(r.Context(), service, id, "", nil)
 	return map[string]any{"items": samples}, err
 }
 func (a *application) parserFailures(_ http.ResponseWriter, r *http.Request) (any, error) {
-	item, err := scanParser(a.catalog.QueryRow(parserFields+"WHERE p.id=?", r.PathValue("id")))
+	item, err := scanParser(a.catalog.QueryRow(parserFields+"WHERE p.id=? AND p.tenant_id=?", r.PathValue("id"), identity(r.Context()).TenantID))
 	if err != nil {
 		return nil, err
 	}

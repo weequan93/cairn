@@ -258,6 +258,9 @@ INSERT OR IGNORE INTO tenants(id,name,created_at) VALUES('tenant_default','Defau
 	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS usage_events(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', occurred_at INTEGER NOT NULL, metric TEXT NOT NULL, quantity INTEGER NOT NULL, source TEXT NOT NULL, UNIQUE(tenant_id, occurred_at, metric, source)); CREATE INDEX IF NOT EXISTS usage_by_tenant_time ON usage_events(tenant_id, occurred_at, metric)`); err != nil {
 		return err
 	}
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS alert_rules(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', name TEXT NOT NULL, metric TEXT NOT NULL, window_minutes INTEGER NOT NULL, threshold INTEGER NOT NULL, recovery INTEGER NOT NULL DEFAULT 0, cooldown_minutes INTEGER NOT NULL DEFAULT 15, severity TEXT NOT NULL DEFAULT 'warning', enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, UNIQUE(tenant_id,name)); CREATE TABLE IF NOT EXISTS alert_events(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', rule_id TEXT NOT NULL, state TEXT NOT NULL, value INTEGER NOT NULL, occurred_at INTEGER NOT NULL, detail TEXT NOT NULL DEFAULT '', UNIQUE(tenant_id,rule_id,state,occurred_at)); CREATE INDEX IF NOT EXISTS alerts_by_tenant ON alert_rules(tenant_id,enabled)`); err != nil {
+		return err
+	}
 	if os.IsNotExist(marked) {
 		if err = persist(marker, []byte("Cairn v1\n")); err != nil {
 			return err

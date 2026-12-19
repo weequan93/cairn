@@ -397,7 +397,7 @@ func (a *application) verifyRequest(token, kind, ip string, request *http.Reques
 		}
 		if p.SourceID != "" {
 			var tz string
-			if err = a.catalog.QueryRow("SELECT env,timezone FROM sources WHERE id=?", p.SourceID).Scan(&p.Env, &tz); err != nil {
+			if err = a.catalog.QueryRow("SELECT env,timezone FROM sources WHERE id=? AND tenant_id=?", p.SourceID, p.TenantID).Scan(&p.Env, &tz); err != nil {
 				if errors.Is(err, sql.ErrNoRows) {
 					return principal{}, denied
 				}
