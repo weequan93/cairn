@@ -245,7 +245,7 @@ func (a *application) rotateKey(_ http.ResponseWriter, r *http.Request) (any, er
 			return err
 		}
 		if k.SourceID != "" {
-			if _, err = tx.Exec("UPDATE sources SET token_id=? WHERE id=?", replacement.ID, k.SourceID); err != nil {
+			if _, err = tx.Exec("UPDATE sources SET token_id=? WHERE id=? AND tenant_id=?", replacement.ID, k.SourceID, tenant); err != nil {
 				return err
 			}
 		}

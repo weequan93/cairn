@@ -110,6 +110,23 @@ func TestActiveRulesAreTenantScoped(t *testing.T) {
 	}
 }
 
+func TestParserVersionKeepsTenant(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	if _, err := s.catalog.Exec("INSERT INTO tenants(id,name,status,created_at) VALUES('tenant_other','Other','active',?)", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.catalog.Exec("INSERT INTO parsers(id,tenant_id,name,service,source_id,current_version,active_version,updated_at) VALUES('par_other','tenant_other','other','web','',1,0,?)", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.catalog.Exec("INSERT INTO parser_versions(parser_id,tenant_id,version,spec,created_at) VALUES('par_other','tenant_other',1,?,?)", `{"kind":"logfmt"}`, time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	var tenant string
+	if err := s.catalog.QueryRow("SELECT tenant_id FROM parser_versions WHERE parser_id='par_other'").Scan(&tenant); err != nil || tenant != "tenant_other" {
+		t.Fatal(tenant, err)
+	}
+}
+
 func TestParserTimeZones(t *testing.T) {
 	now := time.Date(2026, 12, 31, 17, 0, 0, 0, time.UTC)
 	for _, tc := range []struct{ zone, input, utc string }{

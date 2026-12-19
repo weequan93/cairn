@@ -201,7 +201,7 @@ func (a *application) saveParser(_ http.ResponseWriter, r *http.Request) (any, e
 				return conflict(err, "Parser")
 			}
 		}
-		if _, err := tx.Exec("INSERT INTO parser_versions(parser_id,version,spec,created_at) VALUES(?,?,?,?)", item.ID, item.Version, string(raw), item.Updated.UnixMilli()); err != nil {
+		if _, err := tx.Exec("INSERT INTO parser_versions(parser_id,tenant_id,version,spec,created_at) VALUES(?,?,?,?,?)", item.ID, actor.TenantID, item.Version, string(raw), item.Updated.UnixMilli()); err != nil {
 			return err
 		}
 		return logAction(tx, actor, "parser_save", item.ID, fmt.Sprintf("%s v%d", item.Name, item.Version))
