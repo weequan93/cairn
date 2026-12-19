@@ -59,3 +59,35 @@ func (a *application) createTenant(_ http.ResponseWriter, r *http.Request) (any,
 	in.CreatedAt = now
 	return in, err
 }
+
+func (a *application) updateTenant(_ http.ResponseWriter, r *http.Request) (any, error) {
+	if p := identity(r.Context()); p.Type != "admin" && p.Type != "owner" {
+		return nil, forbidden()
+	}
+	var in struct {
+		Status string `json:"status"`
+	}
+	if err := bodyJSON(r, &in); err != nil {
+		return nil, err
+	}
+	if in.Status != "active" && in.Status != "suspended" {
+		return nil, invalid("Status must be active or suspended")
+	}
+	id := r.PathValue("id")
+	var out tenantRecord
+	err := inTx(a.catalog, func(tx *sql.Tx) error {
+		var ms int64
+		if err := tx.QueryRow("SELECT name,created_at FROM tenants WHERE id=?", id).Scan(&out.Name, &ms); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("UPDATE tenants SET status=? WHERE id=?", in.Status, id); err != nil {
+			return err
+		}
+		out.ID, out.Status, out.CreatedAt = id, in.Status, time.UnixMilli(ms).UTC()
+		return logAction(tx, identity(r.Context()), "tenant_status_update", id, in.Status)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
