@@ -312,14 +312,21 @@ INSERT OR IGNORE INTO tenant_quotas(tenant_id,updated_at) VALUES('tenant_default
 	}
 	if version > 0 && version < 13 {
 		if err = inTx(db, func(tx *sql.Tx) error {
-			if _, err := tx.Exec(`CREATE TABLE traffic_v13 AS SELECT * FROM traffic;
-CREATE TABLE parser_traffic_v13 AS SELECT * FROM parser_traffic;
+			if _, err := tx.Exec(`CREATE TABLE traffic_v13 (
+ minute INTEGER NOT NULL, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), source_id TEXT NOT NULL,
+ accepted INTEGER NOT NULL, errors INTEGER NOT NULL, failed INTEGER NOT NULL, raw_bytes INTEGER NOT NULL, compressed_bytes INTEGER NOT NULL,
+ PRIMARY KEY(minute,source_id,tenant_id));
+INSERT INTO traffic_v13(minute,tenant_id,source_id,accepted,errors,failed,raw_bytes,compressed_bytes)
+ SELECT minute,COALESCE(tenant_id,'tenant_default'),source_id,accepted,errors,failed,raw_bytes,compressed_bytes FROM traffic;
+CREATE TABLE parser_traffic_v13 (
+ minute INTEGER NOT NULL, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), parser_id TEXT NOT NULL,
+ accepted INTEGER NOT NULL, failed INTEGER NOT NULL, PRIMARY KEY(parser_id,minute,tenant_id));
+INSERT INTO parser_traffic_v13(minute,tenant_id,parser_id,accepted,failed)
+ SELECT minute,COALESCE(tenant_id,'tenant_default'),parser_id,accepted,failed FROM parser_traffic;
 DROP TABLE traffic;
 DROP TABLE parser_traffic;
 ALTER TABLE traffic_v13 RENAME TO traffic;
 ALTER TABLE parser_traffic_v13 RENAME TO parser_traffic;
-CREATE UNIQUE INDEX traffic_tenant_key ON traffic(minute,source_id,tenant_id);
-CREATE UNIQUE INDEX parser_traffic_tenant_key ON parser_traffic(parser_id,minute,tenant_id);
 PRAGMA user_version=13`); err != nil {
 				return err
 			}
