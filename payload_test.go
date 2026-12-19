@@ -189,7 +189,7 @@ func TestLegacyPayloadUpgrade(t *testing.T) {
 	}
 	for _, table := range []string{"segments", "files", "traffic", "parser_traffic", "sources", "api_keys", "key_usage", "parsers", "parser_versions", "deletions", "deletion_files", "audit_log"} {
 		var missing int
-		if err := s.catalog.QueryRow("SELECT count(*) FROM "+table+" WHERE tenant_id IS NULL OR tenant_id != 'tenant_default'").Scan(&missing); err != nil {
+		if err := s.catalog.QueryRow("SELECT count(*) FROM " + table + " WHERE tenant_id IS NULL OR tenant_id != 'tenant_default'").Scan(&missing); err != nil {
 			t.Fatal("tenant migration", table, err)
 		}
 		if missing != 0 {
@@ -215,5 +215,21 @@ func TestLegacyPayloadUpgrade(t *testing.T) {
 	assertRecoveredPayload(t, s, added)
 	if len(s.files) != 1 || len(s.files[0].Blobs) != 1 || !strings.HasSuffix(s.files[0].Blobs[0].Name, packSuffix) {
 		t.Fatal("compaction failed to migrate")
+	}
+}
+
+func TestTenantUsageEvents(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	defer s.close()
+	p := principal{ID: "writer", Type: "write", TenantID: "tenant_default"}
+	if _, err := s.accept(batch{events: []event{{ID: "usage-1", Service: "api", Level: "INFO", Message: "ok", Attributes: `{}`, Timestamp: time.Now().UTC()}}}, p, "usage-key"); err != nil {
+		t.Fatal(err)
+	}
+	var events, bytes int64
+	if err := s.catalog.QueryRow("SELECT COALESCE(SUM(quantity) FILTER (WHERE metric='ingest_events'),0), COALESCE(SUM(quantity) FILTER (WHERE metric='ingest_bytes'),0) FROM usage_events WHERE tenant_id='tenant_default'").Scan(&events, &bytes); err != nil {
+		t.Fatal(err)
+	}
+	if events != 1 || bytes <= 0 {
+		t.Fatalf("usage events = %d, bytes = %d", events, bytes)
 	}
 }

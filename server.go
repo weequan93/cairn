@@ -299,5 +299,11 @@ func (s *store) accept(b batch, p principal, key string) (receipt, error) {
 	}
 	s.stats.duplicates.Add(uint64(rec.Duplicates))
 	s.stats.rejected.Add(uint64(rec.Rejected))
+	if err := s.recordUsage(p.TenantID, "ingest_events", int64(rec.Accepted), "ingest"); err != nil {
+		return receipt{}, failure(500, "USAGE", "Failed to record usage", "Retry the request")
+	}
+	if err := s.recordUsage(p.TenantID, "ingest_bytes", int64(b.size), "ingest"); err != nil {
+		return receipt{}, failure(500, "USAGE", "Failed to record usage", "Retry the request")
+	}
 	return rec, nil
 }

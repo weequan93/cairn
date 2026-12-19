@@ -244,6 +244,9 @@ INSERT OR IGNORE INTO tenants(id,name,created_at) VALUES('tenant_default','Defau
 					}
 				}
 			}
+			if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS usage_events(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', occurred_at INTEGER NOT NULL, metric TEXT NOT NULL, quantity INTEGER NOT NULL, source TEXT NOT NULL, UNIQUE(tenant_id, occurred_at, metric, source)); CREATE INDEX IF NOT EXISTS usage_by_tenant_time ON usage_events(tenant_id, occurred_at, metric)`); err != nil {
+				return err
+			}
 			if _, err := tx.Exec("CREATE INDEX IF NOT EXISTS tenants_by_status ON tenants(status); CREATE INDEX IF NOT EXISTS audit_by_tenant ON audit_log(tenant_id,ts); PRAGMA user_version=7"); err != nil {
 				return err
 			}
@@ -251,6 +254,9 @@ INSERT OR IGNORE INTO tenants(id,name,created_at) VALUES('tenant_default','Defau
 		}); err != nil {
 			return err
 		}
+	}
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS usage_events(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', occurred_at INTEGER NOT NULL, metric TEXT NOT NULL, quantity INTEGER NOT NULL, source TEXT NOT NULL, UNIQUE(tenant_id, occurred_at, metric, source)); CREATE INDEX IF NOT EXISTS usage_by_tenant_time ON usage_events(tenant_id, occurred_at, metric)`); err != nil {
+		return err
 	}
 	if os.IsNotExist(marked) {
 		if err = persist(marker, []byte("Cairn v1\n")); err != nil {

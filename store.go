@@ -550,6 +550,16 @@ func (s *store) auditInvalid(actor principal, caller, tool, status string) error
 	return s.auditQuery(actor, map[string]any{"ts": time.Now().UTC(), "actor": actor.ID, "source_ip": actor.IP, "caller": caller, "tool": tool, "status": status, "scanned_bytes": 0, "took_ms": 0})
 }
 
+func (s *store) recordUsage(tenant, metric string, quantity int64, source string) error {
+	if tenant == "" || quantity == 0 {
+		return nil
+	}
+	_, err := s.catalog.Exec(`INSERT INTO usage_events(id,tenant_id,occurred_at,metric,quantity,source)
+VALUES(?,?,?,?,?,?) ON CONFLICT(tenant_id,occurred_at,metric,source) DO UPDATE SET quantity=quantity+excluded.quantity`,
+		newID("usage"), tenant, time.Now().UTC().UnixMilli(), metric, quantity, source)
+	return err
+}
+
 func (s *store) auditQuery(actor principal, entry map[string]any) error {
 	// A copied token or email in a filter must not survive in either
 	// copy of the request (SQL and nested tool input) or either audit sink.

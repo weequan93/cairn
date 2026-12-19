@@ -84,4 +84,10 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 CREATE INDEX IF NOT EXISTS audit_by_action ON audit_log(action,ts);
 CREATE INDEX IF NOT EXISTS audit_by_actor ON audit_log(actor,ts);
+CREATE TABLE IF NOT EXISTS usage_events (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id),
+    occurred_at INTEGER NOT NULL, metric TEXT NOT NULL, quantity INTEGER NOT NULL,
+    source TEXT NOT NULL, UNIQUE(tenant_id, occurred_at, metric, source)
+);
+CREATE INDEX IF NOT EXISTS usage_by_tenant_time ON usage_events(tenant_id, occurred_at, metric);
 PRAGMA user_version = 7;

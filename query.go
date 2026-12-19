@@ -109,6 +109,11 @@ func (s *store) run(ctx context.Context, caller string, input any) (data any, is
 			data = nil
 			issue = internalError
 		}
+		if actor.TenantID != "" {
+			if usageErr := s.recordUsage(actor.TenantID, "query_calls", 1, caller); usageErr != nil && issue == nil {
+				issue = internalError
+			}
+		}
 	}()
 	var q plan
 	var w *window
