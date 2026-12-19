@@ -375,7 +375,7 @@ func (a *application) keyLimit(_ http.ResponseWriter, r *http.Request) (any, err
 	}
 	id := r.PathValue("id")
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
-		k, err := scanKey(tx.QueryRow("SELECT "+keyFields+" FROM api_keys WHERE id=?", id))
+		k, err := scanKey(tx.QueryRow("SELECT "+keyFields+" FROM api_keys WHERE id=? AND tenant_id=?", id, identity(r.Context()).TenantID))
 		if err != nil {
 			return err
 		}

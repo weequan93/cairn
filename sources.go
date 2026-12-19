@@ -150,7 +150,7 @@ func (a *application) reissueSource(_ http.ResponseWriter, r *http.Request) (any
 		if err != nil {
 			return err
 		}
-		if _, err = tx.Exec("UPDATE sources SET token_id=? WHERE id=?", newKey.ID, id); err != nil {
+		if _, err = tx.Exec("UPDATE sources SET token_id=? WHERE id=? AND tenant_id=?", newKey.ID, id, tenant); err != nil {
 			return err
 		}
 		out = map[string]any{"key": newKey, "secret": secret}
