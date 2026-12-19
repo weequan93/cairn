@@ -167,6 +167,11 @@ func (s *store) commitRequests(requests []*writeRequest) error {
 	if err := s.saveWAL(seg); err != nil {
 		return err
 	}
+	// A lease may be replaced while compression and fsync are in progress.
+	// Refuse publication under a stale epoch so recovery can decide what to do.
+	if err := s.assertWriterLease(); err != nil {
+		return err
+	}
 	if err := s.publish(seg); err != nil {
 		return err
 	}

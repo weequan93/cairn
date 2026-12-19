@@ -164,6 +164,10 @@ func (a *application) readiness(w http.ResponseWriter, r *http.Request) {
 		send(w, 503, problem{"NOT_READY", "Local storage is unavailable", "Check the data directory and available disk space."})
 		return
 	}
+	if err := a.assertWriterLease(); err != nil {
+		send(w, 503, problem{"WRITER_LEASE_LOST", "Writer lease is no longer valid", "Stop this writer and allow the current epoch holder to serve traffic."})
+		return
+	}
 	if a.disk.remote != nil {
 		err := a.disk.remote.check(ctx)
 		a.disk.remoteOK.Store(err == nil)

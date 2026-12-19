@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -70,6 +71,41 @@ func TestWriterLeaseRejectsStaleEpoch(t *testing.T) {
 	_, err := s.ingest(batch{events: []event{{ID: "stale", Service: "api", Timestamp: time.Now().UTC(), Message: "blocked", Attributes: "{}"}}}, "")
 	if err == nil || !strings.Contains(err.Error(), "writer lease lost") {
 		t.Fatalf("expected stale writer rejection, got %v", err)
+	}
+}
+
+func TestWriterLeaseHeartbeatKeepsCurrentEpoch(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	var owner string
+	var epoch int64
+	if err := s.catalog.QueryRow("SELECT owner,epoch FROM writer_leases WHERE id=1").Scan(&owner, &epoch); err != nil {
+		t.Fatal(err)
+	}
+	if owner != s.writerOwner || epoch != s.writerEpoch {
+		t.Fatalf("lease mismatch: %s/%d", owner, epoch)
+	}
+	if err := s.assertWriterLease(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.catalog.QueryRow("SELECT owner,epoch FROM writer_leases WHERE id=1").Scan(&owner, &epoch); err != nil {
+		t.Fatal(err)
+	}
+	if owner != s.writerOwner || epoch != s.writerEpoch {
+		t.Fatal("heartbeat changed lease identity")
+	}
+}
+
+func TestReadinessRejectsLostWriterLease(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a := newApplication(s, appOptions{})
+	if _, err := s.catalog.Exec("UPDATE writer_leases SET epoch=epoch+1"); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("GET", "http://127.0.0.1/readyz", nil)
+	w := httptest.NewRecorder()
+	a.readiness(w, r)
+	if w.Code != 503 || !strings.Contains(w.Body.String(), "WRITER_LEASE_LOST") {
+		t.Fatalf("unexpected readiness: %d %s", w.Code, w.Body.String())
 	}
 }
 
