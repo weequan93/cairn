@@ -312,6 +312,13 @@ INSERT OR IGNORE INTO tenant_quotas(tenant_id,updated_at) VALUES('tenant_default
 	}
 	if version > 0 && version < 13 {
 		if err = inTx(db, func(tx *sql.Tx) error {
+			var beforeTraffic, beforeParser int
+			if err := tx.QueryRow("SELECT count(*) FROM traffic").Scan(&beforeTraffic); err != nil {
+				return err
+			}
+			if err := tx.QueryRow("SELECT count(*) FROM parser_traffic").Scan(&beforeParser); err != nil {
+				return err
+			}
 			if _, err := tx.Exec(`CREATE TABLE traffic_v13 (
  minute INTEGER NOT NULL, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), source_id TEXT NOT NULL,
  accepted INTEGER NOT NULL, errors INTEGER NOT NULL, failed INTEGER NOT NULL, raw_bytes INTEGER NOT NULL, compressed_bytes INTEGER NOT NULL,
@@ -327,8 +334,20 @@ DROP TABLE traffic;
 DROP TABLE parser_traffic;
 ALTER TABLE traffic_v13 RENAME TO traffic;
 ALTER TABLE parser_traffic_v13 RENAME TO parser_traffic;
+CREATE INDEX traffic_by_tenant_time ON traffic(tenant_id,minute,source_id);
+CREATE INDEX parser_traffic_by_tenant_time ON parser_traffic(tenant_id,minute,parser_id);
 PRAGMA user_version=13`); err != nil {
 				return err
+			}
+			var afterTraffic, afterParser int
+			if err := tx.QueryRow("SELECT count(*) FROM traffic").Scan(&afterTraffic); err != nil {
+				return err
+			}
+			if err := tx.QueryRow("SELECT count(*) FROM parser_traffic").Scan(&afterParser); err != nil {
+				return err
+			}
+			if beforeTraffic != afterTraffic || beforeParser != afterParser {
+				return fmt.Errorf("tenant metric migration changed row counts: traffic %d/%d parser_traffic %d/%d", beforeTraffic, afterTraffic, beforeParser, afterParser)
 			}
 			return nil
 		}); err != nil {
