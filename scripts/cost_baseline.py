@@ -25,12 +25,30 @@ def summarize(sample):
     }
 
 
+def aggregate(samples):
+    if not samples:
+        raise ValueError("provide at least one benchmark sample")
+    records = [summarize(item) for item in samples]
+    events = sum(item["events"] for item in records)
+    seconds = sum(item["seconds"] for item in records)
+    result = summarize({
+        "events": events,
+        "input_bytes": sum(item["input_bytes"] for item in records),
+        "stored_bytes": sum(item["stored_bytes"] for item in records),
+        "seconds": seconds,
+    })
+    result.update({"runs": len(records), "source": "aggregated local benchmarks"})
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sample", type=Path)
+    parser.add_argument("--aggregate", action="store_true", help="read a JSON array of benchmark samples")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    result = summarize(json.loads(args.sample.read_text()))
+    raw = json.loads(args.sample.read_text())
+    result = aggregate(raw) if args.aggregate else summarize(raw)
     encoded = json.dumps(result, indent=2, sort_keys=True) + "\n"
     if args.output:
         args.output.write_text(encoded)
