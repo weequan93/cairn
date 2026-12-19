@@ -22,6 +22,12 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     stop_grace_period: 45s
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/cairn", "version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     restart: unless-stopped
     cpus: 1.0
     mem_limit: 1g

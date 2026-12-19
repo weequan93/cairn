@@ -21,3 +21,5 @@ resources:
 tolerations: []
 nodeSelector:
   kubernetes.io/os: linux
+  # Set kubernetes.io/arch to arm64 or amd64 when the cluster is heterogeneous.
+  # Leaving it unset allows the Vector image's published multi-architecture tags.
