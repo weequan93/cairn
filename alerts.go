@@ -1,9 +1,15 @@
 package main
 
 import (
+	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -16,6 +22,8 @@ type alertRule struct {
 	Recovery        int64     `json:"recovery"`
 	CooldownMinutes int       `json:"cooldown_minutes"`
 	Severity        string    `json:"severity"`
+	WebhookURL      string    `json:"webhook_url,omitempty"`
+	WebhookSecret   string    `json:"-"`
 	Enabled         bool      `json:"enabled"`
 	CreatedAt       time.Time `json:"created_at"`
 }
@@ -40,12 +48,19 @@ func (a *application) createAlertRule(_ http.ResponseWriter, r *http.Request) (a
 	if in.Severity != "info" && in.Severity != "warning" && in.Severity != "critical" {
 		return nil, invalid("Invalid alert severity")
 	}
+	if in.WebhookURL != "" {
+		u, err := url.Parse(in.WebhookURL)
+		loopback := u != nil && u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost")
+		if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Scheme != "https" && !loopback || in.WebhookSecret == "" {
+			return nil, invalid("Webhook URL must be HTTPS or loopback HTTP and require a secret")
+		}
+	}
 	in.ID = newID("alert")
 	in.CreatedAt = time.Now().UTC()
 	in.Enabled = true
 	tenant := identity(r.Context()).TenantID
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO alert_rules(id,tenant_id,name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity,enabled,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, in.ID, tenant, in.Name, in.Metric, in.WindowMinutes, in.Threshold, in.Recovery, in.CooldownMinutes, in.Severity, 1, in.CreatedAt.UnixMilli())
+		_, err := tx.Exec(`INSERT INTO alert_rules(id,tenant_id,name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity,enabled,webhook_url,webhook_secret,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, in.ID, tenant, in.Name, in.Metric, in.WindowMinutes, in.Threshold, in.Recovery, in.CooldownMinutes, in.Severity, 1, in.WebhookURL, in.WebhookSecret, in.CreatedAt.UnixMilli())
 		if err != nil {
 			return conflict(err, "Alert rule")
 		}
@@ -102,8 +117,54 @@ func (a *application) evaluateAlert(tenant, ruleID string, now time.Time) (strin
 	if err == nil && previousState == state && now.Sub(time.UnixMilli(previousAt)) < time.Duration(cooldown)*time.Minute {
 		return state, value, nil
 	}
-	_, err = a.catalog.Exec(`INSERT OR IGNORE INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES(?,?,?,?,?,?,?)`, newID("alert_event"), tenant, ruleID, state, value, now.UnixMilli(), fmt.Sprintf("%s=%d", metric, value))
+	eventID := newID("alert_event")
+	_, err = a.catalog.Exec(`INSERT OR IGNORE INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES(?,?,?,?,?,?,?)`, eventID, tenant, ruleID, state, value, now.UnixMilli(), fmt.Sprintf("%s=%d", metric, value))
+	if err == nil {
+		var endpoint, secret string
+		if scanErr := a.catalog.QueryRow("SELECT webhook_url,webhook_secret FROM alert_rules WHERE id=? AND tenant_id=?", ruleID, tenant).Scan(&endpoint, &secret); scanErr != nil {
+			return state, value, scanErr
+		}
+		if endpoint != "" {
+			err = a.deliverAlert(eventID, tenant, endpoint, secret, state, value, ruleID, now)
+		}
+	}
 	return state, value, err
+}
+
+func (a *application) deliverAlert(eventID, tenant, endpoint, secret, state string, value int64, ruleID string, occurred time.Time) error {
+	body, err := json.Marshal(map[string]any{"event_id": eventID, "tenant_id": tenant, "rule_id": ruleID, "state": state, "value": value, "occurred_at": occurred})
+	if err != nil {
+		return err
+	}
+	sig := hmac.New(sha256.New, []byte(secret))
+	_, _ = sig.Write(body)
+	signature := hex.EncodeToString(sig.Sum(nil))
+	lastErr := ""
+	for attempt := 1; attempt <= 3; attempt++ {
+		req, reqErr := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
+		if reqErr == nil {
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("X-Cairn-Signature", "sha256="+signature)
+			resp, callErr := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+			if callErr == nil {
+				resp.Body.Close()
+				if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+					_, _ = a.catalog.Exec(`INSERT OR REPLACE INTO alert_deliveries(event_id,tenant_id,attempts,status,last_error,updated_at) VALUES(?,?,?,?,?,?)`, eventID, tenant, attempt, "delivered", "", time.Now().UnixMilli())
+					return nil
+				}
+				lastErr = fmt.Sprintf("webhook status %d", resp.StatusCode)
+			} else {
+				lastErr = callErr.Error()
+			}
+		} else {
+			lastErr = reqErr.Error()
+		}
+		if attempt < 3 {
+			time.Sleep(time.Duration(1<<(attempt-1)) * 25 * time.Millisecond)
+		}
+	}
+	_, _ = a.catalog.Exec(`INSERT OR REPLACE INTO alert_deliveries(event_id,tenant_id,attempts,status,last_error,updated_at) VALUES(?,?,?,?,?,?)`, eventID, tenant, 3, "failed", lastErr, time.Now().UnixMilli())
+	return fmt.Errorf("alert webhook delivery failed: %s", lastErr)
 }
 
 func (a *application) alertEvents(_ http.ResponseWriter, r *http.Request) (any, error) {

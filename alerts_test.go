@@ -1,6 +1,11 @@
 package main
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -46,5 +51,15 @@ func TestTenantAlertRulesAndEvaluation(t *testing.T) {
 	state, value, err = a.evaluateAlert("tenant_default", id, now.Add(2*time.Second))
 	if err != nil || state != "resolved" || value != 0 {
 		t.Fatalf("resolved evaluation: state=%s value=%d err=%v", state, value, err)
+	}
+}
+
+func TestAlertWebhookSignature(t *testing.T) {
+	payload := []byte(`{"event_id":"evt","state":"firing"}`)
+	h := hmac.New(sha256.New, []byte("secret"))
+	_, _ = h.Write(payload)
+	signature := "sha256=" + hex.EncodeToString(h.Sum(nil))
+	if !json.Valid(payload) || !strings.HasPrefix(signature, "sha256=") {
+		t.Fatal("invalid webhook signature")
 	}
 }

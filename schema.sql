@@ -112,7 +112,8 @@ CREATE TABLE IF NOT EXISTS alert_rules (
     name TEXT NOT NULL, metric TEXT NOT NULL, window_minutes INTEGER NOT NULL,
     threshold INTEGER NOT NULL, recovery INTEGER NOT NULL DEFAULT 0,
     cooldown_minutes INTEGER NOT NULL DEFAULT 15, severity TEXT NOT NULL DEFAULT 'warning',
-    enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, UNIQUE(tenant_id,name)
+    enabled INTEGER NOT NULL DEFAULT 1, webhook_url TEXT NOT NULL DEFAULT '', webhook_secret TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL, UNIQUE(tenant_id,name)
 );
 CREATE TABLE IF NOT EXISTS alert_events (
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id),
@@ -121,4 +122,8 @@ CREATE TABLE IF NOT EXISTS alert_events (
     UNIQUE(tenant_id,rule_id,state,occurred_at)
 );
 CREATE INDEX IF NOT EXISTS alerts_by_tenant ON alert_rules(tenant_id,enabled);
-PRAGMA user_version = 10;
+CREATE TABLE IF NOT EXISTS alert_deliveries (
+    event_id TEXT PRIMARY KEY REFERENCES alert_events(id), tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id),
+    attempts INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', last_error TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL
+);
+PRAGMA user_version = 11;
