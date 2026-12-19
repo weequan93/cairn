@@ -5,6 +5,13 @@ CREATE TABLE IF NOT EXISTS tenants (
     status TEXT NOT NULL DEFAULT 'active'
 );
 INSERT OR IGNORE INTO tenants(id,name,created_at) VALUES('tenant_default','Default',unixepoch()*1000);
+CREATE TABLE IF NOT EXISTS tenant_quotas (
+    tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),
+    events_monthly INTEGER NOT NULL DEFAULT 0,
+    bytes_monthly INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO tenant_quotas(tenant_id,updated_at) VALUES('tenant_default',unixepoch()*1000);
 CREATE TABLE IF NOT EXISTS settings (
     name TEXT PRIMARY KEY, value TEXT NOT NULL
 );
@@ -109,4 +116,4 @@ CREATE TABLE IF NOT EXISTS alert_events (
     UNIQUE(tenant_id,rule_id,state,occurred_at)
 );
 CREATE INDEX IF NOT EXISTS alerts_by_tenant ON alert_rules(tenant_id,enabled);
-PRAGMA user_version = 8;
+PRAGMA user_version = 9;

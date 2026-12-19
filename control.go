@@ -26,6 +26,8 @@ func (a *application) controls(mux *http.ServeMux) {
 	a.api(mux, "GET /api/v1/deletions", true, a.deletions)
 	a.api(mux, "GET /api/v1/deletions/{id}", true, a.deletions)
 	a.api(mux, "GET /api/v1/usage", true, a.usageInfo)
+	a.api(mux, "GET /api/v1/quota", true, a.tenantQuota)
+	a.api(mux, "PUT /api/v1/quota", true, a.updateTenantQuota)
 	a.api(mux, "GET /api/v1/alerts", true, a.alertRules)
 	a.api(mux, "POST /api/v1/alerts", true, a.createAlertRule)
 	a.api(mux, "GET /api/v1/storage", true, a.storageInfo)

@@ -272,6 +272,9 @@ func (s *store) mcpHandler() http.Handler {
 }
 
 func (s *store) accept(b batch, p principal, key string) (receipt, error) {
+	if err := s.checkQuota(p.TenantID, int64(len(b.events)), int64(b.size)); err != nil {
+		return receipt{}, err
+	}
 	if err := s.bindBatch(&b, p); err != nil {
 		return receipt{}, err
 	}
