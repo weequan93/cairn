@@ -406,7 +406,7 @@ func (s *store) loadFiles() error {
 		return err
 	}
 	rows.Close()
-	masks, err := s.catalog.Query(`SELECT d.path,d.hidden_ids FROM deletion_files d JOIN files f ON d.path=f.path WHERE f.retired_at=0`)
+	masks, err := s.catalog.Query(`SELECT d.path,d.hidden_ids FROM deletion_files d JOIN files f ON d.path=f.path AND d.tenant_id=f.tenant_id WHERE f.retired_at=0`)
 	if err != nil {
 		return err
 	}
