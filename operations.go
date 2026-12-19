@@ -226,7 +226,7 @@ func (a *application) metrics(w http.ResponseWriter, r *http.Request) {
 		leaseHealthy = 1
 	}
 	metric("writer_lease_healthy", "gauge", leaseHealthy)
-	metric("writer_epoch", "gauge", a.writerEpoch)
+	metric("writer_epoch", "gauge", a.writerLease.Epoch)
 	mirrored, healthy := 0, 0
 	if a.mirror != nil {
 		mirrored = 1

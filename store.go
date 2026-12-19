@@ -87,8 +87,7 @@ type store struct {
 	maintenanceMu  sync.Mutex
 	root           string
 	lock, audit    *os.File
-	writerOwner    string
-	writerEpoch    int64
+	writerLease    leaseToken
 	writer, reader *sql.DB
 	encoder        *zstd.Encoder
 	decoder        *zstd.Decoder
@@ -192,33 +191,13 @@ func openWithMirror(dir string, cfg archiveConfig, remote archive, mirror string
 }
 
 func (s *store) acquireWriterLease() error {
-	s.writerOwner = newID("writer")
-	now := time.Now().UnixMilli()
-	return inTx(s.catalog, func(tx *sql.Tx) error {
-		var epoch int64
-		if err := tx.QueryRow("SELECT epoch FROM writer_leases WHERE id=1").Scan(&epoch); err != nil {
-			return err
-		}
-		epoch++
-		if _, err := tx.Exec("UPDATE writer_leases SET epoch=?,owner=?,acquired_at=?,heartbeat_at=? WHERE id=1", epoch, s.writerOwner, now, now); err != nil {
-			return err
-		}
-		s.writerEpoch = epoch
-		return nil
-	})
+	token, err := (sqliteLeaseStore{db: s.catalog}).Acquire()
+	s.writerLease = token
+	return err
 }
 
 func (s *store) assertWriterLease() error {
-	var owner string
-	var epoch int64
-	if err := s.catalog.QueryRow("SELECT owner,epoch FROM writer_leases WHERE id=1").Scan(&owner, &epoch); err != nil {
-		return err
-	}
-	if owner != s.writerOwner || epoch != s.writerEpoch {
-		return fmt.Errorf("writer lease lost: expected %s/%d, found %s/%d", s.writerOwner, s.writerEpoch, owner, epoch)
-	}
-	_, err := s.catalog.Exec("UPDATE writer_leases SET heartbeat_at=? WHERE id=1 AND owner=? AND epoch=?", time.Now().UnixMilli(), s.writerOwner, s.writerEpoch)
-	return err
+	return (sqliteLeaseStore{db: s.catalog}).Heartbeat(s.writerLease)
 }
 
 func (s *store) close() {

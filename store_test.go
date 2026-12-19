@@ -81,7 +81,7 @@ func TestWriterLeaseHeartbeatKeepsCurrentEpoch(t *testing.T) {
 	if err := s.catalog.QueryRow("SELECT owner,epoch FROM writer_leases WHERE id=1").Scan(&owner, &epoch); err != nil {
 		t.Fatal(err)
 	}
-	if owner != s.writerOwner || epoch != s.writerEpoch {
+	if owner != s.writerLease.Owner || epoch != s.writerLease.Epoch {
 		t.Fatalf("lease mismatch: %s/%d", owner, epoch)
 	}
 	if err := s.assertWriterLease(); err != nil {
@@ -90,8 +90,27 @@ func TestWriterLeaseHeartbeatKeepsCurrentEpoch(t *testing.T) {
 	if err := s.catalog.QueryRow("SELECT owner,epoch FROM writer_leases WHERE id=1").Scan(&owner, &epoch); err != nil {
 		t.Fatal(err)
 	}
-	if owner != s.writerOwner || epoch != s.writerEpoch {
+	if owner != s.writerLease.Owner || epoch != s.writerLease.Epoch {
 		t.Fatal("heartbeat changed lease identity")
+	}
+}
+
+func TestSQLiteLeaseStoreFencesSupersededToken(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	leases := sqliteLeaseStore{db: s.catalog}
+	first := s.writerLease
+	second, err := leases.Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Epoch <= first.Epoch {
+		t.Fatalf("epoch did not advance: %d <= %d", second.Epoch, first.Epoch)
+	}
+	if err := leases.Heartbeat(first); err == nil {
+		t.Fatal("superseded lease heartbeat accepted")
+	}
+	if err := leases.Heartbeat(second); err != nil {
+		t.Fatal(err)
 	}
 }
 
