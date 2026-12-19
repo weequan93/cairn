@@ -460,15 +460,15 @@ func (a *application) verifyRequest(token, kind, ip string, request *http.Reques
 	if !bootstrap {
 		now := time.Now().UnixMilli()
 		err := inTx(a.catalog, func(tx *sql.Tx) error {
-			res, err := tx.Exec(`UPDATE api_keys SET last_used_at=?,last_ip=? WHERE id=? AND revoked_at=0 AND (grace_until=0 OR grace_until>?) AND (expires_at=0 OR expires_at>?)`, now, ip, p.ID, now, now)
+			res, err := tx.Exec(`UPDATE api_keys SET last_used_at=?,last_ip=? WHERE id=? AND tenant_id=? AND revoked_at=0 AND (grace_until=0 OR grace_until>?) AND (expires_at=0 OR expires_at>?)`, now, ip, p.ID, p.TenantID, now, now)
 			if err != nil {
 				return err
 			}
 			if n, _ := res.RowsAffected(); n == 0 {
 				return denied
 			}
-			_, err = tx.Exec(`INSERT INTO key_usage(key_id,minute,source_ip,calls) VALUES(?,?,?,1)
-   ON CONFLICT(key_id,minute,source_ip) DO UPDATE SET calls=calls+1`, p.ID, now/60000, ip)
+			_, err = tx.Exec(`INSERT INTO key_usage(key_id,tenant_id,minute,source_ip,calls) VALUES(?,?,?,?,1)
+	   ON CONFLICT(key_id,tenant_id,minute,source_ip) DO UPDATE SET calls=calls+1`, p.ID, p.TenantID, now/60000, ip)
 			return err
 		})
 		if err != nil {

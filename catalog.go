@@ -180,7 +180,7 @@ func (s *store) openCatalog() error {
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 13 {
+	if version > 14 {
 		return fmt.Errorf("unsupported catalog schema v%d", version)
 	}
 	if version == 1 {
@@ -348,6 +348,23 @@ PRAGMA user_version=13`); err != nil {
 			}
 			if beforeTraffic != afterTraffic || beforeParser != afterParser {
 				return fmt.Errorf("tenant metric migration changed row counts: traffic %d/%d parser_traffic %d/%d", beforeTraffic, afterTraffic, beforeParser, afterParser)
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
+	if version > 0 && version < 14 {
+		if err = inTx(db, func(tx *sql.Tx) error {
+			if _, err := tx.Exec(`CREATE TABLE key_usage_v14 (
+ key_id TEXT NOT NULL, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), minute INTEGER NOT NULL, source_ip TEXT NOT NULL,
+ calls INTEGER NOT NULL, PRIMARY KEY(key_id,tenant_id,minute,source_ip));
+INSERT INTO key_usage_v14(key_id,tenant_id,minute,source_ip,calls)
+ SELECT key_id,COALESCE(tenant_id,'tenant_default'),minute,source_ip,calls FROM key_usage;
+DROP TABLE key_usage;
+ALTER TABLE key_usage_v14 RENAME TO key_usage;
+PRAGMA user_version=14`); err != nil {
+				return err
 			}
 			return nil
 		}); err != nil {

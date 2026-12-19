@@ -252,7 +252,7 @@ func (a *application) createDeletion(_ http.ResponseWriter, r *http.Request) (an
 				return err
 			}
 		}
-		if _, err := tx.Exec("UPDATE deletions SET status='hidden' WHERE id=?", d.ID); err != nil {
+		if _, err := tx.Exec("UPDATE deletions SET status='hidden' WHERE id=? AND tenant_id=?", d.ID, actor.TenantID); err != nil {
 			return err
 		}
 		return logAction(tx, actor, "deletion_hide", d.ID, "Hidden from new queries")

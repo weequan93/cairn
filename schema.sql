@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS api_keys (
 CREATE INDEX IF NOT EXISTS keys_by_source ON api_keys(source_id);
 CREATE TABLE IF NOT EXISTS key_usage (
     key_id TEXT NOT NULL, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), minute INTEGER NOT NULL, source_ip TEXT NOT NULL,
-    calls INTEGER NOT NULL, PRIMARY KEY(key_id, minute, source_ip)
+    calls INTEGER NOT NULL, PRIMARY KEY(key_id, tenant_id, minute, source_ip)
 );
 CREATE TABLE IF NOT EXISTS parsers (
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), name TEXT NOT NULL UNIQUE, service TEXT NOT NULL,
@@ -132,4 +132,4 @@ CREATE TABLE IF NOT EXISTS alert_deliveries (
     event_id TEXT PRIMARY KEY REFERENCES alert_events(id), tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id),
     attempts INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', last_error TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL
 );
-PRAGMA user_version = 13;
+PRAGMA user_version = 14;
