@@ -16,6 +16,8 @@ Compose 使用镜像内的 `cairn version` 健康检查，并依赖多架构基�
 
 发布站点的三平台资产可用 `CAIRN_RELEASE_BASE_URL=https://.../ make release-download-test` 验证。若 GitHub 的公开下载路由返回 404，可使用 `CAIRN_GITHUB_REPO=weequan93/cairn make release-download-test`，通过 GitHub CLI 下载 Release API 资产。脚本下载每个归档及其 `.sha256` 文件，检查校验和、归档路径穿越、文件权限和必需文件。它不会执行目标架构二进制，下载后仍需运行包内烟测。
 
+Linux 包级烟测还会在容器内停止服务后执行 `backup` 和 `verify`，把备份恢复到独立目录，重新启动包并通过 MCP 查询恢复后的事件总数。该检查已在本地 Linux ARM64 和 Linux AMD64 容器中通过，验证的是发布包和本地容器运行时，不能替代实体 ARM64 主机的升级验收。
+
 成本工具可通过 `--prices prices.json` 接收按类别填写的每十进制 GB 单价文件，输出 `estimated_cost.by_category` 和总额。结果会保留币种、单位和输入单价，适合与云厂商账单逐项核对。没有单价文件时不会猜测价格。
 
 ## 外部环境验收清单

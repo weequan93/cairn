@@ -31,6 +31,7 @@
 <p><code>make platform-matrix</code> 汇总本地可执行的三架构归档、Helm chart、Compose 配置、本地 MinIO 对象存储读写和云转发脚本语法检查。缺少 Docker、Helm、MinIO 或 Node.js 时会明确输出跳过原因。该矩阵不伪造实体 ARM64、真实云对象存储或 Kubernetes 集群证据。</p>
 <p>本地高可用回归还以 race detector 重复运行共享文件租约、SQLite writer lease、TTL 接管、主动释放和陈旧 epoch fencing 测试 50 次。每轮均通过，未发现数据竞争、多个租约胜者或陈旧写入。该结果验证本地文件语义，不能替代真实 NFS 或云文件系统故障切换演练。</p>
 <p>发布站点的三平台资产可用 <code>CAIRN_RELEASE_BASE_URL=https://.../ make release-download-test</code> 验证。若 GitHub 的公开下载路由返回 404，可使用 <code>CAIRN_GITHUB_REPO=weequan93/cairn make release-download-test</code>，通过 GitHub CLI 下载 Release API 资产。脚本下载每个归档及其 <code>.sha256</code> 文件，检查校验和、归档路径穿越、文件权限和必需文件。它不会执行目标架构二进制，下载后仍需运行包内烟测。</p>
+<p>Linux 包级烟测还会在容器内停止服务后执行 <code>backup</code> 和 <code>verify</code>，把备份恢复到独立目录，重新启动包并通过 MCP 查询恢复后的事件总数。该检查已在本地 Linux ARM64 和 Linux AMD64 容器中通过，验证的是发布包和本地容器运行时，不能替代实体 ARM64 主机的升级验收。</p>
 <p>成本工具可通过 <code>--prices prices.json</code> 接收按类别填写的每十进制 GB 单价文件，输出 <code>estimated_cost.by_category</code> 和总额。结果会保留币种、单位和输入单价，适合与云厂商账单逐项核对。没有单价文件时不会猜测价格。</p>
 <h2 id="外部环境验收清单">外部环境验收清单</h2>
 <p>以下项目不能由本地模拟替代。每次验收都应保存命令输出、版本信息、配置摘要和结果文件，禁止保存令牌、密码或完整生产日志。</p>
