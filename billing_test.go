@@ -62,3 +62,58 @@ func TestBillingPriceChangesRemainVersioned(t *testing.T) {
 		t.Fatalf("billing did not use latest price: %#v", out)
 	}
 }
+
+func TestBillingPriceAndUsageRemainTenantScoped(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a := newApplication(s, appOptions{})
+	now := time.Now().UTC().UnixMilli()
+	if _, err := s.catalog.Exec("INSERT INTO tenants(id,name,status,created_at) VALUES('tenant_bill_other','Other billing','active',?)", now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.catalog.Exec("INSERT INTO tenant_quotas(tenant_id,updated_at) VALUES('tenant_bill_other',?)", now); err != nil {
+		t.Fatal(err)
+	}
+	month := time.Now().UTC().Format("2006-01")
+	for _, row := range []struct {
+		id, tenant string
+		quantity   int
+	}{
+		{"bill-default-other-scope", "tenant_default", 2},
+		{"bill-other-scope", "tenant_bill_other", 7},
+	} {
+		if _, err := s.catalog.Exec("INSERT INTO usage_events(id,tenant_id,occurred_at,metric,quantity,source) VALUES(?,?,?,?,?,?)", row.id, row.tenant, now, "ingest_events", row.quantity, "scope-test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, row := range []struct {
+		tenant string
+		price  float64
+	}{
+		{"tenant_default", 0.5},
+		{"tenant_bill_other", 2},
+	} {
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/billing/prices", strings.NewReader(`{"month":"`+month+`","metric":"ingest_events","unit_price":1}`))
+		req.Header.Set("Content-Type", "application/json")
+		req = req.WithContext(asPrincipal(req.Context(), principal{ID: row.tenant + "-admin", Type: "owner", TenantID: row.tenant}))
+		if _, err := a.updateBillingPrice(httptest.NewRecorder(), req); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.catalog.Exec("UPDATE billing_price_versions SET unit_price=? WHERE tenant_id=? AND month=? AND metric=?", row.price, row.tenant, month, "ingest_events"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, want := range []struct {
+		tenant string
+		total  float64
+	}{
+		{"tenant_default", 1},
+		{"tenant_bill_other", 14},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/billing?month="+month, nil)
+		req = req.WithContext(asPrincipal(req.Context(), principal{ID: want.tenant + "-admin", Type: "owner", TenantID: want.tenant}))
+		_, _, total, err := a.billingLines(req)
+		if err != nil || total != want.total {
+			t.Fatalf("tenant %s billing leaked or lost data: total=%v want=%v err=%v", want.tenant, total, want.total, err)
+		}
+	}
+}
