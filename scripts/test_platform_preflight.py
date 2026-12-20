@@ -27,6 +27,7 @@ class PlatformPreflightTests(unittest.TestCase):
     def test_valid_archive(self):
         result = inspect_archive(self.make_archive())
         self.assertEqual(result["entries"], 2)
+        self.assertTrue(result["binary_type"])
 
     def test_checksum_is_required(self):
         with self.assertRaisesRegex(ValueError, "checksum mismatch"):

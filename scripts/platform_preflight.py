@@ -8,6 +8,7 @@ import platform
 import shutil
 import subprocess
 import tarfile
+import tempfile
 
 
 def sha256(path):
@@ -50,10 +51,16 @@ def inspect_archive(path):
         binary = f"{root}/cairn"
         if binary not in names or not archive.getmember(binary).isfile():
             raise ValueError("archive has no regular cairn executable")
-        if archive.getmember(binary).mode & 0o111 == 0:
+        member = archive.getmember(binary)
+        if member.mode & 0o111 == 0:
             raise ValueError("cairn executable is not executable")
+        executable = archive.extractfile(member).read()
+    with tempfile.NamedTemporaryFile(prefix="cairn-preflight-", suffix=".bin") as probe:
+        probe.write(executable)
+        probe.flush()
+        binary_type = command("file", probe.name)
     return {"path": str(path), "sha256": actual, "entries": len(members),
-            "archive": root, "binary": binary}
+            "archive": root, "binary": binary, "binary_type": binary_type}
 
 
 def preflight(archive, data_dir):
@@ -66,7 +73,7 @@ def preflight(archive, data_dir):
     }
     result["tools"]["glibc"] = command("getconf", "GNU_LIBC_VERSION")
     result["disk"] = command("df", "-Pk", str(data_dir))
-    result["binary_probe"] = command("file", str(archive))
+    result["binary_probe"] = result["archive"]["binary_type"]
     return result
 
 
