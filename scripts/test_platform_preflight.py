@@ -5,7 +5,7 @@ import tarfile
 import tempfile
 import unittest
 
-from platform_preflight import inspect_archive
+from platform_preflight import inspect_archive, preflight
 
 
 class PlatformPreflightTests(unittest.TestCase):
@@ -36,6 +36,10 @@ class PlatformPreflightTests(unittest.TestCase):
     def test_paths_are_confined(self):
         with self.assertRaisesRegex(ValueError, "unexpected path"):
             inspect_archive(self.make_archive(unsafe=True))
+
+    def test_required_platform_rejects_mismatch(self):
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            preflight(self.make_archive(), Path("."), "linux-amd64")
 
 
 if __name__ == "__main__":

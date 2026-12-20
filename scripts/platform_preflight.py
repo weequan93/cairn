@@ -11,6 +11,12 @@ import tarfile
 import tempfile
 
 
+def host_platform():
+    system = {"Darwin": "darwin", "Linux": "linux"}.get(platform.system(), platform.system().lower())
+    machine = {"aarch64": "arm64", "arm64": "arm64", "x86_64": "amd64", "AMD64": "amd64"}.get(platform.machine(), platform.machine().lower())
+    return f"{system}-{machine}"
+
+
 def sha256(path):
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -63,10 +69,13 @@ def inspect_archive(path):
             "archive": root, "binary": binary, "binary_type": binary_type}
 
 
-def preflight(archive, data_dir):
+def preflight(archive, data_dir, required_platform=None):
+    current = host_platform()
+    if required_platform and current != required_platform:
+        raise ValueError(f"host platform {current} does not match required platform {required_platform}")
     result = {
         "host": {"system": platform.system(), "release": platform.release(),
-                 "machine": platform.machine(), "python": platform.python_version()},
+                 "machine": platform.machine(), "platform": current, "python": platform.python_version()},
         "tools": {name: bool(shutil.which(name)) for name in ("sha256sum", "file", "df")},
         "archive": inspect_archive(archive),
         "data_dir": str(data_dir),
@@ -81,8 +90,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
+    parser.add_argument("--require-platform", choices=("darwin-arm64", "linux-arm64", "linux-amd64"),
+                        help="fail unless the current host matches this release platform")
     args = parser.parse_args()
-    print(json.dumps(preflight(args.archive, args.data_dir), ensure_ascii=False, indent=2))
+    print(json.dumps(preflight(args.archive, args.data_dir, args.require_platform), ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
