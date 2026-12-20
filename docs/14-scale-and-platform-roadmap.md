@@ -12,6 +12,8 @@ Compose 使用镜像内的 `cairn version` 健康检查，并依赖多架构基�
 
 `make platform-matrix` 汇总本地可执行的三架构归档、Helm chart、Compose 配置、本地 MinIO 对象存储读写和云转发脚本语法检查。缺少 Docker、Helm、MinIO 或 Node.js 时会明确输出跳过原因。该矩阵不伪造实体 ARM64、真实云对象存储或 Kubernetes 集群证据。
 
+发布站点的三平台资产可用 `CAIRN_RELEASE_BASE_URL=https://.../ make release-download-test` 验证。脚本下载每个归档及其 `.sha256` 文件，检查校验和、归档路径穿越、文件权限和必需文件。它不会执行目标架构二进制，下载后仍需运行包内烟测。
+
 成本工具可通过 `--prices prices.json` 接收按类别填写的每十进制 GB 单价文件，输出 `estimated_cost.by_category` 和总额。结果会保留币种、单位和输入单价，适合与云厂商账单逐项核对。没有单价文件时不会猜测价格。
 
 ## 外部环境验收清单
