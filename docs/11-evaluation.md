@@ -53,7 +53,7 @@ make network
 - 2026-12-20 还执行了 `scripts/local_cost_baseline.py --runs 2 --seconds 2 --batch-size 100`。两轮共 3,300 个事件，4.390 秒，751.708 events/s，输入 620,694 bytes，查询 2,501,907 bytes，归档 285,833 bytes。该样本明确把 `backup_bytes` 和 `replica_bytes` 记为 0，因为本次没有真实备份或副本流量，不能当作云账单或生产副本成本。
 - 最新一次 `make platform-matrix` 通过三架构发布归档、Helm lint/render、Compose 配置、MinIO 对象存储和三个云转发脚本语法检查。随后 `scripts/test_cloud.py` 通过 CloudWatch 订阅、Cloudflare Tail、异常保留、请求过滤和重试去重验证。
 - Helm 静态验收现已分别渲染 `arm64`、`amd64` 和不固定架构的异构集群配置，检查 DaemonSet 节点选择、Vector 多架构默认行为、权限、只读根文件系统和最小 RBAC。三种配置均通过，完整 `make check` 和 `make platform-matrix` 随后通过。
-- 最新一次 `CAIRN_GITHUB_REPO=weequan93/cairn make release-download-test` 在旧资产上通过了下载校验。随后发现旧资产没有包含本轮新增评估文档，已按“生成文档、重建镜像、生成资产”的顺序刷新。待发布的新哈希为 darwin-arm64 `8ebe417da002695b59f1a781667ff7c4ed9e0bb0cebf8eb933c171c9038d61bb`、linux-arm64 `95e97935f8b2e32153ee601d1853d7fa5c051666a672388c46e527a9c6771bc2`、linux-amd64 `92ad4e87f0cf61c54ea3e9d8a2f51f8afa425fb673f0f9b68dac12bd8d191905`。
+- 最新一次 `CAIRN_GITHUB_REPO=weequan93/cairn make release-download-test` 在旧资产上通过了下载校验。随后发现旧资产没有包含本轮新增评估文档，已按“生成文档、重建镜像、生成资产”的顺序刷新。发布资产的 SHA-256 以随包提供的 `.sha256` 文件和 Release API 下载校验为准，不把包自身哈希写入包内文档。
 - 重新生成的三平台包均通过 checksum、权限、188 个文件、控制台、MCP、写入、重试、备份、verify、恢复和优雅停止烟测。此前陈旧资产的问题来自发布顺序，不是应用运行时缺陷。
 - 在当前 macOS ARM64 主机使用本地可信旧包真实运行 `scripts/test_upgrade.py`。v0.2.1→v0.2.3 和 v0.2.2→v0.2.3 均通过 schema v18 迁移、原凭据、旧新 Parquet 查询、范围 MCP Trace、原文、稳定引用、压实后的去重、校验和独立备份回滚。Linux 旧包仍需在对应 Linux 主机执行，不能由 macOS ELF 运行时替代。
 - 使用 Docker 隔离运行时补充了 Linux 旧包验收。Linux ARM64 容器报告 `aarch64`，Linux AMD64 容器报告 `x86_64`，两者均用 v0.2.2 旧包和 v0.2.3 当前包通过同一迁移、schema v18、凭据、Parquet/MCP、压实、校验和独立备份回滚测试。容器证据覆盖 Linux ELF 和目标架构运行时，但仍不能替代实体 ARM64 主机的磁盘、内核和真实网络故障验收。
