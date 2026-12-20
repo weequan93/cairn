@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 type leaseToken struct {
@@ -38,36 +40,20 @@ func (l fileLeaseStore) withLock(fn func() error) error {
 		return err
 	}
 	lock := l.path + ".lock"
-	for i := 0; i < 2; i++ {
-		f, err := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if err == nil {
-			_ = f.Close()
-			stop := make(chan struct{})
-			defer func() { close(stop); _ = os.Remove(lock) }()
-			go func() {
-				ticker := time.NewTicker(leaseTTL / 3)
-				defer ticker.Stop()
-				for {
-					select {
-					case <-ticker.C:
-						_ = os.Chtimes(lock, time.Now(), time.Now())
-					case <-stop:
-						return
-					}
-				}
-			}()
-			return fn()
-		}
-		if !os.IsExist(err) {
-			return err
-		}
-		info, statErr := os.Stat(lock)
-		if statErr != nil || time.Since(info.ModTime()) < leaseTTL {
+	f, err := os.OpenFile(lock, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	err = unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+	if err != nil {
+		if err == unix.EWOULDBLOCK || err == unix.EAGAIN {
 			return fmt.Errorf("shared writer lease is busy")
 		}
-		_ = os.Remove(lock)
+		return err
 	}
-	return fmt.Errorf("shared writer lease is busy")
+	defer unix.Flock(int(f.Fd()), unix.LOCK_UN)
+	return fn()
 }
 func (l fileLeaseStore) read() (fileLeaseState, error) {
 	raw, err := os.ReadFile(l.path)

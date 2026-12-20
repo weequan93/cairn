@@ -328,6 +328,53 @@ func TestSharedFileLeaseConcurrentAcquireHasSingleWinner(t *testing.T) {
 	}
 }
 
+func TestSharedFileLeaseConcurrentStaleRecoveryHasSingleWinner(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "writer.lease")
+	store := fileLeaseStore{path: path}
+	if err := store.write(fileLeaseState{Epoch: 41, Owner: "dead-writer", Heartbeat: time.Now().Add(-leaseTTL - time.Second).UnixMilli()}); err != nil {
+		t.Fatal(err)
+	}
+	lock := path + ".lock"
+	if err := os.WriteFile(lock, []byte("stale"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(lock, time.Now().Add(-leaseTTL-time.Second), time.Now().Add(-leaseTTL-time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	const candidates = 24
+	start := make(chan struct{})
+	tokens := make(chan leaseToken, candidates)
+	errs := make(chan error, candidates)
+	for i := 0; i < candidates; i++ {
+		go func() {
+			<-start
+			token, err := store.Acquire()
+			if err != nil {
+				errs <- err
+				return
+			}
+			tokens <- token
+		}()
+	}
+	close(start)
+	winners := 0
+	var winner leaseToken
+	for i := 0; i < candidates; i++ {
+		select {
+		case token := <-tokens:
+			winner = token
+			winners++
+		case <-errs:
+		}
+	}
+	if winners != 1 {
+		t.Fatalf("stale recovery had %d winners", winners)
+	}
+	if err := store.Release(winner); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSharedFileLeaseFencesIndependentWriterDirectories(t *testing.T) {
 	root := t.TempDir()
 	leasePath := filepath.Join(root, "shared", "writer.lease")
