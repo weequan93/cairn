@@ -196,6 +196,27 @@ func TestSharedFileLeaseFencesAndRecovers(t *testing.T) {
 	}
 }
 
+func TestSharedFileLeaseKeepsLongOperationLocked(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "writer.lease")
+	store := fileLeaseStore{path: path}
+	started := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- store.withLock(func() error {
+			close(started)
+			time.Sleep(leaseTTL/2 + time.Second)
+			return nil
+		})
+	}()
+	<-started
+	if _, err := store.Acquire(); err == nil {
+		t.Fatal("shared lock was stolen during a long operation")
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestReadinessRejectsLostWriterLease(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	a := newApplication(s, appOptions{})

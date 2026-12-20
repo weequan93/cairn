@@ -41,7 +41,20 @@ func (l fileLeaseStore) withLock(fn func() error) error {
 		f, err := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err == nil {
 			_ = f.Close()
-			defer os.Remove(lock)
+			stop := make(chan struct{})
+			defer func() { close(stop); _ = os.Remove(lock) }()
+			go func() {
+				ticker := time.NewTicker(leaseTTL / 3)
+				defer ticker.Stop()
+				for {
+					select {
+					case <-ticker.C:
+						_ = os.Chtimes(lock, time.Now(), time.Now())
+					case <-stop:
+						return
+					}
+				}
+			}()
 			return fn()
 		}
 		if !os.IsExist(err) {
