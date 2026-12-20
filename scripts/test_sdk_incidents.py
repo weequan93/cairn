@@ -26,6 +26,7 @@ def emit(base):
     env = {k: v for k, v in os.environ.items() if not k.startswith("CAIRN_")}
     env.update(CAIRN_URL=base, CAIRN_WRITE_TOKEN=WRITE, NO_PROXY="127.0.0.1,localhost")
     env.setdefault("NODE_PATH", str(ROOT / "tests/node_modules"))
+    env["PATH"] = str(ROOT / ".tools/go/bin") + os.pathsep + env.get("PATH", "")
     for service, command in (
         ("sdk-node", ["node", "tests/sdk/example.cjs", "--test-incidents", json.dumps(traces)]),
         ("sdk-go", ["go", "run", "-mod=readonly", "./tests/sdk", "--test-incidents", traces["slog"], traces["slog-joined"]]),

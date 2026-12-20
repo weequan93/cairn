@@ -183,6 +183,14 @@ func (s *store) openCatalog() error {
 	if version > 18 {
 		return fmt.Errorf("unsupported catalog schema v%d", version)
 	}
+	// Older 0.2.x catalogs may advertise the alert migration version while
+	// lacking the base tables. Create the dependency before any later ALTER or
+	// usage migration so upgrades remain order-independent.
+	if version > 0 {
+		if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS alert_rules(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', name TEXT NOT NULL, metric TEXT NOT NULL, window_minutes INTEGER NOT NULL, threshold INTEGER NOT NULL, recovery INTEGER NOT NULL DEFAULT 0, cooldown_minutes INTEGER NOT NULL DEFAULT 15, severity TEXT NOT NULL DEFAULT 'warning', enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, UNIQUE(tenant_id,name)); CREATE TABLE IF NOT EXISTS alert_events(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', rule_id TEXT NOT NULL, state TEXT NOT NULL, value INTEGER NOT NULL, occurred_at INTEGER NOT NULL, detail TEXT NOT NULL DEFAULT '', UNIQUE(tenant_id,rule_id,state,occurred_at))`); err != nil {
+			return err
+		}
+	}
 	if version == 1 {
 		if err = inTx(db, func(tx *sql.Tx) error {
 			_, err := tx.Exec("ALTER TABLE files ADD COLUMN replacement TEXT NOT NULL DEFAULT ''; PRAGMA user_version=2")
@@ -290,6 +298,9 @@ INSERT OR IGNORE INTO tenant_quotas(tenant_id,updated_at) VALUES('tenant_default
 	}
 	if version > 0 && version < 11 {
 		if err = inTx(db, func(tx *sql.Tx) error {
+			if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS alert_rules(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', name TEXT NOT NULL, metric TEXT NOT NULL, window_minutes INTEGER NOT NULL, threshold INTEGER NOT NULL, recovery INTEGER NOT NULL DEFAULT 0, cooldown_minutes INTEGER NOT NULL DEFAULT 15, severity TEXT NOT NULL DEFAULT 'warning', enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, UNIQUE(tenant_id,name)); CREATE TABLE IF NOT EXISTS alert_events(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', rule_id TEXT NOT NULL, state TEXT NOT NULL, value INTEGER NOT NULL, occurred_at INTEGER NOT NULL, detail TEXT NOT NULL DEFAULT '', UNIQUE(tenant_id,rule_id,state,occurred_at))`); err != nil {
+				return err
+			}
 			if _, err := tx.Exec("ALTER TABLE alert_rules ADD COLUMN webhook_url TEXT NOT NULL DEFAULT ''"); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 				return err
 			}

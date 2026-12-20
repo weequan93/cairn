@@ -89,7 +89,9 @@ def main():
         thread.start()
         env = {k: v for k, v in os.environ.items() if not k.startswith("CAIRN_")}
         env.update(CAIRN_WRITE_TOKEN=WRITE, CAIRN_URL=f"http://127.0.0.1:{proxy.server_port}",
-                   PYTHONPATH=str(ROOT / "sdk/python"), NO_PROXY="localhost,127.0.0.1")
+                   PYTHONPATH=str(ROOT / "sdk/python"),
+                   NODE_PATH=str(ROOT / "tests/node_modules"), NO_PROXY="localhost,127.0.0.1")
+        env["PATH"] = str(ROOT / ".tools/go/bin") + os.pathsep + env.get("PATH", "")
         commands = [
             [sys.executable, "tests/sdk/example.py", "--test-exceptions"],
             ["node", "tests/sdk/example.cjs", "--test-exceptions"],

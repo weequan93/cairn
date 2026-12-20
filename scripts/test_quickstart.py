@@ -42,9 +42,10 @@ def check_console_assets(base):
 @contextmanager
 def launch(binary, cwd, env, *args):
     with subprocess.Popen([binary, *args, "-port", "0"], cwd=cwd, env=env,
-                          text=True, stdout=subprocess.PIPE) as process:
+                          text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
         try:
-            info = json.loads(process.stdout.readline())
+            first = process.stdout.readline()
+            info = json.loads(first) if first else {"msg": process.stderr.read()}
             assert info.get("address", "").startswith("127.0.0.1:"), info.get("msg")
             base = "http://" + info["address"]
             assert info["console"] == base + "/console/"
@@ -77,7 +78,8 @@ def launch(binary, cwd, env, *args):
                 process.terminate()
                 process.wait(timeout=30)
             if process.returncode:
-                raise RuntimeError(f"unexpected exit {process.returncode}")
+                error = process.stderr.read().strip()
+                raise RuntimeError(f"unexpected exit {process.returncode}: {error or info}")
 
 
 def examples(base, cwd, env, write, read, *, duplicate, guide=ROOT / "README.md"):

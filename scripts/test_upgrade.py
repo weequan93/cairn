@@ -80,7 +80,7 @@ def main(previous, current):
             assert [x[0] for x in refs] == ["id-0", "id-1"]
             assert len(set(x[1] for x in refs)) == 2 and all(x[2] == "u1" for x in refs)
             check_mcp(base, refs)
-        assert version("data") == 6
+        assert version("data") == 18
         offline(current, "compact")
         check = json.loads(offline(current, "verify"))
         assert check["events"] == 2 and check["partitions"] == 1
@@ -96,7 +96,7 @@ def main(previous, current):
         assert json.loads(offline(previous, "verify", "-data", "before"))["events"] == 1
         with launch(previous, cwd, env, "-data", "before") as (base, api, regenerated):
             assert regenerated != password and write_event(base, 0)["duplicates"] == 1
-        print(f"PASS v{old_schema} to v6, credentials, old and new Parquet queries, scoped MCP trace, payloads, stable references, "
+        print(f"PASS v{old_schema} to v18, credentials, old and new Parquet queries, scoped MCP trace, payloads, stable references, "
               f"deduplication after compaction and {release} rollback on a separate backup")
 
 
