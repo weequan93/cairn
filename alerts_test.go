@@ -165,6 +165,24 @@ func TestAlertRuleUpdatePreservesWriteOnlySecretAndScopesTenant(t *testing.T) {
 	other.call("PUT", "alerts/"+id, map[string]any{"name": "leak", "metric": "ingest_events", "window_minutes": 1, "threshold": 1, "severity": "warning"}, 403)
 }
 
+func TestAlertRuleCanBeDisabledAndDeletedWithConfirmation(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	_, c := adminApp(t, s)
+	created := c.request("POST", "alerts", alertRule{Name: "lifecycle", Metric: "ingest_events", WindowMinutes: 1, Threshold: 1, Severity: "warning"})
+	id := created["id"].(string)
+	c.call("PUT", "alerts/"+id, map[string]any{"name": "lifecycle", "metric": "ingest_events", "window_minutes": 1, "threshold": 1, "severity": "warning", "enabled": false}, 200)
+	var enabled int
+	if err := s.catalog.QueryRow("SELECT enabled FROM alert_rules WHERE id=?", id).Scan(&enabled); err != nil || enabled != 0 {
+		t.Fatalf("rule remained enabled: %d %v", enabled, err)
+	}
+	c.call("DELETE", "alerts/"+id, map[string]bool{"confirm": false}, 422)
+	c.call("DELETE", "alerts/"+id, map[string]bool{"confirm": true}, 200)
+	var count int
+	if err := s.catalog.QueryRow("SELECT count(*) FROM alert_rules WHERE id=?", id).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("rule was not deleted: %d %v", count, err)
+	}
+}
+
 func TestAlertWebhookDeliveryPersistsSignedRequest(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	a, _ := adminApp(t, s)

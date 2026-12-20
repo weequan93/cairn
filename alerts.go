@@ -46,7 +46,7 @@ type alertRuleInput struct {
 	Severity        string    `json:"severity"`
 	WebhookURL      string    `json:"webhook_url,omitempty"`
 	WebhookSecret   string    `json:"webhook_secret,omitempty"`
-	Enabled         bool      `json:"enabled"`
+	Enabled         *bool     `json:"enabled,omitempty"`
 	CreatedAt       time.Time `json:"created_at"`
 }
 
@@ -149,12 +149,34 @@ func (a *application) updateAlertRule(_ http.ResponseWriter, r *http.Request) (a
 	}
 	updated := alertRule{ID: id, Name: input.Name, Metric: input.Metric, WindowMinutes: input.WindowMinutes, Threshold: input.Threshold, Recovery: input.Recovery, CooldownMinutes: input.CooldownMinutes, Severity: input.Severity, WebhookURL: input.WebhookURL, WebhookSecret: input.WebhookSecret, Enabled: enabled != 0, CreatedAt: time.UnixMilli(createdAt).UTC()}
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`UPDATE alert_rules SET name=?,metric=?,window_minutes=?,threshold=?,recovery=?,cooldown_minutes=?,severity=?,webhook_url=?,webhook_secret=? WHERE id=? AND tenant_id=?`, updated.Name, updated.Metric, updated.WindowMinutes, updated.Threshold, updated.Recovery, updated.CooldownMinutes, updated.Severity, updated.WebhookURL, updated.WebhookSecret, id, tenant); err != nil {
+		if input.Enabled != nil {
+			updated.Enabled = *input.Enabled
+		}
+		if _, err := tx.Exec(`UPDATE alert_rules SET name=?,metric=?,window_minutes=?,threshold=?,recovery=?,cooldown_minutes=?,severity=?,enabled=?,webhook_url=?,webhook_secret=? WHERE id=? AND tenant_id=?`, updated.Name, updated.Metric, updated.WindowMinutes, updated.Threshold, updated.Recovery, updated.CooldownMinutes, updated.Severity, updated.Enabled, updated.WebhookURL, updated.WebhookSecret, id, tenant); err != nil {
 			return conflict(err, "Alert rule")
 		}
 		return logAction(tx, identity(r.Context()), "alert_rule_update", id, updated.Name)
 	})
 	return updated, err
+}
+
+func (a *application) deleteAlertRule(_ http.ResponseWriter, r *http.Request) (any, error) {
+	if err := confirm(r); err != nil {
+		return nil, err
+	}
+	id := r.PathValue("id")
+	actor := identity(r.Context())
+	err := inTx(a.catalog, func(tx *sql.Tx) error {
+		result, err := tx.Exec("DELETE FROM alert_rules WHERE id=? AND tenant_id=?", id, actor.TenantID)
+		if err != nil {
+			return err
+		}
+		if n, _ := result.RowsAffected(); n == 0 {
+			return missing()
+		}
+		return logAction(tx, actor, "alert_rule_delete", id, "Deleted alert rule")
+	})
+	return map[string]bool{"deleted": true}, err
 }
 
 func (a *application) evaluateAlert(tenant, ruleID string, now time.Time) (string, int64, error) {
