@@ -96,7 +96,16 @@ func newBucket(cfg archiveConfig, access, secret, session string) (*s3Bucket, er
 	return &s3Bucket{client: client, config: cfg}, nil
 }
 
-func (b *s3Bucket) key(key string) string { return path.Join(b.config.Prefix, key) }
+func (b *s3Bucket) key(key string) string {
+	// Object names are derived from catalog values and remote listings. Keep
+	// every generated name below the configured prefix even if a malformed
+	// value contains an absolute path or parent-directory components.
+	rel := strings.TrimPrefix(path.Clean("/"+key), "/")
+	if b.config.Prefix == "" {
+		return rel
+	}
+	return path.Join(b.config.Prefix, rel)
+}
 func (b *s3Bucket) check(ctx context.Context) error {
 	ok, err := b.client.BucketExists(ctx, b.config.Bucket)
 	if err != nil {

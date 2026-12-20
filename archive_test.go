@@ -298,6 +298,18 @@ func TestArchiveConfiguration(t *testing.T) {
 			t.Fatal("accepted", endpoint)
 		}
 	}
+	for _, prefix := range []string{"../escape", "a/../../escape", ".", "a//b", "a/./b"} {
+		cfg.Endpoint = "https://account.example.com"
+		cfg.Prefix = prefix
+		if _, err = newBucket(cfg, "access", "secret", ""); err == nil {
+			t.Fatalf("accepted unsafe object prefix %q", prefix)
+		}
+	}
+	cfg.Prefix = "tenant/logs"
+	b, err = newBucket(cfg, "access", "secret", "")
+	if err != nil || b.key("../escape") != "tenant/logs/escape" {
+		t.Fatalf("unexpected normalized object key: %v %v", b, err)
+	}
 }
 
 func TestBackupRestore(t *testing.T) {
