@@ -17,23 +17,29 @@ def render(*sets):
 
 
 def main():
-    valid = render(("endpoint", "https://cairn.example.test"), ("service", "cluster"),
-                   ("existingSecret", "cairn-write"), (r"nodeSelector.kubernetes\.io/arch", "arm64"),
-                   ("bufferType", "disk"))
-    assert valid.returncode == 0, valid.stderr
-    output = valid.stdout
-    for required in (
-        "kind: DaemonSet", "kubernetes.io/arch: arm64", "readOnlyRootFilesystem: true",
+    base = (("endpoint", "https://cairn.example.test"), ("service", "cluster"),
+            ("existingSecret", "cairn-write"), ("bufferType", "disk"))
+    for arch in ("arm64", "amd64"):
+        valid = render(*base, (r"nodeSelector.kubernetes\.io/arch", arch))
+        assert valid.returncode == 0, valid.stderr
+        output = valid.stdout
+        for required in (
+        "kind: DaemonSet", f"kubernetes.io/arch: {arch}", "readOnlyRootFilesystem: true",
         'add: ["DAC_READ_SEARCH"]', "defaultMode: 0400", "secretName: \"cairn-write\"",
         "type: disk", "max_size: 536870912", "acknowledgements:", "enabled: false",
         "allowPrivilegeEscalation: false", "drop: [\"ALL\"]", "type: RuntimeDefault",
         "resources:", "verbs: [\"get\", \"list\", \"watch\"]",
-    ):
-        assert required in output, required
-    for forbidden in ("privileged: true", "hostNetwork: true", "hostPID: true", "hostIPC: true"):
-        assert forbidden not in output, forbidden
-    assert 'resources: ["pods", "nodes", "namespaces"]' in output
-    assert 'resources: ["secrets"]' not in output
+        ):
+            assert required in output, (arch, required)
+        for forbidden in ("privileged: true", "hostNetwork: true", "hostPID: true", "hostIPC: true"):
+            assert forbidden not in output, (arch, forbidden)
+        assert 'resources: ["pods", "nodes", "namespaces"]' in output
+        assert 'resources: ["secrets"]' not in output
+    default = render(*base)
+    assert default.returncode == 0, default.stderr
+    assert "nodeSelector:\n        kubernetes.io/os: linux" in default.stdout
+    assert "kubernetes.io/arch: arm64" not in default.stdout
+    assert "kubernetes.io/arch: amd64" not in default.stdout
     for sets, message in (
         ((("endpoint", "https://cairn.example.test/ingest"), ("service", "cluster"), ("existingSecret", "s")), "path"),
         ((("endpoint", "http://cairn.example.test"), ("service", "cluster"), ("existingSecret", "s")), "HTTPS"),
