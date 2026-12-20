@@ -31,6 +31,8 @@ make network
 
 - `check` 运行 Go 测试、格式检查、`go vet`、样例配置语法及脚本检查，以及无模型的协议测试。`race` 打开 Go 竞态检测器。`docs` 重建官网文档与内置手册，并检查本地链接、锚点及离线资源。
 
+`make release-matrix` 在不执行目标架构二进制的情况下检查 v0.2.3 的 macOS ARM64、Linux ARM64 和 Linux AMD64 归档。它验证 SHA-256、归档路径、文件权限和 Go 平台元数据。容器运行时可用时仍应额外执行 `make package-test` 和 Linux 容器烟测。
+
 ### v0.2.3 发布包验收
 
 从 [v0.2.3 Release](https://github.com/weequan93/cairn/releases/tag/v0.2.3) 下载与主机匹配的归档和 `.sha256` 文件。macOS Apple Silicon 使用 `darwin-arm64`，64 位 ARM Linux 使用 `linux-arm64`，x86-64 Linux 使用 `linux-amd64`。验证后解压，运行 `./cairn version`，再按 README 的安装步骤启动。升级已有项目前，使用旧二进制执行 `backup` 和 `verify`，保留配置、密码文件和升级前备份。升级后检查 `/readyz`、已有查询和一条新写入。回滚只能使用旧二进制和升级前备份。

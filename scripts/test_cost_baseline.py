@@ -19,6 +19,10 @@ class CostBaselineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             summarize({"events": 1, "input_bytes": 1, "stored_bytes": 1, "seconds": 0})
 
+    def test_release_matrix_platforms_are_explicit(self):
+        from test_release_matrix import PLATFORMS
+        self.assertEqual(PLATFORMS, ("darwin-arm64", "linux-arm64", "linux-amd64"))
+
 
 if __name__ == "__main__":
     unittest.main()

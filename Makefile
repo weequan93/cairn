@@ -27,7 +27,7 @@ ifneq ($(wildcard .tools/browsers),)
 browser accessibility prototype grafana: export PLAYWRIGHT_BROWSERS_PATH ?= $(CURDIR)/.tools/browsers
 endif
 
-.PHONY: build run test check race fuzz smoke docs network browser accessibility prototype sdks cloud minio docker compose-test mixed-load vector grafana quickstart package package-linux package-test native-test incident-test native-incidents native-all native-load java-fixtures native-integrations incident-integrations
+.PHONY: build run test check race fuzz smoke docs network browser accessibility prototype sdks cloud minio docker compose-test mixed-load vector grafana quickstart package package-linux package-test release-matrix native-test incident-test native-incidents native-all native-load java-fixtures native-integrations incident-integrations
 
 build:
 	$(GO) build -mod=readonly -o cairn .
@@ -68,6 +68,9 @@ package: docs
 
 package-test: build package
 	$(PYTHON) scripts/test_package.py dist/cairn-$$(./cairn version)-$$($(GO) env GOOS)-$$($(GO) env GOARCH).tar.gz
+
+release-matrix:
+	$(PYTHON) scripts/test_release_matrix.py
 
 package-linux: docs
 	$(MAKE) docker
