@@ -49,6 +49,14 @@ func TestOIDCIDTokenVerification(t *testing.T) {
 	if !strings.Contains(signOIDCState([]byte("secret"), "value", now), "") {
 		t.Fatal("state not encoded")
 	}
+	state := signOIDCState([]byte("secret"), "value", now.Add(-11*time.Minute))
+	if verifyOIDCState([]byte("secret"), state, "value", now) {
+		t.Fatal("expired OIDC state accepted")
+	}
+	future := signOIDCState([]byte("secret"), "value", now.Add(11*time.Minute))
+	if verifyOIDCState([]byte("secret"), future, "value", now) {
+		t.Fatal("future OIDC state accepted")
+	}
 }
 
 func TestOIDCDiscoveryAndJWKSParsing(t *testing.T) {
