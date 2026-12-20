@@ -194,7 +194,7 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `GET /deletions`、`GET /deletions/{id}` | 查询请求及其处理进度 |
 | `GET /audit` | 支持 `type`、`actor`、`from`、`to`、`limit`、`cursor` 及 `format=csv` |
 | `GET /alerts`、`POST /alerts` | 按当前租户列出或创建指标告警。创建时可传 `webhook_url` 与 `webhook_secret`，密钥只写入服务端，不会出现在响应中 |
-| `PUT /alerts/{id}` | 更新规则名称、指标、窗口、阈值、恢复值、冷却、级别、`enabled` 和 Webhook。省略 `webhook_secret` 且地址不变时保留原密钥 |
+| `PUT /alerts/{id}` | 更新规则名称、指标、窗口、阈值、恢复值、冷却、级别、`enabled` 和 Webhook。省略 Webhook 字段时保留原配置，传 `clear_webhook:true` 可显式清除地址和密钥。省略 `webhook_secret` 且地址不变时保留原密钥 |
 | `DELETE /alerts/{id}` | 提交 `{"confirm":true}` 删除当前租户的规则并写入审计 |
 | `GET /alerts/events`、`POST /alerts/{id}/evaluate` | 查看当前租户的 firing、resolved、ok 事件，或手动评估一条启用规则。Webhook 使用 HMAC-SHA256 签名并在失败时重试 |
 
