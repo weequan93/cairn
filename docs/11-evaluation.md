@@ -57,7 +57,7 @@ make network
 - `scripts/test_release_matrix.py` 现在还逐文件比较归档内容与当前源码，任何旧的嵌入文档、指南或 SDK 都会直接失败。该门禁已在三架构 v0.2.3 归档上通过。
 - Helm 静态验收现已分别渲染 `arm64`、`amd64` 和不固定架构的异构集群配置，检查 DaemonSet 节点选择、Vector 多架构默认行为、权限、只读根文件系统和最小 RBAC。三种配置均通过，完整 `make check` 和 `make platform-matrix` 随后通过。
 - 最新一次 `CAIRN_GITHUB_REPO=weequan93/cairn make release-download-test` 在旧资产上通过了下载校验。随后发现旧资产没有包含本轮新增评估文档，已按“生成文档、重建镜像、生成资产”的顺序刷新。发布资产的 SHA-256 以随包提供的 `.sha256` 文件和 Release API 下载校验为准，不把包自身哈希写入包内文档。
-- 重新生成的三平台包均通过 checksum、权限、188 个文件、控制台、MCP、写入、重试、备份、verify、恢复和优雅停止烟测。此前陈旧资产的问题来自发布顺序，不是应用运行时缺陷。
+- 重新生成的三平台包均通过 checksum、权限、191 个文件、控制台、MCP、写入、重试、备份、verify、恢复和优雅停止烟测。此前陈旧资产的问题来自发布顺序，不是应用运行时缺陷。
 - 在当前 macOS ARM64 主机使用本地可信旧包真实运行 `scripts/test_upgrade.py`。v0.2.1→v0.2.3 和 v0.2.2→v0.2.3 均通过 schema v18 迁移、原凭据、旧新 Parquet 查询、范围 MCP Trace、原文、稳定引用、压实后的去重、校验和独立备份回滚。Linux 旧包仍需在对应 Linux 主机执行，不能由 macOS ELF 运行时替代。
 - 使用 Docker 隔离运行时补充了 Linux 旧包验收。Linux ARM64 容器报告 `aarch64`，Linux AMD64 容器报告 `x86_64`，两者均用 v0.2.2 旧包和 v0.2.3 当前包通过同一迁移、schema v18、凭据、Parquet/MCP、压实、校验和独立备份回滚测试。容器证据覆盖 Linux ELF 和目标架构运行时，但仍不能替代实体 ARM64 主机的磁盘、内核和真实网络故障验收。
 - 最新一次 `make race` 通过全部 Go 包，包含主程序、Go SDK 和测试辅助包。`make quickstart` 也通过首次启动、控制台静态资源、数据源、范围密钥、README 写入查询、重启、备份、压实、恢复以及 HTTP、Loki、Bulk、文件和 Syslog 接入向导。
