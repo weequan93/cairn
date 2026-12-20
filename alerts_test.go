@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -107,6 +108,51 @@ func TestAlertWebhookSignature(t *testing.T) {
 	signature := "sha256=" + hex.EncodeToString(h.Sum(nil))
 	if !json.Valid(payload) || !strings.HasPrefix(signature, "sha256=") {
 		t.Fatal("invalid webhook signature")
+	}
+}
+
+func TestAlertWebhookDeliveryPersistsSignedRequest(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a, _ := adminApp(t, s)
+	var received *http.Request
+	a.alertClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		received = r.Clone(r.Context())
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			return nil, err
+		}
+		received.Body = io.NopCloser(strings.NewReader(string(body)))
+		return &http.Response{StatusCode: http.StatusAccepted, Body: io.NopCloser(strings.NewReader("ok")), Header: make(http.Header)}, nil
+	})}
+	if _, err := s.catalog.Exec("INSERT INTO alert_rules(id,tenant_id,name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity,enabled,webhook_url,webhook_secret,created_at) VALUES('rule-ok','tenant_default','delivery','ingest_events',10,1,0,1,'warning',1,'https://hooks.example.test/cairn','secret',?)", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.catalog.Exec("INSERT INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES('evt-ok','tenant_default','rule-ok','firing',4,?,'ingest_events=4')", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.deliverAlert("evt-ok", "tenant_default", "https://hooks.example.test/cairn", "secret", "firing", 4, "rule-ok", time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	if received == nil || received.Method != http.MethodPost || received.Header.Get("Content-Type") != "application/json" {
+		t.Fatalf("unexpected webhook request: %#v", received)
+	}
+	body, err := io.ReadAll(received.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(body, &payload); err != nil || payload["event_id"] != "evt-ok" || payload["tenant_id"] != "tenant_default" {
+		t.Fatalf("unexpected webhook payload: %s %v", body, err)
+	}
+	h := hmac.New(sha256.New, []byte("secret"))
+	_, _ = h.Write(body)
+	if received.Header.Get("X-Cairn-Signature") != "sha256="+hex.EncodeToString(h.Sum(nil)) {
+		t.Fatal("webhook signature did not match request body")
+	}
+	var status string
+	var attempts int
+	if err := s.catalog.QueryRow("SELECT status,attempts FROM alert_deliveries WHERE event_id='evt-ok'").Scan(&status, &attempts); err != nil || status != "delivered" || attempts != 1 {
+		t.Fatalf("delivery was not persisted: status=%s attempts=%d err=%v", status, attempts, err)
 	}
 }
 
