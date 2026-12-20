@@ -15,6 +15,7 @@ from urllib.request import Request, urlopen
 
 PLATFORMS = ("darwin-arm64", "linux-arm64", "linux-amd64")
 VERSION = "0.2.3"
+SOURCE_ASSETS = (f"cairn-{VERSION}-source.tar.gz", f"cairn-{VERSION}-verification.md")
 FORBIDDEN_PARTS = (".git", ".aws", ".env", "admin.password", "secret", "token")
 FORBIDDEN_SUFFIXES = (".pem", ".key", ".p12", ".pfx")
 
@@ -32,10 +33,7 @@ def github_assets(repo):
     gh = shutil.which("gh")
     if not gh:
         raise ValueError("--github-repo requires the GitHub CLI (gh)")
-    expected = [
-        f"cairn-{VERSION}-{platform}.tar.gz"
-        for platform in PLATFORMS
-    ]
+    expected = [*(f"cairn-{VERSION}-{platform}.tar.gz" for platform in PLATFORMS), *SOURCE_ASSETS]
     with tempfile.TemporaryDirectory(prefix="cairn-release-") as directory:
         command = [gh, "release", "download", f"v{VERSION}", "--repo", repo, "--dir", directory]
         for name in expected:
@@ -101,6 +99,40 @@ def verify_archive(name, archive, sidecar):
     return actual, len(members)
 
 
+def verify_sidecar(name, payload, sidecar):
+    expected = sidecar.decode("utf-8").strip().split()
+    if len(expected) != 2 or expected[1] != name or not re.fullmatch(r"[0-9a-f]{64}", expected[0]):
+        raise ValueError(f"invalid checksum sidecar for {name}")
+    actual = hashlib.sha256(payload).hexdigest()
+    if actual != expected[0]:
+        raise ValueError(f"checksum mismatch for {name}: {actual} != {expected[0]}")
+    return actual
+
+
+def verify_source_archive(name, archive, sidecar):
+    digest = verify_sidecar(name, archive, sidecar)
+    root = name.removesuffix("-source.tar.gz")
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as stream:
+        members = stream.getmembers()
+        names = [member.name for member in members]
+        if not names or len(names) != len(set(names)):
+            raise ValueError(f"duplicate or empty archive entries in {name}")
+        for member in members:
+            if member.name == root:
+                if not member.isdir():
+                    raise ValueError(f"invalid source archive root in {name}: {member.name}")
+                continue
+            if not member.name.startswith(root + "/"):
+                raise ValueError(f"archive entry escapes root in {name}: {member.name}")
+            rel = member.name[len(root) + 1:]
+            if (not rel or rel == "." or rel.startswith("/") or rel == ".." or rel.startswith("../")
+                    or posixpath.normpath(rel) != rel):
+                raise ValueError(f"invalid source archive entry in {name}: {member.name}")
+            if not (member.isfile() or member.isdir()):
+                raise ValueError(f"invalid source archive entry in {name}: {member.name}")
+    return digest, len(members)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
@@ -121,6 +153,18 @@ def main():
             sidecar = fetch(urljoin(base, name + ".sha256"))
         digest, entries = verify_archive(name, archive, sidecar)
         print(f"PASS {name} sha256={digest} entries={entries}")
+    for name in SOURCE_ASSETS:
+        if api_assets:
+            payload, sidecar = api_assets[name], api_assets[name + ".sha256"]
+        else:
+            payload = fetch(urljoin(base, name))
+            sidecar = fetch(urljoin(base, name + ".sha256"))
+        if name.endswith(".tar.gz"):
+            digest, entries = verify_source_archive(name, payload, sidecar)
+            print(f"PASS {name} sha256={digest} entries={entries}")
+        else:
+            digest = verify_sidecar(name, payload, sidecar)
+            print(f"PASS {name} sha256={digest} bytes={len(payload)}")
 
 
 if __name__ == "__main__":

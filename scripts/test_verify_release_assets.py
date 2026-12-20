@@ -4,7 +4,7 @@ import tarfile
 import unittest
 from unittest import mock
 
-from verify_release_assets import verify_archive
+from verify_release_assets import verify_archive, verify_sidecar, verify_source_archive
 
 
 def archive(entries, root="cairn-0.2.3-linux-amd64"):
@@ -85,6 +85,20 @@ class ReleaseAssetVerifierTests(unittest.TestCase):
         with mock.patch("verify_release_assets.shutil.which", return_value=None):
             with self.assertRaisesRegex(ValueError, "GitHub CLI"):
                 github_assets("weequan93/cairn")
+
+    def test_source_sidecar_requires_download_filename(self):
+        payload = b"source"
+        good = f"{hashlib.sha256(payload).hexdigest()}  cairn-0.2.3-source.tar.gz\n".encode()
+        self.assertEqual(verify_sidecar("cairn-0.2.3-source.tar.gz", payload, good), hashlib.sha256(payload).hexdigest())
+        bad = good.replace(b"cairn-0.2.3-source.tar.gz", b"dist/cairn-0.2.3-source.tar.gz")
+        with self.assertRaisesRegex(ValueError, "invalid checksum sidecar"):
+            verify_sidecar("cairn-0.2.3-source.tar.gz", payload, bad)
+
+    def test_source_archive_is_confined_to_root(self):
+        payload = archive([("../escape", b"bad", 0o644)], root="cairn-0.2.3")
+        sidecar = self.sidecar(payload, "cairn-0.2.3-source.tar.gz")
+        with self.assertRaisesRegex(ValueError, "invalid source archive entry"):
+            verify_source_archive("cairn-0.2.3-source.tar.gz", payload, sidecar)
 
 
 if __name__ == "__main__":
