@@ -34,6 +34,13 @@ def output(cmd: list[str], *, timeout: int = 120) -> str:
     return result.stdout.strip()
 
 
+def selected_context(k: list[str], requested: str | None) -> str:
+    """Return the context kubectl will actually use, including --context overrides."""
+    if requested:
+        return requested
+    return output(k + ["config", "current-context"], timeout=15)
+
+
 def ready_replacement(k: list[str], namespace: str, selector: str, victim: str, deadline: float) -> tuple[list[str], str | None]:
     """Poll until a new Ready pod exists, returning names and any fatal reason."""
     while time.monotonic() < deadline:
@@ -100,7 +107,7 @@ def main() -> int:
 
     k = kubectl_base(args)
     try:
-        context = output(k + ["config", "current-context"], timeout=15)
+        context = selected_context(k, args.context)
         cluster = output(k + ["cluster-info"], timeout=20)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
         detail = getattr(exc, "stderr", "") or str(exc)
@@ -116,6 +123,9 @@ def main() -> int:
         secret_check = run(k + ["get", "secret", args.existing_secret, "-n", args.namespace], check=False)
         if secret_check.returncode != 0:
             return fail(f"secret {args.existing_secret!r} does not exist in namespace {args.namespace!r}")
+        secret_json = json.loads(output(k + ["get", "secret", args.existing_secret, "-n", args.namespace, "-o", "json"]))
+        if args.secret_key not in secret_json.get("data", {}):
+            return fail(f"secret {args.existing_secret!r} has no key {args.secret_key!r}")
         values = [
             f"endpoint={args.endpoint}",
             f"service={args.service}",
