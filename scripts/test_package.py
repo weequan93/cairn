@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import platform as host_platform_module
 from pathlib import Path
 import secrets
 import shutil
@@ -190,6 +191,13 @@ def linux(binary, platform, image):
             run("docker", "rm", "-f", recovery_cid)
 
 
+def current_release_platform():
+    system = {"Darwin": "darwin", "Linux": "linux"}.get(host_platform_module.system(), host_platform_module.system().lower())
+    machine = {"aarch64": "arm64", "arm64": "arm64", "x86_64": "amd64", "AMD64": "amd64"}.get(
+        host_platform_module.machine(), host_platform_module.machine().lower())
+    return f"{system}-{machine}"
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
@@ -202,11 +210,13 @@ if __name__ == "__main__":
         subprocess.run([sys.executable, "-B", "scripts/test_investigate.py"],
                        cwd=binary.parent, check=True, timeout=30)
         checks = [sys.executable, "-B", "scripts/test_incident_drills.py"]
-        if not args.docker_image:
+        if not args.docker_image and platform == current_release_platform():
             checks.append("--live")
         subprocess.run(checks, cwd=binary.parent, check=True, timeout=120)
         if args.docker_image:
             linux(binary, platform, args.docker_image)
+        elif platform != current_release_platform():
+            print(f"SKIP runtime smoke for {platform} on host {current_release_platform()}", flush=True)
         else:
             for suite in ("scopes", "rankings", "vendor", "reused", "upstream", "encoding", "collectors"):
                 subprocess.run([sys.executable, "-B", "scripts/test_native_integrations.py", "--suite", suite],
