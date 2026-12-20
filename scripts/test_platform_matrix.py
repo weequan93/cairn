@@ -29,6 +29,14 @@ def main():
     optional("Helm chart", (helm, "lint", "deploy/cairn-agent"))
     compose_env = dict(os.environ, CAIRN_ADMIN_PASSWORD="matrix-password", CAIRN_PORT="4318")
     optional("Compose config", ("docker", "compose", "-f", "compose.yaml", "config", "--quiet"), compose_env)
+    minio = ROOT / ".tools/bin/minio"
+    go = ROOT / ".tools/go/bin/go"
+    if minio.is_file() and go.is_file():
+        run(str(go), "test", "-count=1", "-timeout=75s", "-run", "^TestMinIO$", ".",
+            env=dict(os.environ, CAIRN_TEST_MINIO_BINARY=str(minio)))
+        print("PASS MinIO object storage")
+    else:
+        print("SKIP MinIO object storage: bundled MinIO or Go toolchain missing")
     for script in ("deploy/cloud/aws.mjs", "deploy/cloud/cloudflare.mjs", "deploy/cloud/forward.mjs"):
         optional(f"Node syntax {script}", ("node", "--check", script))
     print("PASS platform matrix")
