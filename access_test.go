@@ -137,6 +137,20 @@ func TestSessionAndKeys(t *testing.T) {
 	c.call("GET", "session", nil, 401)
 }
 
+func TestViewerCannotMutateTenantControlPlane(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a, admin := adminApp(t, s)
+	viewer := &webClient{t: t, h: a.routes()}
+	viewer.login("viewer")
+	viewer.call("PUT", "quota", tenantQuota{EventsMonthly: 100}, 403)
+	viewer.call("PUT", "billing/prices", billingPrice{Month: "2026-12", Metric: "ingest_events", UnitPrice: 1}, 403)
+	viewer.call("POST", "alerts", alertRule{Name: "viewer", Metric: "ingest_events", WindowMinutes: 1, Threshold: 1, Severity: "warning"}, 403)
+	viewer.call("POST", "tenants", tenantRecord{ID: "viewer-tenant", Name: "Viewer tenant", Status: "active"}, 403)
+	if out := admin.request("GET", "quota", nil); out["tenant_id"] != "tenant_default" {
+		t.Fatalf("admin quota scope changed: %#v", out)
+	}
+}
+
 func TestOwnerSessionHasAdminAccess(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	a := newApplication(s, appOptions{})
