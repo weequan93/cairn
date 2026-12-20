@@ -45,3 +45,31 @@ func TestOIDCCallbackRejectsMissingAndTamperedState(t *testing.T) {
 	request.AddCookie(&http.Cookie{Name: oidcStateCookie, Value: state + "|" + stateValue + "|" + nonce})
 	check("missing code", request, "OIDC_CODE")
 }
+
+func TestOIDCMembershipRoleRequiresActiveTenantAndMembership(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a := newApplication(s, appOptions{})
+	if _, err := s.catalog.Exec("INSERT INTO tenants(id,name,status,created_at) VALUES('tenant_oidc','OIDC tenant','active',?)", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.catalog.Exec("INSERT INTO tenant_memberships(tenant_id,subject,role,created_at) VALUES('tenant_oidc','alice','viewer',?)", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	role, err := a.oidcMembershipRole("tenant_oidc", "alice")
+	if err != nil || role != "viewer" {
+		t.Fatalf("active member role=%q err=%v", role, err)
+	}
+	if _, err := a.oidcMembershipRole("tenant_oidc", "unknown"); err == nil {
+		t.Fatal("unmapped OIDC subject accepted")
+	}
+	if _, err := s.catalog.Exec("UPDATE tenants SET status='suspended' WHERE id='tenant_oidc'"); err != nil {
+		t.Fatal(err)
+	}
+	var apiErr *apiError
+	if _, err := a.oidcMembershipRole("tenant_oidc", "alice"); !errors.As(err, &apiErr) || apiErr.body.Code != "TENANT_SUSPENDED" {
+		t.Fatalf("suspended tenant error=%v", err)
+	}
+	if _, err := a.oidcMembershipRole("tenant_missing", "alice"); !errors.As(err, &apiErr) || apiErr.body.Code != "TENANT_NOT_FOUND" {
+		t.Fatalf("missing tenant error=%v", err)
+	}
+}

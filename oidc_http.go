@@ -108,9 +108,9 @@ func (a *application) oidcCallback(w http.ResponseWriter, r *http.Request) (any,
 	if tenant == "" {
 		tenant = "tenant_default"
 	}
-	var role string
-	if err := a.catalog.QueryRow("SELECT role FROM tenant_memberships WHERE tenant_id=? AND subject=?", tenant, claims.Subject).Scan(&role); err != nil {
-		return nil, forbidden()
+	role, err := a.oidcMembershipRole(tenant, claims.Subject)
+	if err != nil {
+		return nil, err
 	}
 	p := principal{ID: claims.Subject, Type: role, TenantID: tenant, IP: ipOf(r.RemoteAddr), CSRF: randomText(32)}
 	sid := randomText(32)
@@ -121,6 +121,19 @@ func (a *application) oidcCallback(w http.ResponseWriter, r *http.Request) (any,
 	http.SetCookie(w, a.cookie(r, sid, int(sessionLifetime.Seconds())))
 	_ = logAction(a.catalog, p, "oidc_login", claims.Subject, "OIDC sign-in")
 	return a.sessionInfo(p), nil
+}
+
+// oidcMembershipRole authorizes an OIDC subject only when its tenant is
+// available and the subject has an explicit membership in that tenant.
+func (a *application) oidcMembershipRole(tenant, subject string) (string, error) {
+	if err := a.requireActiveTenant(principal{TenantID: tenant}); err != nil {
+		return "", err
+	}
+	var role string
+	if err := a.catalog.QueryRow("SELECT role FROM tenant_memberships WHERE tenant_id=? AND subject=?", tenant, subject).Scan(&role); err != nil {
+		return "", forbidden()
+	}
+	return role, nil
 }
 
 func (a *application) oidcKeys(endpoint string) (map[string]*rsa.PublicKey, error) {
