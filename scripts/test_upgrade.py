@@ -27,6 +27,26 @@ def main(previous, current):
             with closing(sqlite3.connect(f"file:{cwd / folder / 'catalog.sqlite'}?mode=ro", uri=True)) as db:
                 return db.execute("PRAGMA user_version").fetchone()[0]
 
+        def schema_contract(folder):
+            required = {
+                "tenants": {"id", "status"},
+                "tenant_quotas": {"tenant_id", "events_monthly", "bytes_monthly", "queries_monthly"},
+                "tenant_memberships": {"tenant_id", "subject", "role"},
+                "usage_events": {"id", "tenant_id", "metric", "quantity"},
+                "billing_price_versions": {"tenant_id", "month", "metric", "unit_price"},
+                "alert_rules": {"id", "tenant_id", "metric", "threshold", "webhook_secret"},
+                "alert_events": {"id", "tenant_id", "rule_id", "state"},
+                "alert_deliveries": {"event_id", "tenant_id", "attempts", "status"},
+                "writer_leases": {"id", "epoch", "owner", "heartbeat_at"},
+            }
+            with closing(sqlite3.connect(f"file:{cwd / folder / 'catalog.sqlite'}?mode=ro", uri=True)) as db:
+                for table, columns in required.items():
+                    names = {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
+                    assert columns <= names, (table, sorted(columns - names))
+                tenant_count = db.execute("SELECT count(*) FROM tenants").fetchone()[0]
+                assert tenant_count >= 1
+                assert db.execute("SELECT count(*) FROM tenant_quotas WHERE tenant_id='tenant_default'").fetchone()[0] == 1
+
         def post(base, path, key, obj, content="application/json"):
             headers = {"Authorization": "Bearer " + key, "Content-Type": content}
             req = Request(base + path, data=json.dumps(obj).encode(), headers=headers)
@@ -81,6 +101,7 @@ def main(previous, current):
             assert len(set(x[1] for x in refs)) == 2 and all(x[2] == "u1" for x in refs)
             check_mcp(base, refs)
         assert version("data") == 18
+        schema_contract("data")
         offline(current, "compact")
         check = json.loads(offline(current, "verify"))
         assert check["events"] == 2 and check["partitions"] == 1
