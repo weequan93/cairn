@@ -24,6 +24,12 @@ ROOT = Path(__file__).resolve().parents[1]
 CHART = ROOT / "deploy" / "cairn-agent"
 
 
+def valid_endpoint(value: str) -> bool:
+    parsed = urlparse(value)
+    return (parsed.scheme == "https" and bool(parsed.netloc)
+            and parsed.path in ("", "/") and not parsed.query and not parsed.fragment)
+
+
 def run(cmd: list[str], *, timeout: int = 120, check: bool = True) -> subprocess.CompletedProcess[str]:
     print("$", " ".join(cmd), flush=True)
     return subprocess.run(cmd, text=True, capture_output=True, timeout=timeout, check=check)
@@ -101,8 +107,7 @@ def main() -> int:
     missing = [name for name, value in (("--endpoint", args.endpoint), ("--existing-secret", args.existing_secret)) if not value]
     if missing:
         return fail(f"missing required values {', '.join(missing)}")
-    parsed_endpoint = urlparse(args.endpoint)
-    if parsed_endpoint.scheme != "https" or not parsed_endpoint.netloc or parsed_endpoint.path not in ("", "/") or parsed_endpoint.query or parsed_endpoint.fragment:
+    if not valid_endpoint(args.endpoint):
         return fail("--endpoint must be an HTTPS origin without a path, query or fragment")
 
     k = kubectl_base(args)

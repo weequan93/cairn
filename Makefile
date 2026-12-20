@@ -47,7 +47,7 @@ check: test
 	$(PYTHON) scripts/test_investigate.py
 	$(PYTHON) scripts/test_incident_drills.py
 	$(PYTHON) scripts/test_benchmark.py
-	PYTHONPATH=scripts $(PYTHON) -m unittest scripts/test_cost_baseline.py scripts/test_verify_release_assets.py scripts/test_local_cost_baseline.py
+	PYTHONPATH=scripts $(PYTHON) -m unittest scripts/test_cost_baseline.py scripts/test_verify_release_assets.py scripts/test_local_cost_baseline.py scripts/test_kubernetes_live_unit.py
 	@if test -x .tools/bin/helm; then HELM="$(CURDIR)/.tools/bin/helm" $(PYTHON) scripts/test_helm_chart.py; fi
 	bash -n deploy/vector/install.sh
 	sh -n deploy/vector/start.sh
