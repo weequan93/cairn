@@ -28,18 +28,24 @@ def server(directory, *, options=None):
     env.update(options or {})
     with subprocess.Popen(
         [ROOT / "cairn", "-port", "0", "-data", directory],
-        env=env, stdout=subprocess.PIPE, text=True,
+        env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     ) as process:
         try:
             first = process.stdout.readline()
             if not first:
-                raise RuntimeError(f"Cairn exited before reporting its address (status {process.poll()})")
+                error = process.stderr.read().strip()
+                detail = f": {error}" if error else ""
+                raise RuntimeError(f"Cairn exited before reporting its address (status {process.poll()}){detail}")
             try:
                 info = json.loads(first)
             except json.JSONDecodeError as exc:
-                raise RuntimeError("Invalid JSON in the Cairn startup message") from exc
+                error = process.stderr.read().strip()
+                detail = f": {error}" if error else ""
+                raise RuntimeError(f"Invalid JSON in the Cairn startup message{detail}") from exc
             if not isinstance(info, dict) or not info.get("address"):
-                raise RuntimeError("Missing address in the Cairn startup message")
+                error = process.stderr.read().strip()
+                detail = ": " + (error or first.strip()) if (error or first.strip()) else ""
+                raise RuntimeError(f"Missing address in the Cairn startup message{detail}")
             recent = deque(maxlen=12)
             def capture():
                 for line in process.stdout:

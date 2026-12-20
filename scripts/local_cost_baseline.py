@@ -15,9 +15,12 @@ def run_soaks(runs, seconds, batch_size):
     for _ in range(runs):
         command = [sys.executable, str(ROOT / "scripts/local_soak.py"),
                    "--seconds", str(seconds), "--batch-size", str(batch_size)]
-        result = subprocess.run(command, cwd=ROOT, check=True, text=True,
+        result = subprocess.run(command, cwd=ROOT, check=False, text=True,
                                 capture_output=True,
                                 env={**__import__("os").environ, "PYTHONPATH": str(ROOT / "scripts")})
+        if result.returncode != 0:
+            detail = "\n".join(part for part in (result.stdout.strip(), result.stderr.strip()) if part)
+            raise RuntimeError(f"local soak failed with exit status {result.returncode}:\n{detail}")
         samples.append(json.loads(result.stdout))
     return samples
 
