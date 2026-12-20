@@ -513,6 +513,12 @@ python3 scripts/benchmark.py --batches 450 --batch-size 2001 --days 7 --native -
 
 原始结果保存在 `docs/measurements/0.2.3-native-load.json`。此项与上述 22 个场景分别计数。
 
+#### 本地重启与成本基线复测
+
+在当前提交上运行 `make local-soak`，使用本地回环服务执行 10 秒写入与查询负载，并在中途重启服务。该轮写入 8,200 条事件，执行 82 次查询，重启后完成校验，耗时 10.185 秒，输入和网络字节为 1,555,384，归档存储为 192,987 字节。
+
+随后运行三次 30 秒的 `make local-cost-baseline` 聚合。总计 578,000 条事件，运行 90.64 秒，吞吐约 6,376.876 events/s，输入字节 112,307,787，归档存储 3,489,799 字节，查询字节 747,824,533。该结果是本地基准，未包含云端备份、副本或供应商计价，不能替代生产成本账单。
+
 ### 0.2.2 复测
 
 本机使用 Ollama 0.40.22 和 [Qwen3 4B Thinking 2507](https://huggingface.co/Qwen/Qwen3-4B-Thinking-2507) 的 Q4_K_M 模型，标签为 `qwen3:4b`。温度为 0，种子为 17，上下文为 8,192 个 token。不同安装的同名标签可能指向不同版本。实测模型清单 SHA-256 为 `31d9857b5705086d352d4d6db04e86c5d0f6a2b5d59a4dc7ce5cdb271ccf9141`。
