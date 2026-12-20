@@ -13,9 +13,9 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 import uuid
+from urllib.parse import urlparse
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +32,28 @@ def run(cmd: list[str], *, timeout: int = 120, check: bool = True) -> subprocess
 def output(cmd: list[str], *, timeout: int = 120) -> str:
     result = run(cmd, timeout=timeout)
     return result.stdout.strip()
+
+
+def ready_replacement(k: list[str], namespace: str, selector: str, victim: str, deadline: float) -> tuple[list[str], str | None]:
+    """Poll until a new Ready pod exists, returning names and any fatal reason."""
+    while time.monotonic() < deadline:
+        pods = json.loads(output(k + ["get", "pods", "-n", namespace, "-l", selector, "-o", "json"], timeout=30))
+        ready: list[str] = []
+        for pod in pods.get("items", []):
+            name = pod["metadata"]["name"]
+            if name == victim or pod["metadata"].get("deletionTimestamp"):
+                continue
+            for container in pod.get("status", {}).get("containerStatuses", []):
+                reason = container.get("state", {}).get("waiting", {}).get("reason", "")
+                if reason in {"CrashLoopBackOff", "CreateContainerConfigError", "CreateContainerError", "ImagePullBackOff"}:
+                    return [], f"replacement pod {name} is unhealthy: {reason}"
+            conditions = {item["type"]: item["status"] for item in pod.get("status", {}).get("conditions", [])}
+            if conditions.get("Ready") == "True":
+                ready.append(name)
+        if ready:
+            return ready, None
+        time.sleep(2)
+    return [], None
 
 
 def fail(message: str) -> int:
@@ -72,8 +94,9 @@ def main() -> int:
     missing = [name for name, value in (("--endpoint", args.endpoint), ("--existing-secret", args.existing_secret)) if not value]
     if missing:
         return fail(f"missing required values {', '.join(missing)}")
-    if not args.endpoint.startswith("https://"):
-        return fail("--endpoint must be an HTTPS origin")
+    parsed_endpoint = urlparse(args.endpoint)
+    if parsed_endpoint.scheme != "https" or not parsed_endpoint.netloc or parsed_endpoint.path not in ("", "/") or parsed_endpoint.query or parsed_endpoint.fragment:
+        return fail("--endpoint must be an HTTPS origin without a path, query or fragment")
 
     k = kubectl_base(args)
     try:
@@ -101,9 +124,10 @@ def main() -> int:
             "bufferType=disk",
         ]
         run([str(helm), "upgrade", "--install", args.release, str(CHART), "--namespace", args.namespace,
-             "--create-namespace", "--wait", "--timeout", f"{args.timeout}s", *sum((["--set", value] for value in values), [])])
+             "--create-namespace", "--wait", "--timeout", f"{args.timeout}s", *sum((["--set-string", value] for value in values), [])])
         ds = output(k + ["get", "daemonset", "-n", args.namespace, "-l", "app.kubernetes.io/instance=" + args.release, "-o", "json"])
         daemon = json.loads(ds)
+        daemon_name = daemon["metadata"]["name"]
         desired = daemon["status"].get("desiredNumberScheduled", 0)
         ready = daemon["status"].get("numberReady", 0)
         if desired < 1 or ready != desired:
@@ -118,11 +142,16 @@ def main() -> int:
         if not args.skip_restart:
             victim = pod_names[0]
             run(k + ["delete", "pod", victim, "-n", args.namespace, "--wait=false"])
-            run(k + ["rollout", "status", "daemonset", "-n", args.namespace, "-l", "app.kubernetes.io/instance=" + args.release, "--timeout", f"{args.timeout}s"])
-            pods_after = json.loads(output(k + ["get", "pods", "-n", args.namespace, "-l", "app.kubernetes.io/instance=" + args.release, "-o", "json"]))
-            result["pods_after"] = [p["metadata"]["name"] for p in pods_after.get("items", [])]
-            if not result["pods_after"]:
-                return fail("no replacement pod became visible after restart")
+            run(k + ["rollout", "status", "daemonset", daemon_name, "-n", args.namespace, "--timeout", f"{args.timeout}s"])
+            replacement_pods, unhealthy = ready_replacement(
+                k, args.namespace, "app.kubernetes.io/instance=" + args.release, victim,
+                time.monotonic() + args.timeout,
+            )
+            if unhealthy:
+                return fail(unhealthy)
+            result["pods_after"] = replacement_pods
+            if not replacement_pods:
+                return fail("no Ready replacement pod became visible after restart")
             result["restarted_pod"] = victim
         result["cluster_info"] = cluster
         print(json.dumps({"status": "passed", **result}, indent=2, sort_keys=True))
