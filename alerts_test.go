@@ -104,6 +104,39 @@ func TestAlertEvaluationAndEventsStayTenantScoped(t *testing.T) {
 	}
 }
 
+func TestAlertEvaluationAcrossApplicationInstancesIsIdempotent(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a, c := adminApp(t, s)
+	rule := c.request("POST", "alerts", alertRule{Name: "multi instance", Metric: "ingest_events", WindowMinutes: 10, Threshold: 1, CooldownMinutes: 5, Severity: "warning"})
+	ruleID := rule["id"].(string)
+	if err := s.recordUsage("tenant_default", "ingest_events", 1, "multi-instance"); err != nil {
+		t.Fatal(err)
+	}
+	second := newApplication(s, appOptions{})
+	when := time.Now().UTC()
+	var wg sync.WaitGroup
+	for _, app := range []*application{a, second} {
+		wg.Add(1)
+		go func(app *application) {
+			defer wg.Done()
+			if _, _, err := app.evaluateAlert("tenant_default", ruleID, when); err != nil {
+				t.Errorf("evaluation failed: %v", err)
+			}
+		}(app)
+	}
+	wg.Wait()
+	var events, audits int
+	if err := s.catalog.QueryRow("SELECT count(*) FROM alert_events WHERE rule_id=?", ruleID).Scan(&events); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.catalog.QueryRow("SELECT count(*) FROM audit_log WHERE action='alert_firing' AND object=?", ruleID).Scan(&audits); err != nil {
+		t.Fatal(err)
+	}
+	if events != 1 || audits != 1 {
+		t.Fatalf("multi-instance evaluation duplicated state: events=%d audits=%d", events, audits)
+	}
+}
+
 func TestAlertWebhookSignature(t *testing.T) {
 	payload := []byte(`{"event_id":"evt","state":"firing"}`)
 	h := hmac.New(sha256.New, []byte("secret"))

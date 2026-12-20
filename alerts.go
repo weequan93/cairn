@@ -218,12 +218,24 @@ func (a *application) evaluateAlertLocked(tenant, ruleID string, now time.Time) 
 	if err != nil && err != sql.ErrNoRows {
 		return "", 0, err
 	}
+	if err == sql.ErrNoRows {
+		err = nil
+	}
 	if err == nil && previousState == state && now.Sub(time.UnixMilli(previousAt)) < time.Duration(cooldown)*time.Minute {
 		return state, value, nil
 	}
-	eventID := newID("alert_event")
-	_, err = a.catalog.Exec(`INSERT OR IGNORE INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES(?,?,?,?,?,?,?)`, eventID, tenant, ruleID, state, value, now.UnixMilli(), fmt.Sprintf("%s=%d", metric, value))
-	if err == nil {
+	bucketMinutes := cooldown
+	if bucketMinutes < 1 {
+		bucketMinutes = 1
+	}
+	eventID := "alert_event_" + digest(fmt.Sprintf("%s|%s|%s|%d", tenant, ruleID, state, now.Unix()/(int64(bucketMinutes)*60)))
+	var inserted int64
+	result, insertErr := a.catalog.Exec(`INSERT OR IGNORE INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES(?,?,?,?,?,?,?)`, eventID, tenant, ruleID, state, value, now.UnixMilli(), fmt.Sprintf("%s=%d", metric, value))
+	if insertErr != nil {
+		return state, value, insertErr
+	}
+	inserted, _ = result.RowsAffected()
+	if inserted == 1 {
 		if auditErr := logAction(a.catalog, principal{ID: "system", TenantID: tenant}, "alert_"+state, ruleID, fmt.Sprintf("%s=%d event=%s", metric, value, eventID)); auditErr != nil {
 			return state, value, auditErr
 		}
