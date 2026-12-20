@@ -217,6 +217,23 @@ func TestSharedFileLeaseKeepsLongOperationLocked(t *testing.T) {
 	}
 }
 
+func TestSharedFileLeaseRejectsInvalidState(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "writer.lease")
+	store := fileLeaseStore{path: path}
+	if err := os.WriteFile(path, []byte(`{"epoch":-1,"owner":"writer","heartbeat_at":1}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Acquire(); err == nil || !strings.Contains(err.Error(), "invalid shared writer lease state") {
+		t.Fatalf("negative epoch was accepted: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(`{"epoch":2,"owner":"","heartbeat_at":1}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Acquire(); err == nil || !strings.Contains(err.Error(), "invalid shared writer lease state") {
+		t.Fatalf("orphan heartbeat was accepted: %v", err)
+	}
+}
+
 func TestSharedFileLeaseReleaseAllowsImmediateTakeover(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "writer.lease")
 	store := fileLeaseStore{path: path}

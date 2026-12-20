@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -77,7 +78,13 @@ func (l fileLeaseStore) read() (fileLeaseState, error) {
 		return fileLeaseState{}, err
 	}
 	var state fileLeaseState
-	return state, json.Unmarshal(raw, &state)
+	if err := json.Unmarshal(raw, &state); err != nil {
+		return fileLeaseState{}, err
+	}
+	if state.Epoch < 0 || (state.Owner != "" && state.Epoch == 0) || (state.Owner == "" && state.Heartbeat != 0) {
+		return fileLeaseState{}, errors.New("invalid shared writer lease state")
+	}
+	return state, nil
 }
 func (l fileLeaseStore) write(state fileLeaseState) error {
 	tmp := l.path + ".tmp-" + newID("lease")
