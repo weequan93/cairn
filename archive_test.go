@@ -345,6 +345,14 @@ func TestBackupRestore(t *testing.T) {
 				t.Fatal("overwrote existing directory")
 			}
 			s = openRemote(t, target, b)
+			var owner string
+			var epoch int64
+			if err := s.catalog.QueryRow("SELECT owner,epoch FROM writer_leases WHERE id=1").Scan(&owner, &epoch); err != nil {
+				t.Fatal(err)
+			}
+			if owner == "" || epoch < 1 {
+				t.Fatalf("restored process did not acquire a fresh writer lease: owner=%q epoch=%d", owner, epoch)
+			}
 		} else {
 			if err := s.backupLocal(ctx, target); err != nil {
 				t.Fatal(err)
