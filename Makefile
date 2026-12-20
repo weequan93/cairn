@@ -47,6 +47,7 @@ check: test
 	$(PYTHON) scripts/test_investigate.py
 	$(PYTHON) scripts/test_incident_drills.py
 	$(PYTHON) scripts/test_benchmark.py
+	PYTHONPATH=scripts $(PYTHON) -m unittest scripts/test_cost_baseline.py scripts/test_verify_release_assets.py
 	bash -n deploy/vector/install.sh
 	sh -n deploy/vector/start.sh
 

@@ -1,0 +1,66 @@
+import hashlib
+import io
+import tarfile
+import unittest
+
+from verify_release_assets import verify_archive
+
+
+def archive(entries, root="cairn-0.2.3-linux-amd64"):
+    output = io.BytesIO()
+    with tarfile.open(fileobj=output, mode="w:gz") as stream:
+        for name, data, mode in entries:
+            info = tarfile.TarInfo(root + "/" + name)
+            info.size = len(data)
+            info.mode = mode
+            stream.addfile(info, io.BytesIO(data))
+    return output.getvalue()
+
+
+class ReleaseAssetVerifierTests(unittest.TestCase):
+    def valid(self):
+        return archive([
+            ("cairn", b"binary", 0o755),
+            ("README.md", b"readme", 0o644),
+            ("build.txt", b"build", 0o644),
+        ])
+
+    def sidecar(self, payload, name="cairn-0.2.3-linux-amd64.tar.gz"):
+        return f"{hashlib.sha256(payload).hexdigest()}  {name}\n".encode()
+
+    def test_valid_archive(self):
+        payload = self.valid()
+        digest, entries = verify_archive("cairn-0.2.3-linux-amd64.tar.gz", payload, self.sidecar(payload))
+        self.assertEqual(digest, hashlib.sha256(payload).hexdigest())
+        self.assertEqual(entries, 3)
+
+    def test_bad_checksum_is_rejected(self):
+        payload = self.valid()
+        with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+            verify_archive("cairn-0.2.3-linux-amd64.tar.gz", payload, b"0" * 64 + b"  cairn-0.2.3-linux-amd64.tar.gz\n")
+
+    def test_path_traversal_is_rejected(self):
+        payload = archive([
+            ("cairn", b"binary", 0o755),
+            ("README.md", b"readme", 0o644),
+            ("build.txt", b"build", 0o644),
+            ("../escape", b"bad", 0o644),
+        ])
+        with self.assertRaisesRegex(ValueError, "escapes root"):
+            verify_archive("cairn-0.2.3-linux-amd64.tar.gz", payload, self.sidecar(payload))
+
+    def test_permissions_and_required_files_are_checked(self):
+        payload = archive([
+            ("cairn", b"binary", 0o644),
+            ("README.md", b"readme", 0o644),
+            ("build.txt", b"build", 0o644),
+        ])
+        with self.assertRaisesRegex(ValueError, "unexpected mode"):
+            verify_archive("cairn-0.2.3-linux-amd64.tar.gz", payload, self.sidecar(payload))
+        payload = archive([("cairn", b"binary", 0o755), ("README.md", b"readme", 0o644)])
+        with self.assertRaisesRegex(ValueError, "required files missing"):
+            verify_archive("cairn-0.2.3-linux-amd64.tar.gz", payload, self.sidecar(payload))
+
+
+if __name__ == "__main__":
+    unittest.main()

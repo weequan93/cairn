@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import io
+import posixpath
 import re
 import tarfile
 from pathlib import Path
@@ -38,6 +39,9 @@ def verify_archive(name, archive, sidecar):
             raise ValueError(f"required files missing from {name}")
         for member in members:
             rel = member.name[len(root) + 1:]
+            if (rel.startswith("/") or rel == ".." or rel.startswith("../")
+                    or posixpath.normpath(rel) != rel or rel in ("", ".")):
+                raise ValueError(f"archive entry escapes root in {name}: {member.name}")
             if not member.isfile():
                 raise ValueError(f"non-file archive entry in {name}: {member.name}")
             mode = member.mode & 0o777
