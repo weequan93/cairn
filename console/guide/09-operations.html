@@ -77,6 +77,10 @@ docker compose up --build</pre></div>
 ./cairn recover-wal -wal-mirror /mnt/second/cairn-wal -files reviewed-wal.txt -out ./rescued
 ./cairn verify -data ./rescued</pre></div>
 <p>恢复命令只向全新的本地目录写入。先核对事件、留存、删除范围和访问限制，再决定怎样使用恢复结果。不能把清单直接导入运行中的目录。</p>
+<h3 id="共享文件系统上的-writer-租约">共享文件系统上的 writer 租约</h3>
+<p>需要多个候选节点访问同一个受支持的共享文件系统时，可以设置 <code>lease_file</code> 或 <code>-lease-file</code> 指向共享目录中的专用文件。节点使用独占锁、TTL 和单调递增 epoch 取得租约，旧 epoch 的心跳和写入会被拒绝。只有取得租约的节点才应提供写入流量，候选节点应在 <code>/readyz</code> 失败后等待租约过期再接管。</p>
+<div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">./cairn serve -data /srv/cairn -wal-mirror /mnt/second/cairn-wal -lease-file /mnt/shared/cairn/writer.lease</pre></div>
+<p>共享文件系统必须提供可靠的独占创建、原子重命名和一致的时间语义。NFS、容器卷或云文件系统的这些保证需要由部署方单独确认。这个文件租约只协调 writer，不复制 SQLite、Parquet 或 WAL。生产故障切换仍需使用共享归档或独立复制方案，并演练网络分区、节点中止和恢复后读写一致性。</p>
 <h3 id="大字段原文">大字段原文</h3>
 <p>当 <code>message</code> 或 <code>attributes</code> 超过 4 KiB 时，Cairn 将原文移到相同分区的 <code>.ndjson.zst</code> 文件中。每条原文是一个独立的 Zstd 帧，解压后为带换行符的 JSON 对象，包含 <code>log_id</code>、<code>message</code> 和 <code>attributes</code>。可用支持连续帧的 Zstd 工具离线查看。读取归档原文会绕过控制台权限和查询脱敏，须遵守与原始数据一致的访问限制。</p>
 <p>Parquet 中的 <code>blob_ref</code> 使用 <code>分段/文件名#起始字节:压缩字节数:SHA256</code>。对象键在配置前缀的 <code>_cairn/blobs/</code> 下。查询一条冷数据时只读取对应的字节区间，核对帧摘要和日志 ID。多条原文匹配同一文件时会优先共享文件读取。目录第 4 版中的独立 <code>.json.zst</code> 原文仍可读，分区重写时会转成新格式。迁移或备份请保留 Parquet、原文和一致的元数据目录。</p>

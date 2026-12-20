@@ -136,6 +136,16 @@ docker compose up --build
 
 恢复命令只向全新的本地目录写入。先核对事件、留存、删除范围和访问限制，再决定怎样使用恢复结果。不能把清单直接导入运行中的目录。
 
+### 共享文件系统上的 writer 租约
+
+需要多个候选节点访问同一个受支持的共享文件系统时，可以设置 `lease_file` 或 `-lease-file` 指向共享目录中的专用文件。节点使用独占锁、TTL 和单调递增 epoch 取得租约，旧 epoch 的心跳和写入会被拒绝。只有取得租约的节点才应提供写入流量，候选节点应在 `/readyz` 失败后等待租约过期再接管。
+
+```sh
+./cairn serve -data /srv/cairn -wal-mirror /mnt/second/cairn-wal -lease-file /mnt/shared/cairn/writer.lease
+```
+
+共享文件系统必须提供可靠的独占创建、原子重命名和一致的时间语义。NFS、容器卷或云文件系统的这些保证需要由部署方单独确认。这个文件租约只协调 writer，不复制 SQLite、Parquet 或 WAL。生产故障切换仍需使用共享归档或独立复制方案，并演练网络分区、节点中止和恢复后读写一致性。
+
 ### 大字段原文
 
 当 `message` 或 `attributes` 超过 4 KiB 时，Cairn 将原文移到相同分区的 `.ndjson.zst` 文件中。每条原文是一个独立的 Zstd 帧，解压后为带换行符的 JSON 对象，包含 `log_id`、`message` 和 `attributes`。可用支持连续帧的 Zstd 工具离线查看。读取归档原文会绕过控制台权限和查询脱敏，须遵守与原始数据一致的访问限制。

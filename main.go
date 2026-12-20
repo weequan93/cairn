@@ -100,7 +100,7 @@ func runCommand(ctx context.Context, args []string) error {
 	if command == "restore" {
 		return restoreCatalog(ctx, c.Data, remote)
 	}
-	s, err := openWithMirror(c.Data, cfg, remote, c.WALMirror)
+	s, err := openWithLease(c.Data, cfg, remote, c.WALMirror, c.LeaseFile)
 	if err != nil {
 		return err
 	}

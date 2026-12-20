@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -156,6 +157,42 @@ func TestWriterLeaseFailoverFencesOldWriterAndAllowsRecovery(t *testing.T) {
 	}
 	if _, err := s.ingest(batch{events: []event{{ID: "failover-ok", Service: "api", Timestamp: time.Now().UTC(), Message: "recovered", Attributes: "{}"}}}, ""); err == nil {
 		t.Fatal("old store accepted a write after lease fencing")
+	}
+}
+
+func TestSharedFileLeaseFencesAndRecovers(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shared", "writer.lease")
+	firstStore := fileLeaseStore{path: path}
+	first, err := firstStore.Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (fileLeaseStore{path: path}).Acquire(); err == nil {
+		t.Fatal("active shared lease was replaced")
+	}
+	state, err := firstStore.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.Heartbeat = time.Now().Add(-leaseTTL - time.Second).UnixMilli()
+	if err := firstStore.write(state); err != nil {
+		t.Fatal(err)
+	}
+	second, err := firstStore.Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Epoch != first.Epoch+1 {
+		t.Fatalf("unexpected epoch %d after %d", second.Epoch, first.Epoch)
+	}
+	if err := firstStore.Heartbeat(first); err == nil {
+		t.Fatal("stale shared lease heartbeat accepted")
+	}
+	if err := firstStore.Heartbeat(second); err != nil {
+		t.Fatal(err)
+	}
+	if err := firstStore.Release(second); err != nil {
+		t.Fatal(err)
 	}
 }
 

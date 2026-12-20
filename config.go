@@ -23,6 +23,7 @@ type configuration struct {
 	RedactOnIngest bool            `json:"redact_on_ingest"`
 	Data           string          `json:"data"`
 	WALMirror      string          `json:"wal_mirror"`
+	LeaseFile      string          `json:"lease_file"`
 	Host           string          `json:"listen"`
 	Port           int             `json:"port"`
 	Project        string          `json:"project"`
@@ -95,6 +96,7 @@ func parseConfig(command string, args []string) (configuration, error) {
 	}
 	for name, to := range map[string]*string{
 		"WAL_MIRROR":  &cfg.WALMirror,
+		"LEASE_FILE":  &cfg.LeaseFile,
 		"LOCAL_MODEL": &cfg.Assistant.Model, "LOCAL_ENDPOINT": &cfg.Assistant.Endpoint,
 		"DATA": &cfg.Data, "LISTEN": &cfg.Host, "PROJECT": &cfg.Project, "ENV": &cfg.Environment,
 		"TLS_CERT": &cfg.Cert, "TLS_KEY": &cfg.Key, "PUBLIC_URL": &cfg.PublicURL,
@@ -203,6 +205,7 @@ Stop the writer before offline maintenance. Use 'cairn help COMMAND' for options
 	flags.StringVar(&cfg.Data, "data", cfg.Data, "private data directory")
 	if command != "restore" && command != "rebuild" {
 		flags.StringVar(&cfg.WALMirror, "wal-mirror", cfg.WALMirror, "optional private WAL directory on a separate disk")
+		flags.StringVar(&cfg.LeaseFile, "lease-file", cfg.LeaseFile, "optional shared writer lease file")
 	}
 	flags.BoolVar(&cfg.Insecure, "allow-http", cfg.Insecure, "explicitly permit plaintext on a non-loopback address")
 	if command == "serve" {

@@ -96,6 +96,7 @@ type store struct {
 	root           string
 	lock, audit    *os.File
 	writerLease    leaseToken
+	lease          leaseStore
 	writer, reader *sql.DB
 	encoder        *zstd.Encoder
 	decoder        *zstd.Decoder
@@ -112,6 +113,9 @@ func openUsing(dir string, cfg archiveConfig, remote archive) (*store, error) {
 	return openWithMirror(dir, cfg, remote, "")
 }
 func openWithMirror(dir string, cfg archiveConfig, remote archive, mirror string) (*store, error) {
+	return openWithLease(dir, cfg, remote, mirror, "")
+}
+func openWithLease(dir string, cfg archiveConfig, remote archive, mirror, leasePath string) (*store, error) {
 	root, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -120,6 +124,9 @@ func openWithMirror(dir string, cfg archiveConfig, remote archive, mirror string
 		return nil, errors.New("data path cannot contain glob characters")
 	}
 	s := &store{root: root, lateWindow: time.Hour, backfill: make(chan struct{}, 1), recent: map[string]int{}, queries: make(chan struct{}, 2)}
+	if leasePath != "" {
+		s.lease = fileLeaseStore{path: leasePath}
+	}
 	s.redact, err = newRedactor(nil)
 	if err != nil {
 		return nil, err
@@ -203,18 +210,21 @@ func (s *store) acquireWriterLease() error {
 	// takeover here therefore means the previous local process has exited and
 	// released its lock. A future distributed lease backend must provide the
 	// equivalent ownership proof before enabling the same recovery behavior.
-	token, err := (sqliteLeaseStore{db: s.catalog, allowActive: true}).Acquire()
+	if s.lease == nil {
+		s.lease = sqliteLeaseStore{db: s.catalog, allowActive: true}
+	}
+	token, err := s.lease.Acquire()
 	s.writerLease = token
 	return err
 }
 
 func (s *store) assertWriterLease() error {
-	return (sqliteLeaseStore{db: s.catalog}).Heartbeat(s.writerLease)
+	return s.lease.Heartbeat(s.writerLease)
 }
 
 func (s *store) close() {
 	if s.writerLease.Owner != "" && s.catalog != nil {
-		_ = (sqliteLeaseStore{db: s.catalog}).Release(s.writerLease)
+		_ = s.lease.Release(s.writerLease)
 	}
 	if s.mirror != nil {
 		s.mirror.lock.Close()

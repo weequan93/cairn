@@ -2,7 +2,10 @@ package main
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -20,6 +23,100 @@ type leaseStore interface {
 type sqliteLeaseStore struct {
 	db          *sql.DB
 	allowActive bool
+}
+
+type fileLeaseStore struct{ path string }
+type fileLeaseState struct {
+	Epoch     int64  `json:"epoch"`
+	Owner     string `json:"owner"`
+	Heartbeat int64  `json:"heartbeat_at"`
+}
+
+func (l fileLeaseStore) withLock(fn func() error) error {
+	if err := os.MkdirAll(filepath.Dir(l.path), 0700); err != nil {
+		return err
+	}
+	lock := l.path + ".lock"
+	for i := 0; i < 2; i++ {
+		f, err := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err == nil {
+			_ = f.Close()
+			defer os.Remove(lock)
+			return fn()
+		}
+		if !os.IsExist(err) {
+			return err
+		}
+		info, statErr := os.Stat(lock)
+		if statErr != nil || time.Since(info.ModTime()) < leaseTTL {
+			return fmt.Errorf("shared writer lease is busy")
+		}
+		_ = os.Remove(lock)
+	}
+	return fmt.Errorf("shared writer lease is busy")
+}
+func (l fileLeaseStore) read() (fileLeaseState, error) {
+	raw, err := os.ReadFile(l.path)
+	if os.IsNotExist(err) {
+		return fileLeaseState{}, nil
+	}
+	if err != nil {
+		return fileLeaseState{}, err
+	}
+	var state fileLeaseState
+	return state, json.Unmarshal(raw, &state)
+}
+func (l fileLeaseStore) write(state fileLeaseState) error {
+	tmp := l.path + ".tmp-" + newID("lease")
+	raw, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	if err = os.WriteFile(tmp, raw, 0600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, l.path)
+}
+func (l fileLeaseStore) Acquire() (leaseToken, error) {
+	token := leaseToken{Owner: newID("writer")}
+	err := l.withLock(func() error {
+		state, err := l.read()
+		if err != nil {
+			return err
+		}
+		if state.Owner != "" && time.Since(time.UnixMilli(state.Heartbeat)) < leaseTTL {
+			return fmt.Errorf("shared writer lease is active")
+		}
+		token.Epoch = state.Epoch + 1
+		return l.write(fileLeaseState{Epoch: token.Epoch, Owner: token.Owner, Heartbeat: time.Now().UnixMilli()})
+	})
+	return token, err
+}
+func (l fileLeaseStore) Heartbeat(token leaseToken) error {
+	return l.withLock(func() error {
+		state, err := l.read()
+		if err != nil {
+			return err
+		}
+		if state.Owner != token.Owner || state.Epoch != token.Epoch {
+			return fmt.Errorf("writer lease lost: expected %s/%d, found %s/%d", token.Owner, token.Epoch, state.Owner, state.Epoch)
+		}
+		state.Heartbeat = time.Now().UnixMilli()
+		return l.write(state)
+	})
+}
+func (l fileLeaseStore) Release(token leaseToken) error {
+	return l.withLock(func() error {
+		state, err := l.read()
+		if err != nil {
+			return err
+		}
+		if state.Owner != token.Owner || state.Epoch != token.Epoch {
+			return fmt.Errorf("writer lease release rejected")
+		}
+		state.Owner, state.Heartbeat = "", 0
+		return l.write(state)
+	})
 }
 
 func (l sqliteLeaseStore) Acquire() (leaseToken, error) {
