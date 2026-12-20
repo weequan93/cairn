@@ -217,6 +217,46 @@ func TestSharedFileLeaseKeepsLongOperationLocked(t *testing.T) {
 	}
 }
 
+func TestSharedFileLeaseConcurrentAcquireHasSingleWinner(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "writer.lease")
+	const candidates = 32
+	tokens := make(chan leaseToken, candidates)
+	errs := make(chan error, candidates)
+	start := make(chan struct{})
+	for i := 0; i < candidates; i++ {
+		go func() {
+			<-start
+			token, err := (fileLeaseStore{path: path}).Acquire()
+			if err != nil {
+				errs <- err
+				return
+			}
+			tokens <- token
+		}()
+	}
+	close(start)
+	var winner leaseToken
+	winners := 0
+	for i := 0; i < candidates; i++ {
+		select {
+		case token := <-tokens:
+			winner = token
+			winners++
+		case <-errs:
+		}
+	}
+	if winners != 1 {
+		t.Fatalf("concurrent lease acquisition had %d winners", winners)
+	}
+	store := fileLeaseStore{path: path}
+	if err := store.Heartbeat(winner); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Release(winner); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestReadinessRejectsLostWriterLease(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	a := newApplication(s, appOptions{})
