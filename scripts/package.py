@@ -100,6 +100,7 @@ scripts/smoke.py
 scripts/test_agent_eval.py
 scripts/test_assistant.py
 scripts/cost_baseline.py
+scripts/platform_preflight.py
 deploy/config.example.json
 deploy/vector/cairn-vector.service
 deploy/vector/http.yaml

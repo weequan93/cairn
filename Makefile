@@ -27,7 +27,7 @@ ifneq ($(wildcard .tools/browsers),)
 browser accessibility prototype grafana: export PLAYWRIGHT_BROWSERS_PATH ?= $(CURDIR)/.tools/browsers
 endif
 
-.PHONY: build run test check race fuzz smoke local-soak local-cost-baseline docs network browser accessibility prototype sdks cloud minio docker compose-test mixed-load vector grafana quickstart package package-linux package-test release-matrix release-download-test platform-matrix native-test incident-test native-incidents native-all native-load java-fixtures native-integrations incident-integrations
+.PHONY: build run test check race fuzz smoke local-soak local-cost-baseline docs network browser accessibility prototype sdks cloud minio docker compose-test mixed-load vector grafana quickstart package package-linux package-test release-matrix release-download-test platform-matrix platform-preflight native-test incident-test native-incidents native-all native-load java-fixtures native-integrations incident-integrations
 
 build:
 	$(GO) build -mod=readonly -o cairn .
@@ -84,6 +84,10 @@ release-download-test:
 
 platform-matrix:
 	$(PYTHON) scripts/test_platform_matrix.py
+
+platform-preflight:
+	@test -n "$(ARCHIVE)" || { echo 'Usage: make platform-preflight ARCHIVE=/path/to/cairn-0.2.3-platform.tar.gz [DATA_DIR=data]'; exit 2; }
+	$(PYTHON) scripts/platform_preflight.py "$(ARCHIVE)" --data-dir "$(if $(DATA_DIR),$(DATA_DIR),data)"
 
 package-linux: docs
 	$(MAKE) docker

@@ -1,0 +1,82 @@
+"""Run a non-destructive host and release preflight for platform acceptance."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import tarfile
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def command(*args):
+    executable = shutil.which(args[0])
+    if not executable:
+        return None
+    try:
+        return subprocess.check_output((executable, *args[1:]), text=True,
+                                       stderr=subprocess.STDOUT).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def inspect_archive(path):
+    sidecar = path.with_name(path.name + ".sha256")
+    if not path.is_file() or not sidecar.is_file():
+        raise ValueError("archive and matching .sha256 file are required")
+    expected = sidecar.read_text().split()[0]
+    actual = sha256(path)
+    if expected != actual:
+        raise ValueError(f"checksum mismatch: expected {expected}, got {actual}")
+    with tarfile.open(path, "r:gz") as archive:
+        members = archive.getmembers()
+        if not members:
+            raise ValueError("archive is empty")
+        root = path.name.removesuffix(".tar.gz")
+        names = [member.name for member in members]
+        if any(not name.startswith(root + "/") for name in names):
+            raise ValueError("archive contains an unexpected path")
+        if len(names) != len(set(names)):
+            raise ValueError("archive contains duplicate paths")
+        binary = f"{root}/cairn"
+        if binary not in names or not archive.getmember(binary).isfile():
+            raise ValueError("archive has no regular cairn executable")
+        if archive.getmember(binary).mode & 0o111 == 0:
+            raise ValueError("cairn executable is not executable")
+    return {"path": str(path), "sha256": actual, "entries": len(members),
+            "archive": root, "binary": binary}
+
+
+def preflight(archive, data_dir):
+    result = {
+        "host": {"system": platform.system(), "release": platform.release(),
+                 "machine": platform.machine(), "python": platform.python_version()},
+        "tools": {name: bool(shutil.which(name)) for name in ("sha256sum", "file", "df")},
+        "archive": inspect_archive(archive),
+        "data_dir": str(data_dir),
+    }
+    result["tools"]["glibc"] = command("getconf", "GNU_LIBC_VERSION")
+    result["disk"] = command("df", "-Pk", str(data_dir))
+    result["binary_probe"] = command("file", str(archive))
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--data-dir", type=Path, default=Path("data"))
+    args = parser.parse_args()
+    print(json.dumps(preflight(args.archive, args.data_dir), ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()
