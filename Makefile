@@ -27,7 +27,7 @@ ifneq ($(wildcard .tools/browsers),)
 browser accessibility prototype grafana: export PLAYWRIGHT_BROWSERS_PATH ?= $(CURDIR)/.tools/browsers
 endif
 
-.PHONY: build run test check race fuzz smoke local-soak local-cost-baseline ha-regression docs network browser accessibility prototype sdks cloud minio docker compose-test mixed-load vector grafana quickstart package package-linux package-test release-gate upgrade-test release-matrix release-download-test platform-matrix platform-preflight native-test incident-test native-incidents native-all native-load java-fixtures native-integrations incident-integrations
+.PHONY: build run test check race fuzz smoke local-soak local-cost-baseline ha-regression docs network browser accessibility prototype sdks cloud minio docker compose-test mixed-load vector grafana quickstart package package-linux package-test release-gate upgrade-test release-matrix release-download-test platform-matrix platform-preflight k8s-live native-test incident-test native-incidents native-all native-load java-fixtures native-integrations incident-integrations
 
 build:
 	$(GO) build -mod=readonly -o cairn .
@@ -95,6 +95,9 @@ platform-matrix:
 platform-preflight:
 	@test -n "$(ARCHIVE)" || { echo 'Usage: make platform-preflight ARCHIVE=/path/to/cairn-0.2.3-platform.tar.gz [DATA_DIR=data]'; exit 2; }
 	$(PYTHON) scripts/platform_preflight.py "$(ARCHIVE)" --data-dir "$(if $(DATA_DIR),$(DATA_DIR),data)" $(if $(REQUIRE_PLATFORM),--require-platform "$(REQUIRE_PLATFORM)")
+
+k8s-live:
+	$(PYTHON) scripts/test_kubernetes_live.py $(if $(KUBE_CONTEXT),--context "$(KUBE_CONTEXT)") $(if $(K8S_NAMESPACE),--namespace "$(K8S_NAMESPACE)") $(if $(K8S_ENDPOINT),--endpoint "$(K8S_ENDPOINT)") $(if $(K8S_SERVICE),--service "$(K8S_SERVICE)") $(if $(K8S_SECRET),--existing-secret "$(K8S_SECRET)") $(if $(K8S_SECRET_KEY),--secret-key "$(K8S_SECRET_KEY)")
 
 package-linux: docs
 	$(MAKE) docker

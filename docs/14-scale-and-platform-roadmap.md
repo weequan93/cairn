@@ -12,6 +12,8 @@ Compose 使用镜像内的 `cairn version` 健康检查，并依赖多架构基�
 
 `make platform-matrix` 汇总本地可执行的三架构归档、Helm chart、Compose 配置、本地 MinIO 对象存储读写和云转发脚本语法检查。缺少 Docker、Helm、MinIO 或 Node.js 时会明确输出跳过原因。该矩阵不伪造实体 ARM64、真实云对象存储或 Kubernetes 集群证据。
 
+Kubernetes live smoke 可在有权限的测试集群中执行 `make k8s-live K8S_ENDPOINT=https://cairn.example.test K8S_SECRET=cairn-write-token K8S_NAMESPACE=cairn-live`。脚本要求 `kubectl` 当前 context 可达、Helm 可用、目标 namespace 中已有只读引用的 token Secret。它会安装 `deploy/cairn-agent`、等待 DaemonSet Ready、记录节点架构、删除一个 agent Pod 并等待替换 Pod。默认清理 Helm release 和脚本创建的 namespace，使用 `KUBE_CONTEXT=...` 选择 context，使用 `--keep` 运行脚本时保留资源以便检查。该 smoke 不创建或输出令牌，也不宣称接收端写入、磁盘队列恢复或实体 ARM64 证据已经完成。
+
 本轮平台矩阵已通过三架构归档、Helm chart、Compose、MinIO 对象存储和三个云转发脚本语法检查。Linux ARM64 与 Linux AMD64 发布包还分别完成了容器内备份、`verify`、恢复目录启动和 MCP 事件总数查询。容器结果不能替代实体 ARM64 主机验收。
 
 本地高可用回归还以 race detector 重复运行共享文件租约、SQLite writer lease、TTL 接管、主动释放和陈旧 epoch fencing 测试 50 次。每轮均通过，未发现数据竞争、多个租约胜者或陈旧写入。该结果验证本地文件语义，不能替代真实 NFS 或云文件系统故障切换演练。

@@ -101,6 +101,7 @@ scripts/test_agent_eval.py
 scripts/test_assistant.py
 scripts/cost_baseline.py
 scripts/platform_preflight.py
+scripts/test_kubernetes_live.py
 deploy/config.example.json
 deploy/vector/cairn-vector.service
 deploy/vector/http.yaml

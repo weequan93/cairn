@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Run a bounded live smoke test for the Cairn Kubernetes agent chart.
+
+This script deliberately requires an operator-provided kube context and endpoint.
+It never invents cluster evidence and cleans up only resources it created unless
+--keep is supplied.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CHART = ROOT / "deploy" / "cairn-agent"
+
+
+def run(cmd: list[str], *, timeout: int = 120, check: bool = True) -> subprocess.CompletedProcess[str]:
+    print("$", " ".join(cmd), flush=True)
+    return subprocess.run(cmd, text=True, capture_output=True, timeout=timeout, check=check)
+
+
+def output(cmd: list[str], *, timeout: int = 120) -> str:
+    result = run(cmd, timeout=timeout)
+    return result.stdout.strip()
+
+
+def fail(message: str) -> int:
+    print(f"FAIL kubernetes live smoke: {message}", file=sys.stderr)
+    return 2
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--namespace", default=f"cairn-live-{uuid.uuid4().hex[:8]}")
+    parser.add_argument("--release", default="cairn-agent-live")
+    parser.add_argument("--endpoint", default=os.environ.get("CAIRN_K8S_ENDPOINT"))
+    parser.add_argument("--service", default=os.environ.get("CAIRN_K8S_SERVICE", "kubernetes-live-smoke"))
+    parser.add_argument("--existing-secret", default=os.environ.get("CAIRN_K8S_SECRET"))
+    parser.add_argument("--secret-key", default=os.environ.get("CAIRN_K8S_SECRET_KEY", "token"))
+    parser.add_argument("--context", default=os.environ.get("KUBE_CONTEXT"))
+    parser.add_argument("--timeout", type=int, default=180)
+    parser.add_argument("--keep", action="store_true", help="keep the namespace and release for inspection")
+    parser.add_argument("--skip-restart", action="store_true", help="only check rollout and node architecture")
+    return parser.parse_args()
+
+
+def kubectl_base(args: argparse.Namespace) -> list[str]:
+    cmd = ["kubectl"]
+    if args.context:
+        cmd += ["--context", args.context]
+    return cmd
+
+
+def main() -> int:
+    args = parse_args()
+    kubectl = shutil.which("kubectl")
+    helm = shutil.which("helm") or (ROOT / ".tools" / "bin" / "helm")
+    if not kubectl:
+        return fail("kubectl is not installed or not on PATH")
+    if not Path(helm).exists():
+        return fail("helm is not installed or not on PATH")
+    missing = [name for name, value in (("--endpoint", args.endpoint), ("--existing-secret", args.existing_secret)) if not value]
+    if missing:
+        return fail(f"missing required values {', '.join(missing)}")
+    if not args.endpoint.startswith("https://"):
+        return fail("--endpoint must be an HTTPS origin")
+
+    k = kubectl_base(args)
+    try:
+        context = output(k + ["config", "current-context"], timeout=15)
+        cluster = output(k + ["cluster-info"], timeout=20)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        detail = getattr(exc, "stderr", "") or str(exc)
+        return fail(f"no reachable Kubernetes context. Configure KUBECONFIG or KUBE_CONTEXT. {detail.strip()}")
+
+    created_namespace = False
+    result: dict[str, Any] = {"context": context, "namespace": args.namespace, "release": args.release}
+    try:
+        ns_check = run(k + ["get", "namespace", args.namespace], check=False)
+        if ns_check.returncode != 0:
+            run(k + ["create", "namespace", args.namespace])
+            created_namespace = True
+        secret_check = run(k + ["get", "secret", args.existing_secret, "-n", args.namespace], check=False)
+        if secret_check.returncode != 0:
+            return fail(f"secret {args.existing_secret!r} does not exist in namespace {args.namespace!r}")
+        values = [
+            f"endpoint={args.endpoint}",
+            f"service={args.service}",
+            f"existingSecret={args.existing_secret}",
+            f"secretKey={args.secret_key}",
+            "bufferType=disk",
+        ]
+        run([str(helm), "upgrade", "--install", args.release, str(CHART), "--namespace", args.namespace,
+             "--create-namespace", "--wait", "--timeout", f"{args.timeout}s", *sum((["--set", value] for value in values), [])])
+        ds = output(k + ["get", "daemonset", "-n", args.namespace, "-l", "app.kubernetes.io/instance=" + args.release, "-o", "json"])
+        daemon = json.loads(ds)
+        desired = daemon["status"].get("desiredNumberScheduled", 0)
+        ready = daemon["status"].get("numberReady", 0)
+        if desired < 1 or ready != desired:
+            return fail(f"DaemonSet is not Ready ({ready}/{desired})")
+        nodes = json.loads(output(k + ["get", "nodes", "-o", "json"]))
+        result["node_architectures"] = sorted({n.get("metadata", {}).get("labels", {}).get("kubernetes.io/arch", "unknown") for n in nodes.get("items", [])})
+        pods = json.loads(output(k + ["get", "pods", "-n", args.namespace, "-l", "app.kubernetes.io/instance=" + args.release, "-o", "json"]))
+        pod_names = [p["metadata"]["name"] for p in pods.get("items", [])]
+        result["pods_before"] = pod_names
+        if not pod_names:
+            return fail("no agent pods were scheduled")
+        if not args.skip_restart:
+            victim = pod_names[0]
+            run(k + ["delete", "pod", victim, "-n", args.namespace, "--wait=false"])
+            run(k + ["rollout", "status", "daemonset", "-n", args.namespace, "-l", "app.kubernetes.io/instance=" + args.release, "--timeout", f"{args.timeout}s"])
+            pods_after = json.loads(output(k + ["get", "pods", "-n", args.namespace, "-l", "app.kubernetes.io/instance=" + args.release, "-o", "json"]))
+            result["pods_after"] = [p["metadata"]["name"] for p in pods_after.get("items", [])]
+            if not result["pods_after"]:
+                return fail("no replacement pod became visible after restart")
+            result["restarted_pod"] = victim
+        result["cluster_info"] = cluster
+        print(json.dumps({"status": "passed", **result}, indent=2, sort_keys=True))
+        return 0
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
+        detail = getattr(exc, "stderr", "") or str(exc)
+        return fail(detail.strip())
+    finally:
+        if not args.keep:
+            # Helm has no delete subcommand in older versions, so use uninstall.
+            run([str(helm), "uninstall", args.release, "--namespace", args.namespace], check=False)
+            if created_namespace:
+                run(k + ["delete", "namespace", args.namespace, "--wait=false"], check=False)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
