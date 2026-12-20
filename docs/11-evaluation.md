@@ -65,6 +65,7 @@ make network
 - 2026-12-20 使用本地 Playwright Firefox 和 WebKit 运行同一套 `make browser` 全流程，两个引擎均通过 11 个 SDK/云转发测试、控制台 onboarding、查询、权限、上传、解析、存储、删除、响应式布局、移动键盘、离线帮助和注销。该结果覆盖自动化浏览器兼容性，仍不替代真实 Safari/Firefox 版本矩阵和读屏软件人工验收。
 - 最新一次 `make compose-test` 通过 Compose 配置、非 root 持久卷、登录、离线 `verify`、范围密钥和容器替换后的去重查询。`make mixed-load` 也通过 32 批、每批 512 条的混合协议负载，覆盖 NDJSON、OTLP、gRPC、Loki、Bulk、文本、TCP/TLS/UDP Syslog，内存峰值 177,897,472 bytes，未 OOM。
 - `GOCACHE=$PWD/.tools/cache .tools/go/bin/go test -race -count=1 -run '^TestConcurrentHundredTenant' .` 通过 3 个 100 租户并发隔离测试，覆盖用量、写入查询、MCP Trace、原文和审计读取，未发现跨租户泄露或数据竞争。
+- `GOCACHE=$PWD/.tools/cache .tools/go/bin/go test -race -count=1 -run 'Test(ConcurrentHundredTenant|.*Billing.*|.*Quota.*|.*Alert.*|.*OIDC.*|.*Tenant.*)' .` 通过扩展控制面定向回归，覆盖 100 租户并发、计费、配额、告警、OIDC 负面校验和租户生命周期，未发现数据竞争。
 
 ### 控制台与客户端
 
