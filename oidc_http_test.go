@@ -72,4 +72,12 @@ func TestOIDCMembershipRoleRequiresActiveTenantAndMembership(t *testing.T) {
 	if _, err := a.oidcMembershipRole("tenant_missing", "alice"); !errors.As(err, &apiErr) || apiErr.body.Code != "TENANT_NOT_FOUND" {
 		t.Fatalf("missing tenant error=%v", err)
 	}
+	for _, role := range []string{"platform", "", "root"} {
+		if validOIDCRole(role) {
+			t.Fatalf("unknown OIDC membership role accepted: %q", role)
+		}
+	}
+	if _, err := a.oidcMembershipRole("tenant oidc", "alice"); err == nil {
+		t.Fatal("invalid tenant claim accepted")
+	}
 }

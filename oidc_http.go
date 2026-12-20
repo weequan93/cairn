@@ -126,6 +126,9 @@ func (a *application) oidcCallback(w http.ResponseWriter, r *http.Request) (any,
 // oidcMembershipRole authorizes an OIDC subject only when its tenant is
 // available and the subject has an explicit membership in that tenant.
 func (a *application) oidcMembershipRole(tenant, subject string) (string, error) {
+	if !validName(tenant, 100) || !validName(subject, 200) {
+		return "", forbidden()
+	}
 	if err := a.requireActiveTenant(principal{TenantID: tenant}); err != nil {
 		return "", err
 	}
@@ -133,7 +136,14 @@ func (a *application) oidcMembershipRole(tenant, subject string) (string, error)
 	if err := a.catalog.QueryRow("SELECT role FROM tenant_memberships WHERE tenant_id=? AND subject=?", tenant, subject).Scan(&role); err != nil {
 		return "", forbidden()
 	}
+	if !validOIDCRole(role) {
+		return "", forbidden()
+	}
 	return role, nil
+}
+
+func validOIDCRole(role string) bool {
+	return role == "owner" || role == "admin" || role == "operator" || role == "viewer"
 }
 
 func (a *application) oidcKeys(endpoint string) (map[string]*rsa.PublicKey, error) {
