@@ -27,7 +27,7 @@ ifneq ($(wildcard .tools/browsers),)
 browser accessibility prototype grafana: export PLAYWRIGHT_BROWSERS_PATH ?= $(CURDIR)/.tools/browsers
 endif
 
-.PHONY: build run test check race fuzz smoke local-soak docs network browser accessibility prototype sdks cloud minio docker compose-test mixed-load vector grafana quickstart package package-linux package-test release-matrix release-download-test platform-matrix native-test incident-test native-incidents native-all native-load java-fixtures native-integrations incident-integrations
+.PHONY: build run test check race fuzz smoke local-soak local-cost-baseline docs network browser accessibility prototype sdks cloud minio docker compose-test mixed-load vector grafana quickstart package package-linux package-test release-matrix release-download-test platform-matrix native-test incident-test native-incidents native-all native-load java-fixtures native-integrations incident-integrations
 
 build:
 	$(GO) build -mod=readonly -o cairn .
@@ -47,7 +47,7 @@ check: test
 	$(PYTHON) scripts/test_investigate.py
 	$(PYTHON) scripts/test_incident_drills.py
 	$(PYTHON) scripts/test_benchmark.py
-	PYTHONPATH=scripts $(PYTHON) -m unittest scripts/test_cost_baseline.py scripts/test_verify_release_assets.py
+	PYTHONPATH=scripts $(PYTHON) -m unittest scripts/test_cost_baseline.py scripts/test_verify_release_assets.py scripts/test_local_cost_baseline.py
 	bash -n deploy/vector/install.sh
 	sh -n deploy/vector/start.sh
 
@@ -89,6 +89,9 @@ smoke: build
 
 local-soak: build
 	@PYTHONPATH=scripts $(PYTHON) scripts/local_soak.py
+
+local-cost-baseline: build
+	@PYTHONPATH=scripts $(PYTHON) scripts/local_cost_baseline.py
 
 # Requires a local Ollama service with a tool-capable model already installed.
 native-test: build

@@ -35,6 +35,8 @@ make network
 
 `make local-soak` 不依赖 Docker 或本地模型，默认运行 10 秒的写入、查询、重启和恢复检查，并输出可交给 `scripts/cost_baseline.py` 的本地样本。使用 `PYTHONPATH=scripts python3 scripts/local_soak.py --seconds 60 --batch-size 500` 可延长运行。该结果是短时本地证据，不能替代 30 天生产等价负载。
 
+要重复运行并聚合多个样本，可使用 `PYTHONPATH=scripts python3 scripts/local_cost_baseline.py --runs 3 --seconds 30 --batch-size 500 --prices prices.json --output cost-baseline.json`。输出包含总事件、吞吐、分类 `workload_bytes` 和可选的分类费用估算。费率文件应来自目标环境的公开计价或内部账单映射，运行结果仍需与真实账单核对。
+
 ### v0.2.3 发布包验收
 
 从 [v0.2.3 Release](https://github.com/weequan93/cairn/releases/tag/v0.2.3) 下载与主机匹配的归档和 `.sha256` 文件。macOS Apple Silicon 使用 `darwin-arm64`，64 位 ARM Linux 使用 `linux-arm64`，x86-64 Linux 使用 `linux-amd64`。验证后解压，运行 `./cairn version`，再按 README 的安装步骤启动。升级已有项目前，使用旧二进制执行 `backup` 和 `verify`，保留配置、密码文件和升级前备份。升级后检查 `/readyz`、已有查询和一条新写入。回滚只能使用旧二进制和升级前备份。
