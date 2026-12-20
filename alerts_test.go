@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -319,6 +320,16 @@ func TestAlertDeliveryStopsAtRetryLimit(t *testing.T) {
 	var attempts int
 	if err := s.catalog.QueryRow("SELECT attempts FROM alert_deliveries WHERE event_id='evt-exhausted'").Scan(&attempts); err != nil || attempts != 9 {
 		t.Fatalf("retry limit changed: attempts=%d err=%v", attempts, err)
+	}
+}
+
+func TestAlertWebhookDeliveryHonorsCancellation(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a, _ := adminApp(t, s)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := a.deliverAlertContext(ctx, "evt-cancel", "tenant_default", "https://hooks.example.test/cairn", "secret", "firing", 1, "rule", time.Now().UTC()); err != context.Canceled {
+		t.Fatalf("cancellation was ignored: %v", err)
 	}
 }
 

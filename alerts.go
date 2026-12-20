@@ -301,11 +301,15 @@ WHERE d.status='failed' AND d.attempts<9 AND r.enabled=1 AND d.updated_at<=? LIM
 	}
 	rows.Close()
 	for _, item := range pending {
-		_ = a.deliverAlert(item.eventID, item.tenant, item.endpoint, item.secret, item.state, item.value, item.ruleID, time.UnixMilli(item.occurred).UTC())
+		_ = a.deliverAlertContext(ctx, item.eventID, item.tenant, item.endpoint, item.secret, item.state, item.value, item.ruleID, time.UnixMilli(item.occurred).UTC())
 	}
 }
 
 func (a *application) deliverAlert(eventID, tenant, endpoint, secret, state string, value int64, ruleID string, occurred time.Time) error {
+	return a.deliverAlertContext(context.Background(), eventID, tenant, endpoint, secret, state, value, ruleID, occurred)
+}
+
+func (a *application) deliverAlertContext(ctx context.Context, eventID, tenant, endpoint, secret, state string, value int64, ruleID string, occurred time.Time) error {
 	body, err := json.Marshal(map[string]any{"event_id": eventID, "tenant_id": tenant, "rule_id": ruleID, "state": state, "value": value, "occurred_at": occurred})
 	if err != nil {
 		return err
@@ -318,7 +322,10 @@ func (a *application) deliverAlert(eventID, tenant, endpoint, secret, state stri
 	_ = a.catalog.QueryRow("SELECT attempts FROM alert_deliveries WHERE event_id=? AND tenant_id=?", eventID, tenant).Scan(&priorAttempts)
 	start := priorAttempts + 1
 	for attempt := start; attempt < start+3 && attempt <= 9; attempt++ {
-		req, reqErr := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		req, reqErr := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 		if reqErr == nil {
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("X-Cairn-Signature", "sha256="+signature)
@@ -337,7 +344,13 @@ func (a *application) deliverAlert(eventID, tenant, endpoint, secret, state stri
 			lastErr = reqErr.Error()
 		}
 		if attempt < start+2 && attempt < 9 {
-			time.Sleep(time.Duration(1<<(attempt-1)) * 25 * time.Millisecond)
+			timer := time.NewTimer(time.Duration(1<<(attempt-1)) * 25 * time.Millisecond)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return ctx.Err()
+			case <-timer.C:
+			}
 		}
 	}
 	attempts := start + 2
