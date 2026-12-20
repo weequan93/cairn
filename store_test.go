@@ -134,6 +134,31 @@ func TestSQLiteLeaseStoreRejectsActiveOwnerAndAllowsExpiredOwner(t *testing.T) {
 	}
 }
 
+func TestWriterLeaseFailoverFencesOldWriterAndAllowsRecovery(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	first := s.writerLease
+	leases := sqliteLeaseStore{db: s.catalog}
+	if _, err := leases.Acquire(); err == nil {
+		t.Fatal("active writer was unexpectedly replaced")
+	}
+	if _, err := s.catalog.Exec("UPDATE writer_leases SET heartbeat_at=?", time.Now().Add(-leaseTTL-time.Second).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	second, err := leases.Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := leases.Heartbeat(first); err == nil {
+		t.Fatal("old writer heartbeat was accepted after failover")
+	}
+	if err := leases.Heartbeat(second); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ingest(batch{events: []event{{ID: "failover-ok", Service: "api", Timestamp: time.Now().UTC(), Message: "recovered", Attributes: "{}"}}}, ""); err == nil {
+		t.Fatal("old store accepted a write after lease fencing")
+	}
+}
+
 func TestReadinessRejectsLostWriterLease(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	a := newApplication(s, appOptions{})
