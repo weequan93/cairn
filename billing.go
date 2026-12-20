@@ -43,7 +43,8 @@ func (a *application) billingLines(r *http.Request) ([]billingLine, string, floa
 	}
 	tenant := identity(r.Context()).TenantID
 	rows, err := a.catalog.Query(`SELECT u.metric,SUM(u.quantity),COALESCE(p.unit_price,0)
-FROM usage_events u LEFT JOIN billing_prices p ON p.tenant_id=u.tenant_id AND p.month=? AND p.metric=u.metric
+FROM usage_events u LEFT JOIN billing_price_versions p ON p.id=(SELECT v.id FROM billing_price_versions v
+ WHERE v.tenant_id=u.tenant_id AND v.month=? AND v.metric=u.metric ORDER BY v.created_at DESC,v.id DESC LIMIT 1)
 WHERE u.tenant_id=? AND strftime('%Y-%m',u.occurred_at/1000,'unixepoch')=? GROUP BY u.metric,p.unit_price ORDER BY u.metric`, month, tenant, month)
 	if err != nil {
 		return nil, "", 0, err
@@ -97,7 +98,11 @@ func (a *application) updateBillingPrice(_ http.ResponseWriter, r *http.Request)
 	now := time.Now().UTC()
 	tenant := identity(r.Context()).TenantID
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO billing_prices(tenant_id,month,metric,unit_price,created_at) VALUES(?,?,?,?,?) ON CONFLICT(tenant_id,month,metric) DO UPDATE SET unit_price=excluded.unit_price,created_at=excluded.created_at`, tenant, in.Month, in.Metric, in.UnitPrice, now.UnixMilli())
+		created := now.UnixMilli()
+		if _, err := tx.Exec(`INSERT INTO billing_price_versions(tenant_id,month,metric,unit_price,created_at) VALUES(?,?,?,?,?)`, tenant, in.Month, in.Metric, in.UnitPrice, created); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO billing_prices(tenant_id,month,metric,unit_price,created_at) VALUES(?,?,?,?,?) ON CONFLICT(tenant_id,month,metric) DO UPDATE SET unit_price=excluded.unit_price,created_at=excluded.created_at`, tenant, in.Month, in.Metric, in.UnitPrice, created)
 		if err != nil {
 			return err
 		}

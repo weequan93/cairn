@@ -23,6 +23,11 @@ CREATE TABLE IF NOT EXISTS billing_prices (
     metric TEXT NOT NULL, unit_price REAL NOT NULL, created_at INTEGER NOT NULL,
     PRIMARY KEY(tenant_id,month,metric)
 );
+CREATE TABLE IF NOT EXISTS billing_price_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL REFERENCES tenants(id),
+    month TEXT NOT NULL, metric TEXT NOT NULL, unit_price REAL NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS billing_price_versions_lookup ON billing_price_versions(tenant_id,month,metric,created_at,id);
 CREATE TABLE IF NOT EXISTS settings (
     name TEXT PRIMARY KEY, value TEXT NOT NULL
 );
@@ -132,4 +137,4 @@ CREATE TABLE IF NOT EXISTS alert_deliveries (
     event_id TEXT PRIMARY KEY REFERENCES alert_events(id), tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id),
     attempts INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', last_error TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL
 );
-PRAGMA user_version = 14;
+PRAGMA user_version = 15;
