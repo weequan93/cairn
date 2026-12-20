@@ -62,6 +62,10 @@ def verify_archive(name, archive, sidecar):
     if actual != expected[0]:
         raise ValueError(f"checksum mismatch for {name}: {actual} != {expected[0]}")
     root = name.removesuffix(".tar.gz")
+    platform = name.removesuffix(".tar.gz").rsplit("-", 2)[-2:]
+    expected_binary = {"darwin-arm64": ("Mach-O 64-bit executable", "arm64"),
+                       "linux-arm64": ("ELF 64-bit LSB", "ARM aarch64"),
+                       "linux-amd64": ("ELF 64-bit LSB", "x86-64")}["-".join(platform)]
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as stream:
         members = stream.getmembers()
         names = [member.name for member in members]
@@ -86,6 +90,14 @@ def verify_archive(name, archive, sidecar):
             expected_mode = 0o755 if rel == "cairn" or rel.endswith(".sh") else 0o644
             if mode != expected_mode:
                 raise ValueError(f"unexpected mode in {name}: {rel} {oct(mode)}")
+        executable = stream.extractfile(f"{root}/cairn").read()
+    with tempfile.NamedTemporaryFile(prefix="cairn-release-", suffix=".bin") as probe:
+        probe.write(executable)
+        probe.flush()
+        file_output = subprocess.check_output((shutil.which("file") or "file", probe.name), text=True,
+                                              stderr=subprocess.STDOUT).strip()
+    if not all(marker in file_output for marker in expected_binary):
+        raise ValueError(f"executable architecture mismatch for {name}: {file_output}")
     return actual, len(members)
 
 

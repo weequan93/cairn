@@ -31,7 +31,8 @@ class ReleaseAssetVerifierTests(unittest.TestCase):
 
     def test_valid_archive(self):
         payload = self.valid()
-        digest, entries = verify_archive("cairn-0.2.3-linux-amd64.tar.gz", payload, self.sidecar(payload))
+        with mock.patch("verify_release_assets.subprocess.check_output", return_value="file: ELF 64-bit LSB pie executable, x86-64\n"):
+            digest, entries = verify_archive("cairn-0.2.3-linux-amd64.tar.gz", payload, self.sidecar(payload))
         self.assertEqual(digest, hashlib.sha256(payload).hexdigest())
         self.assertEqual(entries, 3)
 
@@ -39,6 +40,12 @@ class ReleaseAssetVerifierTests(unittest.TestCase):
         payload = self.valid()
         with self.assertRaisesRegex(ValueError, "checksum mismatch"):
             verify_archive("cairn-0.2.3-linux-amd64.tar.gz", payload, b"0" * 64 + b"  cairn-0.2.3-linux-amd64.tar.gz\n")
+
+    def test_architecture_mismatch_is_rejected(self):
+        payload = self.valid()
+        with mock.patch("verify_release_assets.subprocess.check_output", return_value="file: Mach-O 64-bit executable arm64\n"):
+            with self.assertRaisesRegex(ValueError, "architecture mismatch"):
+                verify_archive("cairn-0.2.3-linux-amd64.tar.gz", payload, self.sidecar(payload))
 
     def test_path_traversal_is_rejected(self):
         payload = archive([
