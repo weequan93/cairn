@@ -11,6 +11,8 @@ from urllib.request import Request, urlopen
 
 PLATFORMS = ("darwin-arm64", "linux-arm64", "linux-amd64")
 VERSION = "0.2.3"
+FORBIDDEN_PARTS = (".git", ".aws", ".env", "admin.password", "secret", "token")
+FORBIDDEN_SUFFIXES = (".pem", ".key", ".p12", ".pfx")
 
 
 def fetch(url):
@@ -42,6 +44,9 @@ def verify_archive(name, archive, sidecar):
             if (rel.startswith("/") or rel == ".." or rel.startswith("../")
                     or posixpath.normpath(rel) != rel or rel in ("", ".")):
                 raise ValueError(f"archive entry escapes root in {name}: {member.name}")
+            lowered = rel.lower()
+            if any(part in lowered.split("/") for part in FORBIDDEN_PARTS) or lowered.endswith(FORBIDDEN_SUFFIXES):
+                raise ValueError(f"sensitive archive entry in {name}: {member.name}")
             if not member.isfile():
                 raise ValueError(f"non-file archive entry in {name}: {member.name}")
             mode = member.mode & 0o777

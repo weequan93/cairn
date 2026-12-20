@@ -61,6 +61,17 @@ class ReleaseAssetVerifierTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "required files missing"):
             verify_archive("cairn-0.2.3-linux-amd64.tar.gz", payload, self.sidecar(payload))
 
+    def test_sensitive_files_are_rejected(self):
+        for filename in (".env", ".aws/credentials", "data/admin.password", "certs/server.pem", "keys/service.key"):
+            payload = archive([
+                ("cairn", b"binary", 0o755),
+                ("README.md", b"readme", 0o644),
+                ("build.txt", b"build", 0o644),
+                (filename, b"secret", 0o644),
+            ])
+            with self.subTest(filename=filename), self.assertRaisesRegex(ValueError, "sensitive archive entry"):
+                verify_archive("cairn-0.2.3-linux-amd64.tar.gz", payload, self.sidecar(payload))
+
 
 if __name__ == "__main__":
     unittest.main()
