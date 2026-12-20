@@ -3,7 +3,6 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 HELM = os.environ.get("HELM") or shutil.which("helm") or str(ROOT / ".tools/bin/helm")
@@ -27,8 +26,14 @@ def main():
         "kind: DaemonSet", "kubernetes.io/arch: arm64", "readOnlyRootFilesystem: true",
         'add: ["DAC_READ_SEARCH"]', "defaultMode: 0400", "secretName: \"cairn-write\"",
         "type: disk", "max_size: 536870912", "acknowledgements:", "enabled: false",
+        "allowPrivilegeEscalation: false", "drop: [\"ALL\"]", "type: RuntimeDefault",
+        "resources:", "verbs: [\"get\", \"list\", \"watch\"]",
     ):
         assert required in output, required
+    for forbidden in ("privileged: true", "hostNetwork: true", "hostPID: true", "hostIPC: true"):
+        assert forbidden not in output, forbidden
+    assert 'resources: ["pods", "nodes", "namespaces"]' in output
+    assert 'resources: ["secrets"]' not in output
     for sets, message in (
         ((("endpoint", "https://cairn.example.test/ingest"), ("service", "cluster"), ("existingSecret", "s")), "path"),
         ((("endpoint", "http://cairn.example.test"), ("service", "cluster"), ("existingSecret", "s")), "HTTPS"),
