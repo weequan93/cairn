@@ -280,27 +280,35 @@ func (a *application) alertWorker(ctx context.Context) {
 }
 
 func (a *application) retryAlertDeliveries(ctx context.Context, now time.Time) {
-	rows, err := a.catalog.QueryContext(ctx, `SELECT d.event_id,d.tenant_id,e.rule_id,e.state,e.value,e.occurred_at,r.webhook_url,r.webhook_secret
+	rows, err := a.catalog.QueryContext(ctx, `SELECT d.event_id,d.tenant_id,e.rule_id,e.state,e.value,e.occurred_at,r.webhook_url,r.webhook_secret,d.attempts
 FROM alert_deliveries d JOIN alert_events e ON e.id=d.event_id AND e.tenant_id=d.tenant_id
 JOIN alert_rules r ON r.id=e.rule_id AND r.tenant_id=e.tenant_id
-WHERE d.status='failed' AND d.attempts<9 AND r.enabled=1 AND d.updated_at<=? LIMIT 50`, now.Add(-time.Minute).UnixMilli())
+WHERE d.status IN ('failed','retrying') AND d.attempts<9 AND r.enabled=1 AND d.updated_at<=? LIMIT 50`, now.Add(-time.Minute).UnixMilli())
 	if err != nil {
 		return
 	}
 	type retry struct {
 		eventID, tenant, ruleID, state, endpoint, secret string
-		value, occurred                                  int64
+		value, occurred, attempts                        int64
 	}
 	var pending []retry
 	for rows.Next() {
 		var item retry
-		if err := rows.Scan(&item.eventID, &item.tenant, &item.ruleID, &item.state, &item.value, &item.occurred, &item.endpoint, &item.secret); err != nil {
+		if err := rows.Scan(&item.eventID, &item.tenant, &item.ruleID, &item.state, &item.value, &item.occurred, &item.endpoint, &item.secret, &item.attempts); err != nil {
 			continue
 		}
 		pending = append(pending, item)
 	}
 	rows.Close()
 	for _, item := range pending {
+		claimed, err := a.catalog.Exec(`UPDATE alert_deliveries SET status='retrying',updated_at=?
+WHERE event_id=? AND tenant_id=? AND attempts=? AND (status='failed' OR (status='retrying' AND updated_at<=?))`, now.UnixMilli(), item.eventID, item.tenant, item.attempts, now.Add(-time.Minute).UnixMilli())
+		if err != nil {
+			continue
+		}
+		if n, _ := claimed.RowsAffected(); n != 1 {
+			continue
+		}
 		_ = a.deliverAlertContext(ctx, item.eventID, item.tenant, item.endpoint, item.secret, item.state, item.value, item.ruleID, time.UnixMilli(item.occurred).UTC())
 	}
 }

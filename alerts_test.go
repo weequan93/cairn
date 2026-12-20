@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -320,6 +322,38 @@ func TestAlertDeliveryStopsAtRetryLimit(t *testing.T) {
 	var attempts int
 	if err := s.catalog.QueryRow("SELECT attempts FROM alert_deliveries WHERE event_id='evt-exhausted'").Scan(&attempts); err != nil || attempts != 9 {
 		t.Fatalf("retry limit changed: attempts=%d err=%v", attempts, err)
+	}
+}
+
+func TestAlertWebhookRetryClaimAllowsOneConcurrentDelivery(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a, _ := adminApp(t, s)
+	var calls atomic.Int32
+	endpoint := "https://hooks.example.test/claim"
+	a.alertClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls.Add(1)
+		return &http.Response{StatusCode: http.StatusNoContent, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})}
+	if _, err := s.catalog.Exec(`INSERT INTO alert_rules(id,tenant_id,name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity,enabled,webhook_url,webhook_secret,created_at) VALUES('rule-claim','tenant_default','claim','ingest_events',10,1,0,1,'warning',1,?,'secret',?)`, endpoint, time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.catalog.Exec(`INSERT INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES('evt-claim','tenant_default','rule-claim','firing',4,?,'test')`, time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.catalog.Exec(`INSERT INTO alert_deliveries(event_id,tenant_id,attempts,status,last_error,updated_at) VALUES('evt-claim','tenant_default',0,'failed','temporary',0)`); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			a.retryAlertDeliveries(t.Context(), time.Now().UTC())
+		}()
+	}
+	wg.Wait()
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("concurrent retry delivered %d times", got)
 	}
 }
 
