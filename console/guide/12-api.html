@@ -122,7 +122,7 @@ ORDER BY timestamp DESC LIMIT 10</pre></div>
 <ul><li><strong>400 或 422</strong>　检查正文、时间窗、字段和 SQL 语法。遇到预算限制时缩短时间窗并限定服务。</li><li><strong>401 或 403</strong>　核对凭据类型、服务范围、来源和登录状态；控制台写请求还要检查 CSRF。</li><li><strong>409</strong>　刷新对象、重新预估影响或更换冲突的名称。</li><li><strong>413</strong>　拆小批次，对单条超大事件在上游拆分或明确处理。</li><li><strong>429 或 503</strong>　按 <code>Retry-After</code> 或退避策略重试瞬时错误，保持事件 ID 和幂等键稳定。</li><li><strong>504</strong>　减小扫描范围再查。</li></ul>
 <h3 id="账单导出">账单导出</h3>
 <p>租户管理员可以使用 <code>GET /api/v1/billing?month=YYYY-MM</code> 获取 JSON 账单，也可以使用 <code>GET /api/v1/billing/export?month=YYYY-MM</code> 下载 CSV。两种响应都只包含当前会话租户的不可变用量事件，按该月的租户价格版本计算金额。CSV 含有 <code>tenant_id</code>、月份、指标、数量、单价和金额列，并附带 <code>TOTAL</code> 行。</p>
-<p>租户配额通过 <code>GET /api/v1/quota</code> 查看，<code>PUT /api/v1/quota</code> 更新。<code>events_monthly</code>、<code>bytes_monthly</code> 和 <code>queries_monthly</code> 为零表示不设限。查询达到 <code>queries_monthly</code> 后返回 <code>429</code> 和 <code>QUOTA_QUERIES</code>。</p></main>
+<p>租户配额通过 <code>GET /api/v1/quota</code> 查看，<code>PUT /api/v1/quota</code> 更新。<code>events_monthly</code>、<code>bytes_monthly</code> 和 <code>queries_monthly</code> 为零表示不设限。<code>events_soft_percent</code>、<code>bytes_soft_percent</code> 和 <code>queries_soft_percent</code> 默认为 80，达到相应比例时生成租户范围的 <code>quota_soft_limit</code> 告警事件，每个 UTC 月份和指标只生成一次。查询达到 <code>queries_monthly</code> 后返回 <code>429</code> 和 <code>QUOTA_QUERIES</code>，写入达到事件或字节硬限额后分别返回 <code>QUOTA_EVENTS</code> 或 <code>QUOTA_BYTES</code>。</p></main>
 </div>
 <script src="../main.js"></script>
 <script type="module" src="../guide.js"></script>

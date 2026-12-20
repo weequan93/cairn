@@ -180,7 +180,7 @@ func (s *store) openCatalog() error {
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 17 {
+	if version > 18 {
 		return fmt.Errorf("unsupported catalog schema v%d", version)
 	}
 	if version == 1 {
@@ -436,7 +436,20 @@ PRAGMA user_version=16`); err != nil {
 			return err
 		}
 	}
-	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS usage_events(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', occurred_at INTEGER NOT NULL, metric TEXT NOT NULL, quantity INTEGER NOT NULL, source TEXT NOT NULL, UNIQUE(tenant_id, occurred_at, metric, source)); CREATE INDEX IF NOT EXISTS usage_by_tenant_time ON usage_events(tenant_id, occurred_at, metric); CREATE TABLE IF NOT EXISTS tenant_memberships(tenant_id TEXT NOT NULL, subject TEXT NOT NULL, role TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(tenant_id,subject)); INSERT OR IGNORE INTO tenant_memberships(tenant_id,subject,role,created_at) VALUES('tenant_default','admin', 'owner',unixepoch()*1000); CREATE TABLE IF NOT EXISTS billing_price_versions(id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL REFERENCES tenants(id), month TEXT NOT NULL, metric TEXT NOT NULL, unit_price REAL NOT NULL, created_at INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS billing_price_versions_lookup ON billing_price_versions(tenant_id,month,metric,created_at,id); INSERT INTO billing_price_versions(tenant_id,month,metric,unit_price,created_at) SELECT tenant_id,month,metric,unit_price,created_at FROM billing_prices WHERE NOT EXISTS (SELECT 1 FROM billing_price_versions v WHERE v.tenant_id=billing_prices.tenant_id AND v.month=billing_prices.month AND v.metric=billing_prices.metric AND v.created_at=billing_prices.created_at); ALTER TABLE tenant_quotas ADD COLUMN queries_monthly INTEGER NOT NULL DEFAULT 0`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+	if version > 0 && version < 18 {
+		if err = inTx(db, func(tx *sql.Tx) error {
+			for _, column := range []string{"events_soft_percent", "bytes_soft_percent", "queries_soft_percent"} {
+				if _, err := tx.Exec("ALTER TABLE tenant_quotas ADD COLUMN " + column + " INTEGER NOT NULL DEFAULT 80"); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+					return err
+				}
+			}
+			_, err := tx.Exec("PRAGMA user_version=18")
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS usage_events(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', occurred_at INTEGER NOT NULL, metric TEXT NOT NULL, quantity INTEGER NOT NULL, source TEXT NOT NULL, UNIQUE(tenant_id, occurred_at, metric, source)); CREATE INDEX IF NOT EXISTS usage_by_tenant_time ON usage_events(tenant_id, occurred_at, metric); CREATE TABLE IF NOT EXISTS tenant_memberships(tenant_id TEXT NOT NULL, subject TEXT NOT NULL, role TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(tenant_id,subject)); INSERT OR IGNORE INTO tenant_memberships(tenant_id,subject,role,created_at) VALUES('tenant_default','admin', 'owner',unixepoch()*1000); CREATE TABLE IF NOT EXISTS billing_price_versions(id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL REFERENCES tenants(id), month TEXT NOT NULL, metric TEXT NOT NULL, unit_price REAL NOT NULL, created_at INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS billing_price_versions_lookup ON billing_price_versions(tenant_id,month,metric,created_at,id); INSERT INTO billing_price_versions(tenant_id,month,metric,unit_price,created_at) SELECT tenant_id,month,metric,unit_price,created_at FROM billing_prices WHERE NOT EXISTS (SELECT 1 FROM billing_price_versions v WHERE v.tenant_id=billing_prices.tenant_id AND v.month=billing_prices.month AND v.metric=billing_prices.metric AND v.created_at=billing_prices.created_at); ALTER TABLE tenant_quotas ADD COLUMN queries_monthly INTEGER NOT NULL DEFAULT 0; ALTER TABLE tenant_quotas ADD COLUMN events_soft_percent INTEGER NOT NULL DEFAULT 80; ALTER TABLE tenant_quotas ADD COLUMN bytes_soft_percent INTEGER NOT NULL DEFAULT 80; ALTER TABLE tenant_quotas ADD COLUMN queries_soft_percent INTEGER NOT NULL DEFAULT 80`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 		return err
 	}
 	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS alert_rules(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', name TEXT NOT NULL, metric TEXT NOT NULL, window_minutes INTEGER NOT NULL, threshold INTEGER NOT NULL, recovery INTEGER NOT NULL DEFAULT 0, cooldown_minutes INTEGER NOT NULL DEFAULT 15, severity TEXT NOT NULL DEFAULT 'warning', enabled INTEGER NOT NULL DEFAULT 1, webhook_url TEXT NOT NULL DEFAULT '', webhook_secret TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, UNIQUE(tenant_id,name)); CREATE TABLE IF NOT EXISTS alert_events(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', rule_id TEXT NOT NULL, state TEXT NOT NULL, value INTEGER NOT NULL, occurred_at INTEGER NOT NULL, detail TEXT NOT NULL DEFAULT '', UNIQUE(tenant_id,rule_id,state,occurred_at)); CREATE INDEX IF NOT EXISTS alerts_by_tenant ON alert_rules(tenant_id,enabled); CREATE TABLE IF NOT EXISTS alert_deliveries(event_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', attempts INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', last_error TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL)`); err != nil {

@@ -41,6 +41,32 @@ func TestTenantQuotaBlocksQueries(t *testing.T) {
 	}
 }
 
+func TestTenantQuotaSoftLimitCreatesOneMonthlyAlert(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	if _, err := s.catalog.Exec("UPDATE tenant_quotas SET events_monthly=10, events_soft_percent=80 WHERE tenant_id='tenant_default'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.recordUsage("tenant_default", "ingest_events", 8, "soft-test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.checkQuota("tenant_default", 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.checkQuota("tenant_default", 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	var events, audits int
+	if err := s.catalog.QueryRow("SELECT count(*) FROM alert_events WHERE rule_id='quota_tenant_default_events'").Scan(&events); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.catalog.QueryRow("SELECT count(*) FROM audit_log WHERE action='quota_soft_limit'").Scan(&audits); err != nil {
+		t.Fatal(err)
+	}
+	if events != 1 || audits != 1 {
+		t.Fatalf("expected one soft quota alert and audit, got events=%d audits=%d", events, audits)
+	}
+}
+
 func isQuotaCode(err error, code string) bool {
 	e, ok := err.(*apiError)
 	return ok && e.body.Code == code

@@ -16,6 +16,9 @@ CREATE TABLE IF NOT EXISTS tenant_quotas (
     events_monthly INTEGER NOT NULL DEFAULT 0,
     bytes_monthly INTEGER NOT NULL DEFAULT 0,
     queries_monthly INTEGER NOT NULL DEFAULT 0,
+    events_soft_percent INTEGER NOT NULL DEFAULT 80,
+    bytes_soft_percent INTEGER NOT NULL DEFAULT 80,
+    queries_soft_percent INTEGER NOT NULL DEFAULT 80,
     updated_at INTEGER NOT NULL
 );
 INSERT OR IGNORE INTO tenant_quotas(tenant_id,updated_at) VALUES('tenant_default',unixepoch()*1000);
@@ -138,4 +141,4 @@ CREATE TABLE IF NOT EXISTS alert_deliveries (
     event_id TEXT PRIMARY KEY REFERENCES alert_events(id), tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id),
     attempts INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', last_error TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL
 );
-PRAGMA user_version = 17;
+PRAGMA user_version = 18;

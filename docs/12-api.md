@@ -233,4 +233,4 @@ JSON 错误包含 `code`、`message` 和 `hint`。MCP 工具错误在 `isError` 
 
 租户管理员可以使用 `GET /api/v1/billing?month=YYYY-MM` 获取 JSON 账单，也可以使用 `GET /api/v1/billing/export?month=YYYY-MM` 下载 CSV。两种响应都只包含当前会话租户的不可变用量事件，按该月的租户价格版本计算金额。CSV 含有 `tenant_id`、月份、指标、数量、单价和金额列，并附带 `TOTAL` 行。
 
-租户配额通过 `GET /api/v1/quota` 查看，`PUT /api/v1/quota` 更新。`events_monthly`、`bytes_monthly` 和 `queries_monthly` 为零表示不设限。查询达到 `queries_monthly` 后返回 `429` 和 `QUOTA_QUERIES`。
+租户配额通过 `GET /api/v1/quota` 查看，`PUT /api/v1/quota` 更新。`events_monthly`、`bytes_monthly` 和 `queries_monthly` 为零表示不设限。`events_soft_percent`、`bytes_soft_percent` 和 `queries_soft_percent` 默认为 80，达到相应比例时生成租户范围的 `quota_soft_limit` 告警事件，每个 UTC 月份和指标只生成一次。查询达到 `queries_monthly` 后返回 `429` 和 `QUOTA_QUERIES`，写入达到事件或字节硬限额后分别返回 `QUOTA_EVENTS` 或 `QUOTA_BYTES`。
