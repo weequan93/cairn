@@ -61,6 +61,7 @@ make network
 - 最新一次 `make race` 通过全部 Go 包，包含主程序、Go SDK 和测试辅助包。`make quickstart` 也通过首次启动、控制台静态资源、数据源、范围密钥、README 写入查询、重启、备份、压实、恢复以及 HTTP、Loki、Bulk、文件和 Syslog 接入向导。
 - 最新一次 `make browser` 通过 11 个浏览器 SDK/云转发测试和实时控制台全流程，覆盖 onboarding、搜索、权限、删除、解析、存储、响应式布局、移动键盘、离线帮助和注销。`make accessibility` 在 Chromium 下通过同一流程并完成 72 项无障碍扫描。
 - 2026-12-20 使用本地 Playwright Firefox 和 WebKit 运行同一套 `make browser` 全流程，两个引擎均通过 11 个 SDK/云转发测试、控制台 onboarding、查询、权限、上传、解析、存储、删除、响应式布局、移动键盘、离线帮助和注销。该结果覆盖自动化浏览器兼容性，仍不替代真实 Safari/Firefox 版本矩阵和读屏软件人工验收。
+- 最新一次 `make compose-test` 通过 Compose 配置、非 root 持久卷、登录、离线 `verify`、范围密钥和容器替换后的去重查询。`make mixed-load` 也通过 32 批、每批 512 条的混合协议负载，覆盖 NDJSON、OTLP、gRPC、Loki、Bulk、文本、TCP/TLS/UDP Syslog，内存峰值 177,897,472 bytes，未 OOM。
 
 ### 控制台与客户端
 
