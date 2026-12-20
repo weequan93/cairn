@@ -40,6 +40,7 @@ func (a *application) controls(mux *http.ServeMux) {
 	a.api(mux, "PUT /api/v1/tenants/{id}", true, a.updateTenant)
 	a.api(mux, "GET /api/v1/alerts", true, a.alertRules)
 	a.api(mux, "POST /api/v1/alerts", true, a.createAlertRule)
+	a.api(mux, "PUT /api/v1/alerts/{id}", true, a.updateAlertRule)
 	a.api(mux, "GET /api/v1/alerts/events", true, a.alertEvents)
 	a.api(mux, "POST /api/v1/alerts/{id}/evaluate", true, a.evaluateAlertHTTP)
 	a.api(mux, "GET /api/v1/storage", true, a.storageInfo)

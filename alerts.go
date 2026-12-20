@@ -116,6 +116,47 @@ func (a *application) alertRules(_ http.ResponseWriter, r *http.Request) (any, e
 	return map[string]any{"items": out}, rows.Err()
 }
 
+func (a *application) updateAlertRule(_ http.ResponseWriter, r *http.Request) (any, error) {
+	var input alertRuleInput
+	if err := bodyJSON(r, &input); err != nil {
+		return nil, err
+	}
+	tenant, id := identity(r.Context()).TenantID, r.PathValue("id")
+	var current alertRuleInput
+	var enabled int
+	var createdAt int64
+	if err := a.catalog.QueryRow(`SELECT name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity,enabled,webhook_url,webhook_secret,created_at FROM alert_rules WHERE id=? AND tenant_id=?`, id, tenant).Scan(&current.Name, &current.Metric, &current.WindowMinutes, &current.Threshold, &current.Recovery, &current.CooldownMinutes, &current.Severity, &enabled, &current.WebhookURL, &current.WebhookSecret, &createdAt); err != nil {
+		if err == sql.ErrNoRows {
+			return nil, missing()
+		}
+		return nil, err
+	}
+	if input.WebhookSecret == "" && input.WebhookURL == current.WebhookURL {
+		input.WebhookSecret = current.WebhookSecret
+	}
+	if !validName(input.Name, 100) || !validName(input.Metric, 100) || input.WindowMinutes < 1 || input.WindowMinutes > 10080 || input.Threshold < 1 || input.Recovery < 0 || input.Recovery > input.Threshold || input.CooldownMinutes < 0 || input.CooldownMinutes > 10080 {
+		return nil, invalid("Invalid alert rule")
+	}
+	if input.Severity != "info" && input.Severity != "warning" && input.Severity != "critical" {
+		return nil, invalid("Invalid alert severity")
+	}
+	if input.WebhookURL != "" {
+		u, err := url.Parse(input.WebhookURL)
+		loopback := u != nil && u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost")
+		if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Scheme != "https" && !loopback || input.WebhookSecret == "" {
+			return nil, invalid("Webhook URL must be HTTPS or loopback HTTP and require a secret")
+		}
+	}
+	updated := alertRule{ID: id, Name: input.Name, Metric: input.Metric, WindowMinutes: input.WindowMinutes, Threshold: input.Threshold, Recovery: input.Recovery, CooldownMinutes: input.CooldownMinutes, Severity: input.Severity, WebhookURL: input.WebhookURL, WebhookSecret: input.WebhookSecret, Enabled: enabled != 0, CreatedAt: time.UnixMilli(createdAt).UTC()}
+	err := inTx(a.catalog, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`UPDATE alert_rules SET name=?,metric=?,window_minutes=?,threshold=?,recovery=?,cooldown_minutes=?,severity=?,webhook_url=?,webhook_secret=? WHERE id=? AND tenant_id=?`, updated.Name, updated.Metric, updated.WindowMinutes, updated.Threshold, updated.Recovery, updated.CooldownMinutes, updated.Severity, updated.WebhookURL, updated.WebhookSecret, id, tenant); err != nil {
+			return conflict(err, "Alert rule")
+		}
+		return logAction(tx, identity(r.Context()), "alert_rule_update", id, updated.Name)
+	})
+	return updated, err
+}
+
 func (a *application) evaluateAlert(tenant, ruleID string, now time.Time) (string, int64, error) {
 	a.alertMu.Lock()
 	defer a.alertMu.Unlock()

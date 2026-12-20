@@ -136,6 +136,35 @@ func TestAlertWebhookCanBeConfiguredThroughAPIWithoutSecretDisclosure(t *testing
 	}
 }
 
+func TestAlertRuleUpdatePreservesWriteOnlySecretAndScopesTenant(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	_, c := adminApp(t, s)
+	created := c.request("POST", "alerts", map[string]any{
+		"name": "update me", "metric": "ingest_events", "window_minutes": 10,
+		"threshold": 1, "recovery": 0, "cooldown_minutes": 1, "severity": "warning",
+		"webhook_url": "https://hooks.example.test/cairn", "webhook_secret": "keep-me",
+	})
+	id := created["id"].(string)
+	updated := c.request("PUT", "alerts/"+id, map[string]any{
+		"name": "updated", "metric": "ingest_events", "window_minutes": 20,
+		"threshold": 2, "recovery": 1, "cooldown_minutes": 2, "severity": "critical",
+		"webhook_url": "https://hooks.example.test/cairn",
+	})
+	if updated["name"] != "updated" {
+		t.Fatalf("update response: %#v", updated)
+	}
+	var secret string
+	if err := s.catalog.QueryRow("SELECT webhook_secret FROM alert_rules WHERE id=?", id).Scan(&secret); err != nil || secret != "keep-me" {
+		t.Fatalf("secret changed during update: %q %v", secret, err)
+	}
+	if _, err := s.catalog.Exec("INSERT INTO tenants(id,name,status,created_at) VALUES('tenant_alert_update_other','Other update','active',?)", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	other := &webClient{t: t, h: c.h}
+	other.login("viewer")
+	other.call("PUT", "alerts/"+id, map[string]any{"name": "leak", "metric": "ingest_events", "window_minutes": 1, "threshold": 1, "severity": "warning"}, 403)
+}
+
 func TestAlertWebhookDeliveryPersistsSignedRequest(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	a, _ := adminApp(t, s)
