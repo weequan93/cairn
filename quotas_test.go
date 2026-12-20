@@ -68,6 +68,31 @@ func TestTenantQuotaSoftLimitCreatesOneMonthlyAlert(t *testing.T) {
 	}
 }
 
+func TestTenantQuotaSoftAlertIsIdempotentAcrossConcurrentCallers(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := s.recordQuotaSoftAlert("tenant_default", "events", 8, 10, "2026-12"); err != nil {
+				t.Errorf("soft alert failed: %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+	var events, audits int
+	if err := s.catalog.QueryRow("SELECT count(*) FROM alert_events WHERE id=?", "quota_alert_"+digest("tenant_default|events|2026-12")).Scan(&events); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.catalog.QueryRow("SELECT count(*) FROM audit_log WHERE action='quota_soft_limit' AND object='quota_tenant_default_events'").Scan(&audits); err != nil {
+		t.Fatal(err)
+	}
+	if events != 1 || audits != 1 {
+		t.Fatalf("concurrent soft alert duplicated: events=%d audits=%d", events, audits)
+	}
+}
+
 func TestTenantQuotaSerializesConcurrentIngest(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	if _, err := s.catalog.Exec("UPDATE tenant_quotas SET events_monthly=5,bytes_monthly=0 WHERE tenant_id='tenant_default'"); err != nil {

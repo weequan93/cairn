@@ -82,16 +82,13 @@ func (s *store) recordQuotaSoftAlert(tenant, metric string, used, limit int64, m
 	if _, err := s.catalog.Exec(`INSERT OR IGNORE INTO alert_rules(id,tenant_id,name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity,enabled,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, ruleID, tenant, "quota-"+metric, "quota_"+metric, 44640, 1, 0, 0, "warning", 0, time.Now().UnixMilli()); err != nil {
 		return err
 	}
-	var count int
-	if err := s.catalog.QueryRow(`SELECT count(*) FROM alert_events WHERE tenant_id=? AND rule_id=? AND state='firing' AND detail LIKE ?`, tenant, ruleID, "month="+month+"%").Scan(&count); err != nil {
+	eventID := "quota_alert_" + digest(tenant+"|"+metric+"|"+month)
+	detail := fmt.Sprintf("month=%s used=%d limit=%d percent=%d", month, used, limit, used*100/limit)
+	result, err := s.catalog.Exec(`INSERT OR IGNORE INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES(?,?,?,?,?,?,?)`, eventID, tenant, ruleID, "firing", used, time.Now().UnixMilli(), detail)
+	if err != nil {
 		return err
 	}
-	if count == 0 {
-		eventID := newID("quota_alert")
-		detail := fmt.Sprintf("month=%s used=%d limit=%d percent=%d", month, used, limit, used*100/limit)
-		if _, err := s.catalog.Exec(`INSERT INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES(?,?,?,?,?,?,?)`, eventID, tenant, ruleID, "firing", used, time.Now().UnixMilli(), detail); err != nil {
-			return err
-		}
+	if inserted, _ := result.RowsAffected(); inserted == 1 {
 		if err := logAction(s.catalog, principal{ID: "system", TenantID: tenant}, "quota_soft_limit", ruleID, detail); err != nil {
 			return err
 		}
