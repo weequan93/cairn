@@ -96,7 +96,10 @@ def main():
     source.add_argument("--github-repo", help="GitHub owner/repository, using the release asset API")
     args = parser.parse_args()
     base = None if args.github_repo else (args.base_url if args.base_url.endswith("/") else args.base_url + "/")
-    api_assets = github_assets(args.github_repo) if args.github_repo else None
+    try:
+        api_assets = github_assets(args.github_repo) if args.github_repo else None
+    except ValueError as error:
+        parser.error(str(error))
     for platform in PLATFORMS:
         name = f"cairn-{VERSION}-{platform}.tar.gz"
         if api_assets:

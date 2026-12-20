@@ -2,6 +2,7 @@ import hashlib
 import io
 import tarfile
 import unittest
+from unittest import mock
 
 from verify_release_assets import verify_archive
 
@@ -71,6 +72,12 @@ class ReleaseAssetVerifierTests(unittest.TestCase):
             ])
             with self.subTest(filename=filename), self.assertRaisesRegex(ValueError, "sensitive archive entry"):
                 verify_archive("cairn-0.2.3-linux-amd64.tar.gz", payload, self.sidecar(payload))
+
+    def test_github_cli_is_required_for_api_mode(self):
+        from verify_release_assets import github_assets
+        with mock.patch("verify_release_assets.shutil.which", return_value=None):
+            with self.assertRaisesRegex(ValueError, "GitHub CLI"):
+                github_assets("weequan93/cairn")
 
 
 if __name__ == "__main__":
