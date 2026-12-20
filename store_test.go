@@ -217,6 +217,54 @@ func TestSharedFileLeaseKeepsLongOperationLocked(t *testing.T) {
 	}
 }
 
+func TestSharedFileLeaseReleaseAllowsImmediateTakeover(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "writer.lease")
+	store := fileLeaseStore{path: path}
+	first, err := store.Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Release(first); err != nil {
+		t.Fatal(err)
+	}
+	second, err := (fileLeaseStore{path: path}).Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Epoch != first.Epoch+1 {
+		t.Fatalf("release did not preserve epoch sequence: %d after %d", second.Epoch, first.Epoch)
+	}
+	if err := store.Release(second); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSharedFileLeaseRecoversStaleLockFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "writer.lease")
+	lock := path + ".lock"
+	if err := os.MkdirAll(filepath.Dir(lock), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(lock, []byte("orphaned"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-leaseTTL - time.Second)
+	if err := os.Chtimes(lock, old, old); err != nil {
+		t.Fatal(err)
+	}
+	store := fileLeaseStore{path: path}
+	token, err := store.Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token.Epoch != 1 {
+		t.Fatalf("unexpected epoch after stale lock recovery: %d", token.Epoch)
+	}
+	if err := store.Release(token); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSharedFileLeaseConcurrentAcquireHasSingleWinner(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "writer.lease")
 	const candidates = 32
