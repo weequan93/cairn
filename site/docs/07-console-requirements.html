@@ -65,7 +65,7 @@
 <h2 id="10-7-验收指标">10.7 验收指标</h2>
 <div class="table-wrap"><table class="table"><thead><tr><th>项目</th><th>指标</th><th>对应阶段</th></tr></thead><tbody><tr><td>接入</td><td>新用户按向导 5 分钟内看到第一条日志</td><td>3</td></tr><tr><td>密钥</td><td>能创建带范围的 AI key,且一次性展示、可轮换、可吊销</td><td>2</td></tr><tr><td>检索</td><td>非技术用户不写 SQL 即可定位一条错误日志</td><td>5</td></tr><tr><td>删除</td><td>登记后新查询立即不可见,进度可追踪</td><td>4</td></tr><tr><td>审计</td><td>密钥操作与 AI 查询全部可检索</td><td>1 到 4</td></tr></tbody></table></div>
 <h2 id="10-8-已确定与后续验收">10.8 已确定与后续验收</h2>
-<ol><li>首版控制台内置在单二进制中,静态资源由同一进程提供。</li><li>首版按单项目、单写入节点运行,多租户和组织管理保留为后续范围。</li><li>首版使用本地 <code>admin</code> / <code>viewer</code> 账号和会话令牌。OIDC 与反向代理鉴权属于后续部署适配。</li><li>按内容删除支持登记、立即查询隐藏、重写和完成状态。物理删除完成时限取决于目标对象存储、备份策略和部署方政策。</li><li>成本估算采用用户填写的对象存储单价,真实计费和长期负载仍需目标环境验证。</li></ol><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/07-console-requirements.md</code> 生成。原始方案中的目标和假设请对照<a href="09-operations.html">运行指南</a>与<a href="11-evaluation.html">验收记录</a>。</p></main>
+<ol><li>首版控制台内置在单二进制中,静态资源由同一进程提供。</li><li>当前控制面支持多租户、组织成员和 owner/admin/operator/viewer 角色。控制台页面仍以核心自助流程为主,团队协作页面和跨节点运维页面需要后续设计。</li><li>本地账号可作为离线恢复入口。OIDC SSO 已由控制面 API 支持,反向代理鉴权和目标身份提供商的回调部署属于环境验收项。</li><li>按内容删除支持登记、立即查询隐藏、重写和完成状态。物理删除完成时限取决于目标对象存储、备份策略和部署方政策。</li><li>成本估算采用用户填写的对象存储单价,真实计费和长期负载仍需目标环境验证。</li></ol><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/07-console-requirements.md</code> 生成。原始方案中的目标和假设请对照<a href="09-operations.html">运行指南</a>与<a href="11-evaluation.html">验收记录</a>。</p></main>
 </div>
 <script src="../assets/js/main.js"></script>
 </body></html>
