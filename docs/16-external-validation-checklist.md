@@ -2,6 +2,8 @@
 
 本文把当前工作区无法替代的外部验收整理成可执行模板。模板只包含占位符，不包含真实地址、密码、令牌或生产日志。复制前请把 `{{...}}` 替换为测试环境值，并把结果写入独立的证据目录。
 
+本仓库当前为 Private。匿名 `raw.githubusercontent.com` 地址会按 GitHub 规则返回 404。拥有仓库读取权限的验收人员应先完成 `gh auth login`，再运行 `python3 scripts/download_external_validation.py --repo weequan93/cairn --ref main`。脚本通过 GitHub Contents API 下载并校验 11 个文件的 Git blob SHA。不要把认证 token 写入命令输出。
+
 ## 使用规则
 
 1. 从 `docs/external-validation/env/validation.env.example` 复制环境变量模板到受保护的位置。
