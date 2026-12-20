@@ -24,6 +24,18 @@
 <p>Compose 使用镜像内的 <code>cairn version</code> 健康检查，并依赖多架构基础镜像。Helm agent 默认允许 amd64 和 arm64 的 Vector 多架构镜像，可通过 <code>nodeSelector.kubernetes.io/arch</code> 固定单一架构。真实 ARM64 节点仍需要实体设备上的启动、写入、查询、升级和恢复演练。</p>
 <p>成本基线工具支持单次样本和 <code>--aggregate</code> 多次样本聚合，输出事件量、输入字节、存储字节、总时长和吞吐。样本可额外提供 <code>workload_bytes</code>，按 <code>write_bytes</code>、<code>query_bytes</code>、<code>archive_bytes</code>、<code>network_bytes</code>、<code>backup_bytes</code> 和 <code>replica_bytes</code> 分开记录，聚合时逐项相加。聚合结果仍标记为本地 benchmark，不能替代生产云账单。</p>
 <p><code>make platform-matrix</code> 汇总本地可执行的三架构归档、Helm chart、Compose 配置、本地 MinIO 对象存储读写和云转发脚本语法检查。缺少 Docker、Helm、MinIO 或 Node.js 时会明确输出跳过原因。该矩阵不伪造实体 ARM64、真实云对象存储或 Kubernetes 集群证据。</p>
+<h2 id="外部环境验收清单">外部环境验收清单</h2>
+<p>以下项目不能由本地模拟替代。每次验收都应保存命令输出、版本信息、配置摘要和结果文件，禁止保存令牌、密码或完整生产日志。</p>
+<h3 id="实体-linux-arm64">实体 Linux ARM64</h3>
+<p>在干净的 ARM64 主机上下载 <code>linux-arm64</code> 归档，先执行 <code>sha256sum -c</code> 和 <code>./cairn version</code>。使用独立数据目录依次完成启动、NDJSON 写入、带时间窗查询、重启、<code>verify</code>、<code>backup</code> 和恢复目录查询。升级测试要从 0.2.2 或 0.2.3 的旧目录开始，保留升级前备份。通过条件是写入总数、已知 Trace、原文和 <code>verify</code> 结果在重启、升级和恢复后保持一致，记录启动架构、内核、glibc、磁盘类型、耗时和峰值内存。</p>
+<h3 id="kubernetes-与-vector">Kubernetes 与 Vector</h3>
+<p>在 amd64 和 arm64 节点各执行一次 <code>helm lint deploy/cairn-agent</code> 与带 <code>nodeSelector.kubernetes.io/arch</code> 的 <code>helm template</code>。部署临时命名空间和专用 Secret，验证 DaemonSet 为 Ready、Vector 能写入测试服务、删除 Pod 后检查点可重放。暂停 Cairn 接收端，确认磁盘队列增长，恢复接收端后核对唯一日志 ID 和总数。通过条件是两个架构的 Pod 均无权限错误、无重复事件、无丢失事件，且队列在恢复后清空。</p>
+<h3 id="真实对象存储">真实对象存储</h3>
+<p>为 S3、R2 或 MinIO 兼容服务创建临时 bucket 和专用前缀，使用 HTTPS、最小权限凭据和独立测试租户。执行写入、冷读、Range 读取、压实、删除、备份、恢复和 <code>verify</code>。撤销或阻断一次上传和一次读取，确认服务返回可诊断错误且不会确认未持久化数据。通过条件是对象前缀没有越界、恢复后 Trace 和原文一致、删除回执可重试，记录请求次数、传输字节、对象字节和云端计价周期。</p>
+<h3 id="共享文件系统故障切换">共享文件系统故障切换</h3>
+<p>在真实 NFS 或云文件系统上让两个节点使用同一 <code>-lease-file</code>，同时启动写入竞争。停止持有租约的节点，等待超过租约 TTL 后让候选节点接管，随后恢复旧节点并尝试写入。模拟短暂网络分区、重复批次和陈旧 epoch。通过条件是每个 epoch 只有一个写入者，旧 epoch 的提交被拒绝，接管后的 WAL 通过 <code>verify</code>，已知 Trace 只出现一次，并记录接管耗时、RPO、RTO 和文件系统挂载参数。</p>
+<h3 id="生产等价成本基线">生产等价成本基线</h3>
+<p>按实际事件大小、服务比例、查询比例、归档读取、备份和副本因子配置至少 30 天等价负载。每天保存 <code>scripts/local_soak.py</code> 或生产采集器输出的 <code>workload_bytes</code>，按 <code>scripts/cost_baseline.py --aggregate</code> 汇总。将写入、查询、归档、网络、备份和副本字节分别对照云厂商账单和对象存储指标。通过条件是事件总数、错误率、查询延迟、重启恢复和账单记录可相互勾稽，任何费用估算都注明计价区域、折扣和税费假设。</p>
 <h2 id="目标架构">目标架构</h2>
 <h3 id="租户隔离">租户隔离</h3>
 <p>增加 <code>tenants</code>、<code>tenant_memberships</code> 和 <code>tenant_quotas</code> 表。每个租户拥有独立的项目设置、数据源、密钥、审计记录、告警规则和归档前缀。所有业务表增加不可为空的 <code>tenant_id</code>，并建立 <code>(tenant_id, id)</code> 与 <code>(tenant_id, name)</code> 索引。请求身份必须包含 <code>tenant_id</code>，查询、MCP、控制台和维护命令在进入业务层前固定租户条件。跨租户 ID、日志、Trace、原文和审计读取统一返回 404 或空结果，避免泄露存在性。</p>
