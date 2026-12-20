@@ -189,6 +189,9 @@ func (a *application) deleteAlertRule(_ http.ResponseWriter, r *http.Request) (a
 }
 
 func (a *application) evaluateAlert(tenant, ruleID string, now time.Time) (string, int64, error) {
+	if err := a.requireActiveTenant(principal{TenantID: tenant}); err != nil {
+		return "", 0, err
+	}
 	a.alertMu.Lock()
 	defer a.alertMu.Unlock()
 	return a.evaluateAlertLocked(tenant, ruleID, now)
@@ -269,7 +272,7 @@ func (a *application) alertWorker(ctx context.Context) {
 			return
 		case now := <-ticker.C:
 			a.retryAlertDeliveries(ctx, now.UTC())
-			rows, err := a.catalog.QueryContext(ctx, "SELECT tenant_id,id FROM alert_rules WHERE enabled=1")
+			rows, err := a.catalog.QueryContext(ctx, "SELECT r.tenant_id,r.id FROM alert_rules r JOIN tenants t ON t.id=r.tenant_id AND t.status='active' WHERE r.enabled=1")
 			if err != nil {
 				if ctx.Err() == nil {
 					slog.Warn("alert evaluation query failed", "error", err)
@@ -295,6 +298,7 @@ func (a *application) retryAlertDeliveries(ctx context.Context, now time.Time) {
 	rows, err := a.catalog.QueryContext(ctx, `SELECT d.event_id,d.tenant_id,e.rule_id,e.state,e.value,e.occurred_at,r.webhook_url,r.webhook_secret,d.attempts
 FROM alert_deliveries d JOIN alert_events e ON e.id=d.event_id AND e.tenant_id=d.tenant_id
 JOIN alert_rules r ON r.id=e.rule_id AND r.tenant_id=e.tenant_id
+JOIN tenants t ON t.id=r.tenant_id AND t.status='active'
 WHERE d.status IN ('failed','retrying') AND d.attempts<9 AND r.enabled=1 AND d.updated_at<=? LIMIT 50`, now.Add(-time.Minute).UnixMilli())
 	if err != nil {
 		return

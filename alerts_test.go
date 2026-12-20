@@ -137,6 +137,18 @@ func TestAlertEvaluationAcrossApplicationInstancesIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestSuspendedTenantDoesNotEvaluateAlerts(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a, c := adminApp(t, s)
+	rule := c.request("POST", "alerts", alertRule{Name: "paused", Metric: "ingest_events", WindowMinutes: 10, Threshold: 1, CooldownMinutes: 5, Severity: "warning"})
+	if _, err := s.catalog.Exec("UPDATE tenants SET status='suspended' WHERE id='tenant_default'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := a.evaluateAlert("tenant_default", rule["id"].(string), time.Now().UTC()); err == nil {
+		t.Fatal("suspended tenant alert was evaluated")
+	}
+}
+
 func TestAlertWebhookSignature(t *testing.T) {
 	payload := []byte(`{"event_id":"evt","state":"firing"}`)
 	h := hmac.New(sha256.New, []byte("secret"))
