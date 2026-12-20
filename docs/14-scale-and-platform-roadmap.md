@@ -8,7 +8,7 @@
 
 Compose 使用镜像内的 `cairn version` 健康检查，并依赖多架构基础镜像。Helm agent 默认允许 amd64 和 arm64 的 Vector 多架构镜像，可通过 `nodeSelector.kubernetes.io/arch` 固定单一架构。真实 ARM64 节点仍需要实体设备上的启动、写入、查询、升级和恢复演练。
 
-成本基线工具支持单次样本和 `--aggregate` 多次样本聚合，输出事件量、输入字节、存储字节、总时长和吞吐。聚合结果仍标记为本地 benchmark，不能替代生产云账单。
+成本基线工具支持单次样本和 `--aggregate` 多次样本聚合，输出事件量、输入字节、存储字节、总时长和吞吐。样本可额外提供 `workload_bytes`，按 `write_bytes`、`query_bytes`、`archive_bytes`、`network_bytes`、`backup_bytes` 和 `replica_bytes` 分开记录，聚合时逐项相加。聚合结果仍标记为本地 benchmark，不能替代生产云账单。
 
 ## 目标架构
 

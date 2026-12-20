@@ -3,6 +3,8 @@ import argparse
 import json
 from pathlib import Path
 
+WORKLOAD_FIELDS = ("write_bytes", "query_bytes", "archive_bytes", "network_bytes", "backup_bytes", "replica_bytes")
+
 
 def summarize(sample):
     required = ("events", "input_bytes", "stored_bytes", "seconds")
@@ -13,7 +15,7 @@ def summarize(sample):
     seconds = float(sample["seconds"])
     if events < 1 or seconds <= 0:
         raise ValueError("events must be positive and seconds must be non-zero")
-    return {
+    result = {
         "events": events,
         "input_bytes": int(sample["input_bytes"]),
         "stored_bytes": int(sample["stored_bytes"]),
@@ -23,6 +25,17 @@ def summarize(sample):
         "stored_bytes_per_event": round(int(sample["stored_bytes"]) / events, 3),
         "source": "local benchmark",
     }
+    workload = sample.get("workload_bytes", {})
+    if workload:
+        if not isinstance(workload, dict):
+            raise ValueError("workload_bytes must be an object")
+        unknown = set(workload) - set(WORKLOAD_FIELDS)
+        if unknown:
+            raise ValueError("unknown workload fields: " + ", ".join(sorted(unknown)))
+        result["workload_bytes"] = {key: int(workload.get(key, 0)) for key in WORKLOAD_FIELDS}
+        if any(value < 0 for value in result["workload_bytes"].values()):
+            raise ValueError("workload bytes must be nonnegative")
+    return result
 
 
 def aggregate(samples):
@@ -31,12 +44,16 @@ def aggregate(samples):
     records = [summarize(item) for item in samples]
     events = sum(item["events"] for item in records)
     seconds = sum(item["seconds"] for item in records)
-    result = summarize({
+    sample = {
         "events": events,
         "input_bytes": sum(item["input_bytes"] for item in records),
         "stored_bytes": sum(item["stored_bytes"] for item in records),
         "seconds": seconds,
-    })
+    }
+    workload = {key: sum(item.get("workload_bytes", {}).get(key, 0) for item in records) for key in WORKLOAD_FIELDS}
+    if any(workload.values()):
+        sample["workload_bytes"] = workload
+    result = summarize(sample)
     result.update({"runs": len(records), "source": "aggregated local benchmarks"})
     return result
 
