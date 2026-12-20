@@ -106,6 +106,28 @@ type store struct {
 	recent         map[string]int // count within the deduplication window
 	fifo           []string
 	queries        chan struct{}
+	quotaLocks     sync.Map // tenant ID -> *sync.Mutex
+}
+
+func (s *store) lockQuota(tenant string) func() {
+	if tenant == "" {
+		return func() {}
+	}
+	value, _ := s.quotaLocks.LoadOrStore(tenant, &sync.Mutex{})
+	mu := value.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
+}
+
+func (s *store) lockConfiguredQuota(tenant string, query bool) func() {
+	if tenant == "" {
+		return func() {}
+	}
+	q, err := s.quotaFor(tenant)
+	if err != nil || (query && q.QueriesMonthly == 0) || (!query && q.EventsMonthly == 0 && q.BytesMonthly == 0) {
+		return func() {}
+	}
+	return s.lockQuota(tenant)
 }
 
 func openStore(dir string) (*store, error) { return openUsing(dir, archiveConfig{}, nil) }

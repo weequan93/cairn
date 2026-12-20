@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sync"
 	"testing"
 	"time"
 )
@@ -64,6 +65,45 @@ func TestTenantQuotaSoftLimitCreatesOneMonthlyAlert(t *testing.T) {
 	}
 	if events != 1 || audits != 1 {
 		t.Fatalf("expected one soft quota alert and audit, got events=%d audits=%d", events, audits)
+	}
+}
+
+func TestTenantQuotaSerializesConcurrentIngest(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	if _, err := s.catalog.Exec("UPDATE tenant_quotas SET events_monthly=5,bytes_monthly=0 WHERE tenant_id='tenant_default'"); err != nil {
+		t.Fatal(err)
+	}
+	a := newApplication(s, appOptions{WriteToken: "write"})
+	p, err := a.verify("write", "write", "quota-concurrent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	succeeded := 0
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			id := "quota-concurrent-" + string(rune('a'+i))
+			_, callErr := s.accept(batch{events: []event{{ID: id, Service: "api", Message: "event", Attributes: `{}`, Timestamp: time.Now().UTC()}}}, p, id)
+			if callErr == nil {
+				mu.Lock()
+				succeeded++
+				mu.Unlock()
+			}
+		}(i)
+	}
+	wg.Wait()
+	if succeeded > 5 {
+		t.Fatalf("concurrent quota admitted %d events", succeeded)
+	}
+	var used int64
+	if err := s.catalog.QueryRow("SELECT COALESCE(SUM(quantity),0) FROM usage_events WHERE tenant_id='tenant_default' AND metric='ingest_events'").Scan(&used); err != nil {
+		t.Fatal(err)
+	}
+	if used > 5 {
+		t.Fatalf("usage exceeded quota: %d", used)
 	}
 }
 

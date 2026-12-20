@@ -88,6 +88,9 @@ func (s *store) run(ctx context.Context, caller string, input any) (data any, is
 		return nil, &problem{"UNAUTHORIZED", "Missing request identity", "Check the Bearer token"}
 	}
 	if actor.TenantID != "" {
+		defer s.lockConfiguredQuota(actor.TenantID, true)()
+	}
+	if actor.TenantID != "" {
 		if quotaErr := s.checkQueryQuota(actor.TenantID); quotaErr != nil {
 			var apiErr *apiError
 			if errors.As(quotaErr, &apiErr) {
