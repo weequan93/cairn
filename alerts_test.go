@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -60,6 +61,42 @@ func TestTenantAlertRulesAndEvaluation(t *testing.T) {
 	}
 	if err := s.catalog.QueryRow("SELECT count(*) FROM audit_log WHERE tenant_id='tenant_default' AND action='alert_resolved' AND object=?", id).Scan(&audits); err != nil || audits != 1 {
 		t.Fatalf("missing resolved audit: count=%d err=%v", audits, err)
+	}
+}
+
+func TestAlertEvaluationAndEventsStayTenantScoped(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a, c := adminApp(t, s)
+	if _, err := s.catalog.Exec("INSERT INTO tenants(id,name,status,created_at) VALUES('tenant_alert_other','Other alerts','active',?)", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.catalog.Exec("INSERT INTO tenant_quotas(tenant_id,updated_at) VALUES('tenant_alert_other',?)", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	created := c.request("POST", "alerts", alertRule{
+		Name: "private alert", Metric: "ingest_events", WindowMinutes: 10,
+		Threshold: 1, Recovery: 1, CooldownMinutes: 1, Severity: "warning",
+	})
+	ruleID := created["id"].(string)
+	if _, err := s.catalog.Exec("INSERT INTO usage_events(id,tenant_id,occurred_at,metric,quantity,source) VALUES('other-alert-usage','tenant_alert_other',?,'ingest_events',4,'test')", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := a.evaluateAlert("tenant_alert_other", ruleID, time.Now().UTC()); err == nil {
+		t.Fatal("cross-tenant alert rule was evaluated")
+	}
+	other := httptest.NewRequest(http.MethodGet, "/api/v1/alerts/events", nil)
+	other = other.WithContext(asPrincipal(other.Context(), principal{ID: "other", Type: "owner", TenantID: "tenant_alert_other"}))
+	result, err := a.alertEvents(httptest.NewRecorder(), other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, ok := result.(map[string]any)
+	if !ok {
+		t.Fatalf("unexpected alert event result: %#v", result)
+	}
+	items, ok := events["items"].([]alertEvent)
+	if !ok || len(items) != 0 {
+		t.Fatalf("other tenant saw alert events: %#v", events["items"])
 	}
 }
 
