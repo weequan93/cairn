@@ -615,10 +615,19 @@ func (s *store) recordUsage(tenant, metric string, quantity int64, source string
 	if tenant == "" || quantity == 0 {
 		return nil
 	}
-	_, err := s.catalog.Exec(`INSERT INTO usage_events(id,tenant_id,occurred_at,metric,quantity,source)
-VALUES(?,?,?,?,?,?) ON CONFLICT(tenant_id,occurred_at,metric,source) DO UPDATE SET quantity=quantity+excluded.quantity`,
-		newID("usage"), tenant, time.Now().UTC().UnixMilli(), metric, quantity, source)
-	return err
+	occurred := time.Now().UTC().UnixMilli()
+	for i := int64(0); i < 1000; i++ {
+		result, err := s.catalog.Exec(`INSERT INTO usage_events(id,tenant_id,occurred_at,metric,quantity,source)
+VALUES(?,?,?,?,?,?) ON CONFLICT(tenant_id,occurred_at,metric,source) DO NOTHING`,
+			newID("usage"), tenant, occurred+i, metric, quantity, source)
+		if err != nil {
+			return err
+		}
+		if rows, _ := result.RowsAffected(); rows == 1 {
+			return nil
+		}
+	}
+	return fmt.Errorf("unable to allocate immutable usage event timestamp")
 }
 
 func (s *store) auditQuery(actor principal, entry map[string]any) error {

@@ -27,3 +27,20 @@ func TestDuplicateIngestDoesNotIncreaseUsageBytes(t *testing.T) {
 		t.Fatalf("usage bytes=%d, want %d", quantity, want)
 	}
 }
+
+func TestUsageEventsRemainImmutableWhenRecordedTogether(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	if err := s.recordUsage("tenant_default", "ingest_events", 2, "immutable-test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.recordUsage("tenant_default", "ingest_events", 3, "immutable-test"); err != nil {
+		t.Fatal(err)
+	}
+	var rows, total int
+	if err := s.catalog.QueryRow("SELECT count(*),COALESCE(sum(quantity),0) FROM usage_events WHERE tenant_id='tenant_default' AND metric='ingest_events' AND source='immutable-test'").Scan(&rows, &total); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 2 || total != 5 {
+		t.Fatalf("usage events were merged or lost: rows=%d total=%d", rows, total)
+	}
+}
