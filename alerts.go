@@ -134,6 +134,10 @@ func (a *application) updateAlertRule(_ http.ResponseWriter, r *http.Request) (a
 	if input.WebhookSecret == "" && input.WebhookURL == current.WebhookURL {
 		input.WebhookSecret = current.WebhookSecret
 	}
+	if input.WebhookURL == "" && input.WebhookSecret == "" && current.WebhookURL != "" {
+		input.WebhookURL = current.WebhookURL
+		input.WebhookSecret = current.WebhookSecret
+	}
 	if !validName(input.Name, 100) || !validName(input.Metric, 100) || input.WindowMinutes < 1 || input.WindowMinutes > 10080 || input.Threshold < 1 || input.Recovery < 0 || input.Recovery > input.Threshold || input.CooldownMinutes < 0 || input.CooldownMinutes > 10080 {
 		return nil, invalid("Invalid alert rule")
 	}

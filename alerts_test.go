@@ -165,6 +165,25 @@ func TestAlertRuleUpdatePreservesWriteOnlySecretAndScopesTenant(t *testing.T) {
 	other.call("PUT", "alerts/"+id, map[string]any{"name": "leak", "metric": "ingest_events", "window_minutes": 1, "threshold": 1, "severity": "warning"}, 403)
 }
 
+func TestAlertRulePartialUpdatePreservesWebhookConfiguration(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	_, c := adminApp(t, s)
+	created := c.request("POST", "alerts", map[string]any{
+		"name": "partial", "metric": "ingest_events", "window_minutes": 10,
+		"threshold": 1, "recovery": 0, "cooldown_minutes": 1, "severity": "warning",
+		"webhook_url": "https://hooks.example.test/cairn", "webhook_secret": "preserve-me",
+	})
+	id := created["id"].(string)
+	c.request("PUT", "alerts/"+id, map[string]any{
+		"name": "partial", "metric": "ingest_events", "window_minutes": 20,
+		"threshold": 2, "recovery": 1, "cooldown_minutes": 2, "severity": "critical",
+	})
+	var endpoint, secret string
+	if err := s.catalog.QueryRow("SELECT webhook_url,webhook_secret FROM alert_rules WHERE id=?", id).Scan(&endpoint, &secret); err != nil || endpoint != "https://hooks.example.test/cairn" || secret != "preserve-me" {
+		t.Fatalf("partial update cleared webhook configuration: %q %q %v", endpoint, secret, err)
+	}
+}
+
 func TestAlertRuleCanBeDisabledAndDeletedWithConfirmation(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	_, c := adminApp(t, s)
