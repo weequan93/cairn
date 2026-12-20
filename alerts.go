@@ -30,6 +30,26 @@ type alertRule struct {
 	CreatedAt       time.Time `json:"created_at"`
 }
 
+// alertRuleInput accepts the write-only webhook secret. Keep it separate from
+// alertRule so a create response can never serialize the secret back to a
+// caller.
+type alertRuleInput struct {
+	// These fields are accepted for compatibility with alertRule-shaped clients
+	// and are intentionally ignored because the server owns them.
+	ID              string    `json:"id"`
+	Name            string    `json:"name"`
+	Metric          string    `json:"metric"`
+	WindowMinutes   int       `json:"window_minutes"`
+	Threshold       int64     `json:"threshold"`
+	Recovery        int64     `json:"recovery"`
+	CooldownMinutes int       `json:"cooldown_minutes"`
+	Severity        string    `json:"severity"`
+	WebhookURL      string    `json:"webhook_url,omitempty"`
+	WebhookSecret   string    `json:"webhook_secret,omitempty"`
+	Enabled         bool      `json:"enabled"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
 type alertEvent struct {
 	ID               string    `json:"id"`
 	RuleID           string    `json:"rule_id"`
@@ -43,23 +63,24 @@ type alertEvent struct {
 }
 
 func (a *application) createAlertRule(_ http.ResponseWriter, r *http.Request) (any, error) {
-	var in alertRule
-	if err := bodyJSON(r, &in); err != nil {
+	var input alertRuleInput
+	if err := bodyJSON(r, &input); err != nil {
 		return nil, err
 	}
-	if !validName(in.Name, 100) || !validName(in.Metric, 100) || in.WindowMinutes < 1 || in.WindowMinutes > 10080 || in.Threshold < 1 || in.Recovery < 0 || in.Recovery > in.Threshold || in.CooldownMinutes < 0 || in.CooldownMinutes > 10080 {
+	if !validName(input.Name, 100) || !validName(input.Metric, 100) || input.WindowMinutes < 1 || input.WindowMinutes > 10080 || input.Threshold < 1 || input.Recovery < 0 || input.Recovery > input.Threshold || input.CooldownMinutes < 0 || input.CooldownMinutes > 10080 {
 		return nil, invalid("Invalid alert rule")
 	}
-	if in.Severity != "info" && in.Severity != "warning" && in.Severity != "critical" {
+	if input.Severity != "info" && input.Severity != "warning" && input.Severity != "critical" {
 		return nil, invalid("Invalid alert severity")
 	}
-	if in.WebhookURL != "" {
-		u, err := url.Parse(in.WebhookURL)
+	if input.WebhookURL != "" {
+		u, err := url.Parse(input.WebhookURL)
 		loopback := u != nil && u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost")
-		if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Scheme != "https" && !loopback || in.WebhookSecret == "" {
+		if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Scheme != "https" && !loopback || input.WebhookSecret == "" {
 			return nil, invalid("Webhook URL must be HTTPS or loopback HTTP and require a secret")
 		}
 	}
+	in := alertRule{Name: input.Name, Metric: input.Metric, WindowMinutes: input.WindowMinutes, Threshold: input.Threshold, Recovery: input.Recovery, CooldownMinutes: input.CooldownMinutes, Severity: input.Severity, WebhookURL: input.WebhookURL, WebhookSecret: input.WebhookSecret}
 	in.ID = newID("alert")
 	in.CreatedAt = time.Now().UTC()
 	in.Enabled = true

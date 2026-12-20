@@ -111,6 +111,31 @@ func TestAlertWebhookSignature(t *testing.T) {
 	}
 }
 
+func TestAlertWebhookCanBeConfiguredThroughAPIWithoutSecretDisclosure(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	_, c := adminApp(t, s)
+	result := c.request("POST", "alerts", map[string]any{
+		"name": "signed delivery", "metric": "ingest_events", "window_minutes": 10,
+		"threshold": 1, "recovery": 0, "cooldown_minutes": 1, "severity": "warning",
+		"webhook_url": "https://hooks.example.test/cairn", "webhook_secret": "write-only-secret",
+	})
+	if _, exposed := result["webhook_secret"]; exposed {
+		t.Fatal("webhook secret was returned in create response")
+	}
+	id := result["id"].(string)
+	var secret string
+	if err := s.catalog.QueryRow("SELECT webhook_secret FROM alert_rules WHERE id=?", id).Scan(&secret); err != nil || secret != "write-only-secret" {
+		t.Fatalf("webhook secret was not persisted: %q %v", secret, err)
+	}
+	listed := c.request("GET", "alerts", nil)["items"].([]any)
+	if len(listed) != 1 {
+		t.Fatalf("unexpected alert list: %#v", listed)
+	}
+	if _, exposed := listed[0].(map[string]any)["webhook_secret"]; exposed {
+		t.Fatal("webhook secret was returned in alert list")
+	}
+}
+
 func TestAlertWebhookDeliveryPersistsSignedRequest(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	a, _ := adminApp(t, s)
