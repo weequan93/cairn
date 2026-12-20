@@ -45,7 +45,7 @@
 <h3 id="生产等价成本基线">生产等价成本基线</h3>
 <p>按实际事件大小、服务比例、查询比例、归档读取、备份和副本因子配置至少 30 天等价负载。每天保存 <code>scripts/local_soak.py</code> 或生产采集器输出的 <code>workload_bytes</code>，按 <code>scripts/cost_baseline.py --aggregate</code> 汇总。将写入、查询、归档、网络、备份和副本字节分别对照云厂商账单和对象存储指标。通过条件是事件总数、错误率、查询延迟、重启恢复和账单记录可相互勾稽，任何费用估算都注明计价区域、折扣和税费假设。</p>
 <p>本地重复样本可用 <code>scripts/local_cost_baseline.py</code> 自动执行和聚合。它适合放入目标主机的定时任务，输出文件应按日期保存并与账单周期对应。它不会模拟副本、备份或云端请求，缺少这些字段时会明确输出零值。</p>
-<p>目标主机验收前可运行 <code>make platform-preflight ARCHIVE=/path/to/cairn-0.2.3-linux-arm64.tar.gz DATA_DIR=/var/lib/cairn</code>，或直接执行 <code>python3 scripts/platform_preflight.py ARCHIVE --data-dir DATA_DIR --require-platform linux-arm64</code>。预检只读采集操作系统、内核、机器架构、glibc、磁盘可用空间、归档路径、SHA-256、文件数量和可执行权限，可选地拒绝与当前主机不匹配的归档，不会启动服务、修改数据目录或发送网络请求。它不能替代后续写入、升级、恢复和故障切换验收。</p>
+<p>目标主机验收前可运行 <code>make platform-preflight ARCHIVE=/path/to/cairn-0.2.3-linux-arm64.tar.gz DATA_DIR=/var/lib/cairn REQUIRE_PLATFORM=linux-arm64</code>，或直接执行 <code>python3 scripts/platform_preflight.py ARCHIVE --data-dir DATA_DIR --require-platform linux-arm64</code>。预检只读采集操作系统、内核、机器架构、glibc、磁盘可用空间、归档路径、SHA-256、文件数量和可执行权限，可选地拒绝与当前主机不匹配的归档，不会启动服务、修改数据目录或发送网络请求。它不能替代后续写入、升级、恢复和故障切换验收。</p>
 <h2 id="目标架构">目标架构</h2>
 <h3 id="租户隔离">租户隔离</h3>
 <p>增加 <code>tenants</code>、<code>tenant_memberships</code> 和 <code>tenant_quotas</code> 表。每个租户拥有独立的项目设置、数据源、密钥、审计记录、告警规则和归档前缀。所有业务表增加不可为空的 <code>tenant_id</code>，并建立 <code>(tenant_id, id)</code> 与 <code>(tenant_id, name)</code> 索引。请求身份必须包含 <code>tenant_id</code>，查询、MCP、控制台和维护命令在进入业务层前固定租户条件。跨租户 ID、日志、Trace、原文和审计读取统一返回 404 或空结果，避免泄露存在性。</p>

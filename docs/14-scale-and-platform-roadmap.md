@@ -44,7 +44,7 @@ Compose 使用镜像内的 `cairn version` 健康检查，并依赖多架构基�
 
 本地重复样本可用 `scripts/local_cost_baseline.py` 自动执行和聚合。它适合放入目标主机的定时任务，输出文件应按日期保存并与账单周期对应。它不会模拟副本、备份或云端请求，缺少这些字段时会明确输出零值。
 
-目标主机验收前可运行 `make platform-preflight ARCHIVE=/path/to/cairn-0.2.3-linux-arm64.tar.gz DATA_DIR=/var/lib/cairn`，或直接执行 `python3 scripts/platform_preflight.py ARCHIVE --data-dir DATA_DIR --require-platform linux-arm64`。预检只读采集操作系统、内核、机器架构、glibc、磁盘可用空间、归档路径、SHA-256、文件数量和可执行权限，可选地拒绝与当前主机不匹配的归档，不会启动服务、修改数据目录或发送网络请求。它不能替代后续写入、升级、恢复和故障切换验收。
+目标主机验收前可运行 `make platform-preflight ARCHIVE=/path/to/cairn-0.2.3-linux-arm64.tar.gz DATA_DIR=/var/lib/cairn REQUIRE_PLATFORM=linux-arm64`，或直接执行 `python3 scripts/platform_preflight.py ARCHIVE --data-dir DATA_DIR --require-platform linux-arm64`。预检只读采集操作系统、内核、机器架构、glibc、磁盘可用空间、归档路径、SHA-256、文件数量和可执行权限，可选地拒绝与当前主机不匹配的归档，不会启动服务、修改数据目录或发送网络请求。它不能替代后续写入、升级、恢复和故障切换验收。
 
 ## 目标架构
 

@@ -87,7 +87,7 @@ platform-matrix:
 
 platform-preflight:
 	@test -n "$(ARCHIVE)" || { echo 'Usage: make platform-preflight ARCHIVE=/path/to/cairn-0.2.3-platform.tar.gz [DATA_DIR=data]'; exit 2; }
-	$(PYTHON) scripts/platform_preflight.py "$(ARCHIVE)" --data-dir "$(if $(DATA_DIR),$(DATA_DIR),data)"
+	$(PYTHON) scripts/platform_preflight.py "$(ARCHIVE)" --data-dir "$(if $(DATA_DIR),$(DATA_DIR),data)" $(if $(REQUIRE_PLATFORM),--require-platform "$(REQUIRE_PLATFORM)")
 
 package-linux: docs
 	$(MAKE) docker
