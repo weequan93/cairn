@@ -50,6 +50,7 @@ make network
 - `make fuzz` 依次检查多种时间和字段别名的归一化、文本解析失败时保留原文，以及索引剪枝不会遗漏匹配项。本次每项运行 20 秒，分别执行 33,954、114,277 和 17,853 次。实际次数取决于机器，可用 `FUZZTIME=10s` 调整每项时长。
 - `GOCACHE=$PWD/.tools/cache .tools/go/bin/go test -race -count=50 -run 'Test(SQL|Shared|Writer|File|.*Lease)' .` 通过 50 轮共享文件租约、SQLite writer lease、TTL 接管、主动释放和陈旧 epoch fencing 回归，耗时约 558 秒。它验证本地文件语义和数据竞争，不能代替真实共享文件系统网络分区演练。
 - 最新一次 `make race` 通过全部 Go 包，包含主程序、Go SDK 和测试辅助包。`make quickstart` 也通过首次启动、控制台静态资源、数据源、范围密钥、README 写入查询、重启、备份、压实、恢复以及 HTTP、Loki、Bulk、文件和 Syslog 接入向导。
+- 最新一次 `make browser` 通过 11 个浏览器 SDK/云转发测试和实时控制台全流程，覆盖 onboarding、搜索、权限、删除、解析、存储、响应式布局、移动键盘、离线帮助和注销。`make accessibility` 在 Chromium 下通过同一流程并完成 72 项无障碍扫描。
 
 ### 控制台与客户端
 
