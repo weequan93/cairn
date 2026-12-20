@@ -51,6 +51,8 @@ def run(duration, batch_size):
         started = time.monotonic()
         sent = 0
         input_bytes = 0
+        query_bytes = 0
+        network_bytes = 0
         queries = 0
         with server(directory, options=env) as (_, base):
             now = dt.datetime.now(dt.timezone.utc)
@@ -63,6 +65,7 @@ def run(duration, batch_size):
                     raise RuntimeError(ack)
                 sent += batch_size
                 input_bytes += len(body)
+                network_bytes += len(body)
                 result = post(base, "/v1/query", json.dumps({
                     "sql": "SELECT count(*) FROM logs",
                     "time_range": {"from": timestamp(now - dt.timedelta(minutes=5)),
@@ -70,6 +73,7 @@ def run(duration, batch_size):
                 }).encode(), read, **{"Content-Type": "application/json"})
                 if result["rows"][0][0] != sent:
                     raise RuntimeError(result)
+                query_bytes += int(result.get("scanned_bytes", 0))
                 queries += 1
         # Restart and verify the final count from the same private directory.
         with server(directory, options=env) as (_, base):
@@ -85,7 +89,15 @@ def run(duration, batch_size):
     output = {"events": sent, "input_bytes": input_bytes,
               "stored_bytes": stored.get("compressed_bytes", 0),
               "seconds": round(elapsed, 3), "queries": queries,
-              "restarted": True, "source": "local soak"}
+              "restarted": True, "source": "local soak",
+              "workload_bytes": {
+                  "write_bytes": input_bytes,
+                  "query_bytes": query_bytes,
+                  "archive_bytes": stored.get("compressed_bytes", 0),
+                  "network_bytes": network_bytes,
+                  "backup_bytes": 0,
+                  "replica_bytes": 0,
+              }}
     print(json.dumps(output, indent=2, sort_keys=True))
 
 
