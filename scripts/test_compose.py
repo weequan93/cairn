@@ -27,7 +27,10 @@ def main():
         dotfile = Path(tmp) / "empty.env"
         dotfile.touch()
         override = Path(tmp) / "test.yaml"
-        override.write_text("services:\n  cairn:\n    image: cairn:verification\n")
+        # The test only exercises the published HTTP port. Reuse Docker's
+        # built-in bridge instead of allocating another Compose subnet, which
+        # keeps the check reliable on hosts with many unrelated projects.
+        override.write_text("services:\n  cairn:\n    image: cairn:verification\n    network_mode: bridge\n")
 
         def compose(*args):
             return subprocess.check_output(["docker", "compose", "-p", project,
