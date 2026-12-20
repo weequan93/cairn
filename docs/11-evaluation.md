@@ -53,6 +53,8 @@ make network
 - `network` 使用临时证书和本机端口检查 OTLP/gRPC、TLS 和多种 Syslog 传输。运行 `go test -run TestCrashBoundary -count=1 -v .` 单独复查持久化边界。
 - `make fuzz` 依次检查多种时间和字段别名的归一化、文本解析失败时保留原文，以及索引剪枝不会遗漏匹配项。本次每项运行 20 秒，分别执行 33,954、114,277 和 17,853 次。实际次数取决于机器，可用 `FUZZTIME=10s` 调整每项时长。
 - `GOCACHE=$PWD/.tools/cache .tools/go/bin/go test -race -count=50 -run 'Test(SQL|Shared|Writer|File|.*Lease)' .` 通过 50 轮共享文件租约、SQLite writer lease、TTL 接管、主动释放和陈旧 epoch fencing 回归，耗时约 558 秒。它验证本地文件语义和数据竞争，不能代替真实共享文件系统网络分区演练。
+- 追加稳定性复测使用 `PYTHONPATH=scripts python3 scripts/local_soak.py --seconds 60 --batch-size 500`，写入 345,500 条事件，执行 691 次查询，中途重启并恢复校验通过，耗时 60.214 秒。该样本仍是本地短时证据，备份和副本字节为 0，不能替代 30 天生产等价负载。
+- 追加 HA 复测使用 `HA_COUNT=100 make ha-regression`，100 轮 race detector 回归通过，Go 测试耗时 215.576 秒，命令总耗时 224.061 秒。该结果验证本地租约、WAL、镜像恢复、备份恢复和崩溃边界语义，不能代替真实共享文件系统网络分区演练。
 - `make ha-regression` 是可复现的本地 HA 回归入口，默认 5 轮覆盖租约、WAL 重放、镜像恢复、备份恢复和崩溃边界测试。2026-12-20 在当前 macOS ARM64 工作区执行默认 5 轮通过，Go 测试耗时 11.364 秒，命令总耗时 21.419 秒。使用 `HA_COUNT=50 make ha-regression` 可扩大本地重复次数。
 - 2026-12-20 还执行了 `scripts/local_cost_baseline.py --runs 2 --seconds 2 --batch-size 100`。两轮共 3,300 个事件，4.390 秒，751.708 events/s，输入 620,694 bytes，查询 2,501,907 bytes，归档 285,833 bytes。该样本明确把 `backup_bytes` 和 `replica_bytes` 记为 0，因为本次没有真实备份或副本流量，不能当作云账单或生产副本成本。
 - 最新一次 `make platform-matrix` 通过三架构发布归档、Helm lint/render、Compose 配置、MinIO 对象存储和三个云转发脚本语法检查。随后 `scripts/test_cloud.py` 通过 CloudWatch 订阅、Cloudflare Tail、异常保留、请求过滤和重试去重验证。

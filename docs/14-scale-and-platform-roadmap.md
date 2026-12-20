@@ -18,7 +18,7 @@ Kubernetes live smoke 可在有权限的测试集群中执行 `make k8s-live K8S
 
 本地高可用回归还以 race detector 重复运行共享文件租约、SQLite writer lease、TTL 接管、主动释放和陈旧 epoch fencing 测试 50 次。每轮均通过，未发现数据竞争、多个租约胜者或陈旧写入。该结果验证本地文件语义，不能替代真实 NFS 或云文件系统故障切换演练。
 
-可用 `make ha-regression` 重复运行同一组租约、WAL 重放、镜像恢复、备份恢复和崩溃边界测试。默认运行 5 轮，增加 `HA_COUNT=50` 可复现本地 50 轮证据。命令使用 race detector，失败会返回非零退出码并保留 Go 的失败输出。
+可用 `make ha-regression` 重复运行同一组租约、WAL 重放、镜像恢复、备份恢复和崩溃边界测试。默认运行 5 轮，增加 `HA_COUNT=100` 可复现本地 100 轮证据。命令使用 race detector，失败会返回非零退出码并保留 Go 的失败输出。
 
 发布站点的三平台资产可用 `CAIRN_RELEASE_BASE_URL=https://.../ make release-download-test` 验证。若 GitHub 的公开下载路由返回 404，可使用 `CAIRN_GITHUB_REPO=weequan93/cairn make release-download-test`，通过 GitHub CLI 下载 Release API 资产。脚本下载每个归档及其 `.sha256` 文件，检查校验和、归档路径穿越、文件权限和必需文件。它不会执行目标架构二进制，下载后仍需运行包内烟测。
 
