@@ -25,7 +25,8 @@ def optional(label, command, env=None):
 def main():
     run(sys.executable, "scripts/test_release_matrix.py")
     print("PASS release archives")
-    optional("Helm chart", (os.environ.get("HELM", "helm"), "lint", "deploy/cairn-agent"))
+    helm = os.environ.get("HELM") or shutil.which("helm") or str(ROOT / ".tools/bin/helm")
+    optional("Helm chart", (helm, "lint", "deploy/cairn-agent"))
     compose_env = dict(os.environ, CAIRN_ADMIN_PASSWORD="matrix-password", CAIRN_PORT="4318")
     optional("Compose config", ("docker", "compose", "-f", "compose.yaml", "config", "--quiet"), compose_env)
     for script in ("deploy/cloud/aws.mjs", "deploy/cloud/cloudflare.mjs", "deploy/cloud/forward.mjs"):
