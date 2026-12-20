@@ -1,5 +1,6 @@
 """Verify checked-in release archives without requiring a container runtime."""
 import hashlib
+import posixpath
 import re
 import subprocess
 import tarfile
@@ -10,6 +11,7 @@ from package import FILES
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 PLATFORMS = ("darwin-arm64", "linux-arm64", "linux-amd64")
+VERSION = "0.2.3"
 
 
 def checksum(path):
@@ -59,9 +61,40 @@ def verify_archive(platform):
     return archive.stat().st_size
 
 
+def verify_sidecar_asset(name):
+    asset = DIST / name
+    sidecar = DIST / (name + ".sha256")
+    assert asset.is_file() and sidecar.is_file(), asset
+    expected = sidecar.read_text().strip().split()
+    assert len(expected) == 2 and expected[1] == name and re.fullmatch(r"[0-9a-f]{64}", expected[0])
+    assert expected[0] == checksum(asset)
+    return asset.stat().st_size
+
+
+def verify_source_archive():
+    name = f"cairn-{VERSION}-source.tar.gz"
+    archive = DIST / name
+    size = verify_sidecar_asset(name)
+    root = name.removesuffix("-source.tar.gz")
+    with tarfile.open(archive, "r:gz") as stream:
+        members = stream.getmembers()
+        names = [member.name for member in members]
+        assert names and len(names) == len(set(names))
+        assert names[0] == root
+        for member in members:
+            assert member.name == root or member.name.startswith(root + "/")
+            assert member.isdir() or member.isfile()
+            rel = member.name[len(root):].lstrip("/")
+            assert rel == "" or (rel != ".." and not rel.startswith("../") and posixpath.normpath(rel) == rel)
+    return size, len(members)
+
+
 def main():
     sizes = {platform: verify_archive(platform) for platform in PLATFORMS}
-    print("PASS release matrix " + ", ".join(f"{p}={sizes[p]} bytes" for p in PLATFORMS))
+    source_size, source_entries = verify_source_archive()
+    report_size = verify_sidecar_asset(f"cairn-{VERSION}-verification.md")
+    print("PASS release matrix " + ", ".join(f"{p}={sizes[p]} bytes" for p in PLATFORMS)
+          + f", source={source_size} bytes/{source_entries} entries, report={report_size} bytes")
 
 
 if __name__ == "__main__":
