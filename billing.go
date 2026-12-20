@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"encoding/csv"
+	"math"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -92,7 +93,7 @@ func (a *application) updateBillingPrice(_ http.ResponseWriter, r *http.Request)
 	if err := bodyJSON(r, &in); err != nil {
 		return nil, err
 	}
-	if !monthPattern.MatchString(in.Month) || !validName(in.Metric, 100) || in.UnitPrice < 0 {
+	if !validBillingPrice(in) {
 		return nil, invalid("Invalid billing price")
 	}
 	now := time.Now().UTC()
@@ -110,4 +111,8 @@ func (a *application) updateBillingPrice(_ http.ResponseWriter, r *http.Request)
 	})
 	in.CreatedAt = now
 	return in, err
+}
+
+func validBillingPrice(in billingPrice) bool {
+	return monthPattern.MatchString(in.Month) && validName(in.Metric, 100) && in.UnitPrice >= 0 && !math.IsNaN(in.UnitPrice) && !math.IsInf(in.UnitPrice, 0)
 }

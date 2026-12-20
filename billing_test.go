@@ -1,12 +1,24 @@
 package main
 
 import (
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestBillingPriceRejectsNonFiniteValues(t *testing.T) {
+	for _, price := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		if validBillingPrice(billingPrice{Month: "2026-12", Metric: "ingest_events", UnitPrice: price}) {
+			t.Fatalf("accepted non-finite price: %v", price)
+		}
+	}
+	if !validBillingPrice(billingPrice{Month: "2026-12", Metric: "ingest_events", UnitPrice: 0.25}) {
+		t.Fatal("rejected valid price")
+	}
+}
 
 func TestBillingReplaysTenantUsageWithVersionedPrice(t *testing.T) {
 	s := testStore(t, t.TempDir())
