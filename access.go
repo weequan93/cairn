@@ -56,10 +56,11 @@ type application struct {
 	writing     chan struct{}
 	smallWrites chan struct{}
 	alertMu     sync.Mutex
+	alertClient *http.Client
 }
 
 func newApplication(s *store, o appOptions) *application {
-	a := &application{modelTransport: &http.Transport{DisableKeepAlives: true}, inference: make(chan struct{}, 1), confirmKey: []byte(randomText(32)), store: s, passwords: map[string]string{}, bootstrap: map[string]principal{}, sessions: map[string]*session{}, writing: make(chan struct{}, 2)}
+	a := &application{modelTransport: &http.Transport{DisableKeepAlives: true}, alertClient: &http.Client{Timeout: 5 * time.Second}, inference: make(chan struct{}, 1), confirmKey: []byte(randomText(32)), store: s, passwords: map[string]string{}, bootstrap: map[string]principal{}, sessions: map[string]*session{}, writing: make(chan struct{}, 2)}
 	if o.Project == "" {
 		o.Project = "Cairn"
 	}

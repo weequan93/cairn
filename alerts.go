@@ -163,6 +163,7 @@ func (a *application) alertWorker(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
+			a.retryAlertDeliveries(ctx, now.UTC())
 			rows, err := a.catalog.QueryContext(ctx, "SELECT tenant_id,id FROM alert_rules WHERE enabled=1")
 			if err != nil {
 				if ctx.Err() == nil {
@@ -185,6 +186,32 @@ func (a *application) alertWorker(ctx context.Context) {
 	}
 }
 
+func (a *application) retryAlertDeliveries(ctx context.Context, now time.Time) {
+	rows, err := a.catalog.QueryContext(ctx, `SELECT d.event_id,d.tenant_id,e.rule_id,e.state,e.value,e.occurred_at,r.webhook_url,r.webhook_secret
+FROM alert_deliveries d JOIN alert_events e ON e.id=d.event_id AND e.tenant_id=d.tenant_id
+JOIN alert_rules r ON r.id=e.rule_id AND r.tenant_id=e.tenant_id
+WHERE d.status='failed' AND d.attempts<9 AND r.enabled=1 AND d.updated_at<=? LIMIT 50`, now.Add(-time.Minute).UnixMilli())
+	if err != nil {
+		return
+	}
+	type retry struct {
+		eventID, tenant, ruleID, state, endpoint, secret string
+		value, occurred                                  int64
+	}
+	var pending []retry
+	for rows.Next() {
+		var item retry
+		if err := rows.Scan(&item.eventID, &item.tenant, &item.ruleID, &item.state, &item.value, &item.occurred, &item.endpoint, &item.secret); err != nil {
+			continue
+		}
+		pending = append(pending, item)
+	}
+	rows.Close()
+	for _, item := range pending {
+		_ = a.deliverAlert(item.eventID, item.tenant, item.endpoint, item.secret, item.state, item.value, item.ruleID, time.UnixMilli(item.occurred).UTC())
+	}
+}
+
 func (a *application) deliverAlert(eventID, tenant, endpoint, secret, state string, value int64, ruleID string, occurred time.Time) error {
 	body, err := json.Marshal(map[string]any{"event_id": eventID, "tenant_id": tenant, "rule_id": ruleID, "state": state, "value": value, "occurred_at": occurred})
 	if err != nil {
@@ -194,12 +221,15 @@ func (a *application) deliverAlert(eventID, tenant, endpoint, secret, state stri
 	_, _ = sig.Write(body)
 	signature := hex.EncodeToString(sig.Sum(nil))
 	lastErr := ""
-	for attempt := 1; attempt <= 3; attempt++ {
+	var priorAttempts int
+	_ = a.catalog.QueryRow("SELECT attempts FROM alert_deliveries WHERE event_id=? AND tenant_id=?", eventID, tenant).Scan(&priorAttempts)
+	start := priorAttempts + 1
+	for attempt := start; attempt < start+3 && attempt <= 9; attempt++ {
 		req, reqErr := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
 		if reqErr == nil {
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("X-Cairn-Signature", "sha256="+signature)
-			resp, callErr := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+			resp, callErr := a.alertClient.Do(req)
 			if callErr == nil {
 				resp.Body.Close()
 				if resp.StatusCode >= 200 && resp.StatusCode < 300 {
@@ -213,11 +243,15 @@ func (a *application) deliverAlert(eventID, tenant, endpoint, secret, state stri
 		} else {
 			lastErr = reqErr.Error()
 		}
-		if attempt < 3 {
+		if attempt < start+2 && attempt < 9 {
 			time.Sleep(time.Duration(1<<(attempt-1)) * 25 * time.Millisecond)
 		}
 	}
-	_, _ = a.catalog.Exec(`INSERT OR REPLACE INTO alert_deliveries(event_id,tenant_id,attempts,status,last_error,updated_at) VALUES(?,?,?,?,?,?)`, eventID, tenant, 3, "failed", lastErr, time.Now().UnixMilli())
+	attempts := start + 2
+	if attempts > 9 {
+		attempts = 9
+	}
+	_, _ = a.catalog.Exec(`INSERT OR REPLACE INTO alert_deliveries(event_id,tenant_id,attempts,status,last_error,updated_at) VALUES(?,?,?,?,?,?)`, eventID, tenant, attempts, "failed", lastErr, time.Now().UnixMilli())
 	return fmt.Errorf("alert webhook delivery failed: %s", lastErr)
 }
 

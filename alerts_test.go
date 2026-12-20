@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -70,3 +72,36 @@ func TestAlertWebhookSignature(t *testing.T) {
 		t.Fatal("invalid webhook signature")
 	}
 }
+
+func TestAlertFailedDeliveryRetriesAfterBackoff(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a, _ := adminApp(t, s)
+	endpoint := "https://webhook.invalid/retry"
+	calls := 0
+	a.alertClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		return nil, fmt.Errorf("simulated outage")
+	})}
+	if _, err := s.catalog.Exec("INSERT INTO alert_rules(id,tenant_id,name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity,enabled,webhook_url,webhook_secret,created_at) VALUES('rule-retry','tenant_default','retry','ingest_events',10,1,0,1,'warning',1,?, 'secret',?)", endpoint, time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.catalog.Exec("INSERT INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES('evt-retry','tenant_default','rule-retry','firing',4,?, 'test')", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.deliverAlert("evt-retry", "tenant_default", endpoint, "secret", "firing", 4, "rule-retry", time.Now().UTC()); err == nil {
+		t.Fatal("expected initial delivery failure")
+	}
+	if _, err := s.catalog.Exec("UPDATE alert_deliveries SET updated_at=0 WHERE event_id='evt-retry'"); err != nil {
+		t.Fatal(err)
+	}
+	a.retryAlertDeliveries(t.Context(), time.Now().UTC())
+	var status string
+	var attempts int
+	if err := s.catalog.QueryRow("SELECT status,attempts FROM alert_deliveries WHERE event_id='evt-retry'").Scan(&status, &attempts); err != nil || status != "failed" || attempts != 6 || calls != 6 {
+		t.Fatalf("retry status=%s attempts=%d calls=%d err=%v", status, attempts, calls, err)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
