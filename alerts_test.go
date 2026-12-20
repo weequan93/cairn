@@ -185,6 +185,33 @@ func TestAlertFailedDeliveryRetriesAfterBackoff(t *testing.T) {
 	}
 }
 
+func TestAlertDeliveryStopsAtRetryLimit(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a, _ := adminApp(t, s)
+	calls := 0
+	a.alertClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		return nil, fmt.Errorf("should not retry exhausted delivery")
+	})}
+	if _, err := s.catalog.Exec("INSERT INTO alert_rules(id,tenant_id,name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity,enabled,webhook_url,webhook_secret,created_at) VALUES('rule-exhausted','tenant_default','exhausted','ingest_events',10,1,0,1,'warning',1,'https://webhook.invalid/exhausted','secret',?)", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.catalog.Exec("INSERT INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES('evt-exhausted','tenant_default','rule-exhausted','firing',4,?,'test')", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.catalog.Exec("INSERT INTO alert_deliveries(event_id,tenant_id,attempts,status,last_error,updated_at) VALUES('evt-exhausted','tenant_default',9,'failed','permanent',0)"); err != nil {
+		t.Fatal(err)
+	}
+	a.retryAlertDeliveries(t.Context(), time.Now().UTC())
+	if calls != 0 {
+		t.Fatalf("exhausted delivery was retried %d times", calls)
+	}
+	var attempts int
+	if err := s.catalog.QueryRow("SELECT attempts FROM alert_deliveries WHERE event_id='evt-exhausted'").Scan(&attempts); err != nil || attempts != 9 {
+		t.Fatalf("retry limit changed: attempts=%d err=%v", attempts, err)
+	}
+}
+
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
