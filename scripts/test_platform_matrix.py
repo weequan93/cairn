@@ -35,8 +35,10 @@ def main():
     minio = ROOT / ".tools/bin/minio"
     go = ROOT / ".tools/go/bin/go"
     if minio.is_file() and go.is_file():
+        minio_env = dict(os.environ, CAIRN_TEST_MINIO_BINARY=str(minio),
+                         GOCACHE=os.environ.get("GOCACHE", str(ROOT / ".tools/cache")))
         run(str(go), "test", "-count=1", "-timeout=75s", "-run", "^TestMinIO$", ".",
-            env=dict(os.environ, CAIRN_TEST_MINIO_BINARY=str(minio)))
+            env=minio_env)
         print("PASS MinIO object storage")
     else:
         print("SKIP MinIO object storage: bundled MinIO or Go toolchain missing")
