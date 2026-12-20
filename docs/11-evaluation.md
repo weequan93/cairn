@@ -52,6 +52,7 @@ make network
 - `make ha-regression` 是可复现的本地 HA 回归入口，默认 5 轮覆盖租约、WAL 重放、镜像恢复、备份恢复和崩溃边界测试。2026-12-20 在当前 macOS ARM64 工作区执行默认 5 轮通过，Go 测试耗时 11.364 秒，命令总耗时 21.419 秒。使用 `HA_COUNT=50 make ha-regression` 可扩大本地重复次数。
 - 2026-12-20 还执行了 `scripts/local_cost_baseline.py --runs 2 --seconds 2 --batch-size 100`。两轮共 3,300 个事件，4.390 秒，751.708 events/s，输入 620,694 bytes，查询 2,501,907 bytes，归档 285,833 bytes。该样本明确把 `backup_bytes` 和 `replica_bytes` 记为 0，因为本次没有真实备份或副本流量，不能当作云账单或生产副本成本。
 - 最新一次 `make platform-matrix` 通过三架构发布归档、Helm lint/render、Compose 配置、MinIO 对象存储和三个云转发脚本语法检查。随后 `scripts/test_cloud.py` 通过 CloudWatch 订阅、Cloudflare Tail、异常保留、请求过滤和重试去重验证。
+- `scripts/test_release_matrix.py` 现在还逐文件比较归档内容与当前源码，任何旧的嵌入文档、指南或 SDK 都会直接失败。该门禁已在三架构 v0.2.3 归档上通过。
 - Helm 静态验收现已分别渲染 `arm64`、`amd64` 和不固定架构的异构集群配置，检查 DaemonSet 节点选择、Vector 多架构默认行为、权限、只读根文件系统和最小 RBAC。三种配置均通过，完整 `make check` 和 `make platform-matrix` 随后通过。
 - 最新一次 `CAIRN_GITHUB_REPO=weequan93/cairn make release-download-test` 在旧资产上通过了下载校验。随后发现旧资产没有包含本轮新增评估文档，已按“生成文档、重建镜像、生成资产”的顺序刷新。发布资产的 SHA-256 以随包提供的 `.sha256` 文件和 Release API 下载校验为准，不把包自身哈希写入包内文档。
 - 重新生成的三平台包均通过 checksum、权限、188 个文件、控制台、MCP、写入、重试、备份、verify、恢复和优雅停止烟测。此前陈旧资产的问题来自发布顺序，不是应用运行时缺陷。

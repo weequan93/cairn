@@ -5,6 +5,8 @@ import subprocess
 import tarfile
 from pathlib import Path
 
+from package import FILES
+
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 PLATFORMS = ("darwin-arm64", "linux-arm64", "linux-amd64")
@@ -36,6 +38,12 @@ def verify_archive(platform):
             expected_mode = 0o755 if rel == "cairn" or rel.endswith(".sh") else 0o644
             assert member.mode == expected_mode, (member.name, oct(member.mode))
         binary = stream.extractfile(root + "/cairn").read()
+        for rel in FILES:
+            member = stream.extractfile(root + "/" + rel)
+            assert member is not None, rel
+            expected = (ROOT / rel).read_bytes()
+            actual = member.read()
+            assert actual == expected, f"stale packaged file {platform}/{rel}"
     temp = ROOT / ".tools" / f"release-{platform}-matrix"
     temp.parent.mkdir(exist_ok=True)
     temp.write_bytes(binary)
