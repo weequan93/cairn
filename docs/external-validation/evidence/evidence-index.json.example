@@ -1,0 +1,33 @@
+{
+  "run_id": "YYYY-MM-DD-short-name",
+  "project": "A|B|C|D|E|F|G|H",
+  "status": "planned",
+  "started_at_utc": "YYYY-MM-DDTHH:MM:SSZ",
+  "finished_at_utc": null,
+  "operator": "team-or-runbook-id",
+  "environment": {
+    "os": "redacted summary",
+    "kernel": "redacted summary",
+    "architecture": "arm64|amd64|mixed",
+    "cluster_context": "redacted context name",
+    "region": "redacted region",
+    "software_versions": {}
+  },
+  "checks": [
+    {
+      "name": "replace-with-check-name",
+      "status": "planned",
+      "command_template": "relative/path/to/template",
+      "exit_code": null,
+      "result_file": "results/check.json",
+      "sha256": null,
+      "notes": "No secrets or complete logs"
+    }
+  ],
+  "redaction": {
+    "secrets_removed": false,
+    "production_payloads_removed": false,
+    "temporary_credentials_revoked": false,
+    "test_resources_deleted": false
+  }
+}

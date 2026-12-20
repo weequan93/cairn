@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>外部验收清单与证据模板 · Cairn 文档</title>
+  <meta name="theme-color" content="#faf9f7"><link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <script src="../theme.js"></script>
+  <link rel="stylesheet" href="../css/fonts.css">
+  <link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="../docs.css"><link rel="stylesheet" href="../live.css">
+</head>
+<body class="guide-body">
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="nav"><div class="container nav__inner">
+  <a class="brand" href="/console/"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>Cairn<span class="brand__cn">使用指南</span></a>
+  <div class="nav__actions"><button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题"><svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg></button><a class="btn btn--secondary btn--sm" href="/console/">返回控制台</a></div>
+</div></header>
+<div class="container docs-layout">
+  <aside aria-label="使用指南"><nav class="toc"><div class="toc__title">使用指南</div><a href="09-operations.html">运行与恢复指南</a><a href="10-collectors.html">日志接入手册</a><a href="11-evaluation.html">验收记录与复现方法</a><a href="12-api.html">API 与 MCP 参考</a><a href="13-requirements-review.html">0.2.3 需求与设计复核</a><a href="14-scale-and-platform-roadmap.html">扩展平台设计与实施路线</a><a href="15-external-validation-runbook.html">外部环境验收 Runbook</a><a href="16-external-validation-checklist.html" aria-current="page">外部验收清单与证据模板</a></nav></aside>
+  <main id="main" class="prose"><h1 id="外部验收清单与证据模板">外部验收清单与证据模板</h1>
+<p>本文把当前工作区无法替代的外部验收整理成可执行模板。模板只包含占位符，不包含真实地址、密码、令牌或生产日志。复制前请把 <code>{{...}}</code> 替换为测试环境值，并把结果写入独立的证据目录。</p>
+<h2 id="使用规则">使用规则</h2>
+<ol><li>从 <code>docs/external-validation/env/validation.env.example</code> 复制环境变量模板到受保护的位置。</li><li>只在临时测试租户、测试 bucket、测试 namespace 和测试 webhook 上运行。</li><li>每个项目使用独立证据目录，例如 <code>evidence/2026-12-20-arm64-host-a</code>。</li><li>保存命令、版本、摘要和退出状态。不要保存密码、令牌、完整日志或完整生产事件。</li><li>运行完成后撤销临时凭据并删除测试资源。</li></ol>
+<h2 id="项目总览">项目总览</h2>
+<div class="table-wrap"><table class="table"><thead><tr><th>编号</th><th>验收项目</th><th>必要外部条件</th><th>入口模板</th><th>通过证据</th></tr></thead><tbody><tr><td>A</td><td>实体 Linux ARM64</td><td>真实 ARM64 Linux 主机和 SSH</td><td><code>commands/arm64-host.sh</code></td><td>写入、查询、重启、升级、备份恢复结果一致</td></tr><tr><td>B</td><td>Kubernetes 与 Vector</td><td>可写测试集群、Helm、Cairn HTTPS endpoint</td><td><code>commands/kubernetes-live.sh</code></td><td>两架构 Ready、重放无丢失无重复</td></tr><tr><td>C</td><td>真实对象存储</td><td>HTTPS S3/R2 bucket 和最小权限凭据</td><td><code>commands/object-storage.md</code></td><td>冷读、Range、压实、删除、故障恢复一致</td></tr><tr><td>D</td><td>共享文件系统故障切换</td><td>两节点真实 NFS/云文件系统</td><td><code>commands/shared-lease.md</code></td><td>唯一 writer、旧 epoch 拒绝、RPO/RTO 可记录</td></tr><tr><td>E</td><td>生产等价成本基线</td><td>30 天等价流量、账单和对象指标只读权限</td><td><code>commands/cost-baseline.md</code></td><td>每日样本与账单可勾稽</td></tr><tr><td>F</td><td>OIDC SSO</td><td>测试 issuer、client、用户和租户 claim</td><td><code>commands/oidc-sso.md</code></td><td>正常登录和负面校验通过</td></tr><tr><td>G</td><td>告警 Webhook</td><td>可返回成功、失败和超时的测试 endpoint</td><td><code>commands/alert-webhook.md</code></td><td>firing/resolved、签名和重试可核对</td></tr><tr><td>H</td><td>浏览器与部署兼容性</td><td>目标浏览器、代理、TLS 和触屏设备</td><td><code>commands/browser-deployment.md</code></td><td>登录、回调、上传、搜索和升级流程通过</td></tr></tbody></table></div>
+<h2 id="证据目录">证据目录</h2>
+<p>每个项目复制 <code>evidence/evidence-index.json.example</code>，将 <code>status</code>、时间、主机摘要、命令退出码和结果文件路径补齐。推荐目录结构如下：</p>
+<div class="code"><div class="code__bar"><span>text</span></div><pre tabindex="0" role="group" aria-label="text 代码">evidence/&lt;run-id&gt;/
+  evidence-index.json
+  environment-summary.txt
+  commands.txt
+  results/
+  metrics/
+  screenshots/       # 只放脱敏截图，可选</pre></div>
+<p>证据索引只记录摘要和文件哈希。不要把以下内容写入证据目录：<code>CAIRN_*SECRET*</code>、访问令牌、管理员密码、OIDC client secret、完整日志正文、用户标识或账单明细中无关的业务信息。</p>
+<h2 id="a-实体-linux-arm64">A. 实体 Linux ARM64</h2>
+<p>要求一台真实 ARM64 Linux 主机。执行 <code>commands/arm64-host.sh</code> 前设置 <code>ARM64_HOST_EVIDENCE_DIR</code> 和已下载的 <code>linux-arm64</code> 归档路径。升级测试还需要可信的旧版本二进制。</p>
+<p>通过条件是 <code>uname -m</code> 为 <code>aarch64</code>，版本和校验通过，写入总数、Trace、原文和 <code>verify</code> 结果在重启、升级和恢复后保持一致。</p>
+<h2 id="b-kubernetes-与-vector">B. Kubernetes 与 Vector</h2>
+<p>要求可创建临时 namespace 的测试集群、Helm 3、<code>kubectl</code> 和 Cairn HTTPS endpoint。目标 namespace 中预先创建只读引用的写入 token Secret。执行 <code>commands/kubernetes-live.sh</code>，保存节点架构、DaemonSet、Pod replacement 和 Vector 日志摘要。</p>
+<p>通过条件是 amd64 和 arm64 渲染与部署均通过，接收端恢复后磁盘队列清空，事件无重复和丢失。</p>
+<h2 id="c-真实对象存储">C. 真实对象存储</h2>
+<p>要求 HTTPS S3、R2 或兼容服务的临时 bucket、独立前缀和最小权限访问密钥。把凭据放在受保护的环境文件中，执行 <code>commands/object-storage.md</code> 中的写入、冷读、Range、压实、删除、备份、恢复和故障注入步骤。</p>
+<p>通过条件是对象前缀没有越界，阻断上传或读取时不会确认未持久化数据，恢复后的 Trace 和原文一致。</p>
+<h2 id="d-共享文件系统故障切换">D. 共享文件系统故障切换</h2>
+<p>要求两个独立节点挂载同一个真实 NFS 或云文件系统，并能停止、恢复服务及模拟短暂网络分区。两个节点使用同一专用 <code>-lease-file</code>。执行 <code>commands/shared-lease.md</code>，记录挂载参数、租约 TTL、接管耗时、RPO、RTO 和 <code>verify</code> 结果。</p>
+<p>通过条件是每个 epoch 只有一个 writer，旧 epoch 的提交被拒绝，接管后的 WAL 可校验，已知 Trace 只出现一次。</p>
+<h2 id="e-生产等价成本基线">E. 生产等价成本基线</h2>
+<p>要求至少 30 天的等价事件大小、服务比例、查询比例、归档读取、备份和副本负载。每天保存脱敏 <code>workload_bytes</code> 样本，使用 <code>scripts/cost_baseline.py --aggregate</code> 汇总，并与对象指标和云账单核对。</p>
+<p>通过条件是事件数、错误率、查询延迟、恢复结果和费用记录能够相互勾稽，并明确区域、折扣和税费假设。</p>
+<h2 id="f-oidc-sso">F. OIDC SSO</h2>
+<p>要求测试 issuer 的 discovery、授权、token 和 JWKS endpoint，测试 client、redirect URI、用户和租户 claim。执行 <code>commands/oidc-sso.md</code>，不要把 client secret 写入证据。</p>
+<p>通过条件是授权码登录、issuer/audience/nonce/时间校验、JWKS 轮换、租户映射和角色隔离均通过，错误 issuer、错误 audience、过期 code 和错误 nonce 均被拒绝。</p>
+<h2 id="g-告警-webhook">G. 告警 Webhook</h2>
+<p>要求专用 HTTPS endpoint，能返回 2xx、4xx、5xx 和超时，并能核验 HMAC-SHA256 签名。执行 <code>commands/alert-webhook.md</code>，保存请求摘要和服务端事件状态，不保存 webhook secret。</p>
+<p>通过条件是 firing、resolved、冷却、签名、失败重试和最终状态均可核对。</p>
+<h2 id="h-浏览器与部署兼容性">H. 浏览器与部署兼容性</h2>
+<p>要求目标用户使用的 Safari、Chrome/Chromium、Firefox、Edge、真实触屏设备，以及目标反向代理、TLS 证书链、容器运行时或托管平台。执行 <code>commands/browser-deployment.md</code>，记录版本和脱敏截图。</p>
+<p>通过条件是登录、OIDC 回调、响应式布局、移动键盘、上传、搜索、删除、权限、TLS、代理和升级回滚流程通过。</p>
+<h2 id="完成判定">完成判定</h2>
+<p>只有当每个项目的证据索引为 <code>passed</code>，且外部凭据已撤销、测试资源已删除、证据已脱敏，才可把该项目标为完成。缺少真实设备、真实集群、真实对象存储或账单对账时，应保持 <code>blocked_external</code>，不能用本地容器结果替代。</p></main>
+</div>
+<script src="../main.js"></script>
+<script type="module" src="../guide.js"></script>
+</body></html>
