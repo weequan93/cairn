@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -88,6 +89,30 @@ func TestParserLifecycle(t *testing.T) {
 	c.request("POST", path+"/deactivate", nil)
 	c.request("DELETE", path, map[string]bool{"confirm": true})
 	c.call("GET", path, nil, 404)
+}
+
+func TestTenantScopedNamesAllowSameParserName(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a, c := adminApp(t, s)
+	if _, err := s.catalog.Exec("INSERT INTO tenants(id,name,status,created_at) VALUES('tenant_same_parser','Same Parser','active',?)", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	first := c.request("POST", "parsers", parserDraft{Name: "shared-parser", Service: "api", Rule: ruleSpec{Kind: "json"}})
+	if first["id"] == nil {
+		t.Fatal(first)
+	}
+	r := httptest.NewRequest("POST", "/api/v1/parsers", strings.NewReader(`{"name":"shared-parser","service":"api","rule":{"kind":"json"}}`))
+	r.Header.Set("Content-Type", "application/json")
+	r = r.WithContext(asPrincipal(r.Context(), principal{ID: "tenant-owner", Type: "owner", TenantID: "tenant_same_parser"}))
+	w := httptest.NewRecorder()
+	_, err := a.saveParser(w, r)
+	if err != nil {
+		t.Fatalf("same parser name in another tenant rejected: %v", err)
+	}
+	var count int
+	if err := s.catalog.QueryRow("SELECT count(*) FROM parsers WHERE name='shared-parser'").Scan(&count); err != nil || count != 2 {
+		t.Fatalf("parser count=%d err=%v", count, err)
+	}
 }
 
 func TestActiveRulesAreTenantScoped(t *testing.T) {

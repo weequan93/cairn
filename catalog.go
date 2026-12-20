@@ -180,7 +180,7 @@ func (s *store) openCatalog() error {
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 15 {
+	if version > 16 {
 		return fmt.Errorf("unsupported catalog schema v%d", version)
 	}
 	if version == 1 {
@@ -381,6 +381,42 @@ INSERT INTO billing_price_versions(tenant_id,month,metric,unit_price,created_at)
  SELECT tenant_id,month,metric,unit_price,created_at FROM billing_prices
  WHERE NOT EXISTS (SELECT 1 FROM billing_price_versions v WHERE v.tenant_id=billing_prices.tenant_id AND v.month=billing_prices.month AND v.metric=billing_prices.metric AND v.created_at=billing_prices.created_at);
 PRAGMA user_version=15`); err != nil {
+				return err
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
+	if version > 0 && version < 16 {
+		if err = inTx(db, func(tx *sql.Tx) error {
+			if _, err := tx.Exec(`
+CREATE TABLE sources_v16 (
+ id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), name TEXT NOT NULL,
+ scenario TEXT NOT NULL, service TEXT NOT NULL, env TEXT NOT NULL, token_id TEXT NOT NULL,
+ timezone TEXT NOT NULL DEFAULT 'UTC', created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL DEFAULT 0,
+ first_log TEXT NOT NULL DEFAULT '', first_at INTEGER NOT NULL DEFAULT 0, UNIQUE(tenant_id,name));
+INSERT INTO sources_v16 SELECT id,tenant_id,name,scenario,service,env,token_id,timezone,created_at,last_seen_at,first_log,first_at FROM sources;
+DROP TABLE sources;
+ALTER TABLE sources_v16 RENAME TO sources;
+
+ALTER TABLE parsers RENAME TO parsers_old_v16;
+ALTER TABLE parser_versions RENAME TO parser_versions_old_v16;
+CREATE TABLE parsers_v16 (
+ id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), name TEXT NOT NULL,
+ service TEXT NOT NULL, source_id TEXT NOT NULL, current_version INTEGER NOT NULL,
+ active_version INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, UNIQUE(tenant_id,name));
+INSERT INTO parsers_v16 SELECT id,tenant_id,name,service,source_id,current_version,active_version,updated_at FROM parsers_old_v16;
+CREATE TABLE parser_versions_v16 (
+ parser_id TEXT NOT NULL, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES parsers(id) ON DELETE CASCADE, version INTEGER NOT NULL,
+ spec TEXT NOT NULL, created_at INTEGER NOT NULL, tested INTEGER NOT NULL DEFAULT 0, passed INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY(parser_id,version));
+ALTER TABLE parsers_v16 RENAME TO parsers;
+INSERT INTO parser_versions_v16 SELECT parser_id,tenant_id,version,spec,created_at,tested,passed FROM parser_versions_old_v16;
+ALTER TABLE parser_versions_v16 RENAME TO parser_versions;
+DROP TABLE parser_versions_old_v16;
+DROP TABLE parsers_old_v16;
+PRAGMA user_version=16`); err != nil {
 				return err
 			}
 			return nil

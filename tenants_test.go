@@ -75,3 +75,28 @@ func TestTenantAdminCannotManageOtherTenants(t *testing.T) {
 		t.Fatalf("cross-tenant update status: %d %s", w.Code, w.Body.String())
 	}
 }
+
+func TestTenantScopedNamesAllowSameSourceName(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a, c := adminApp(t, s)
+	if _, err := s.catalog.Exec("INSERT INTO tenants(id,name,status,created_at) VALUES('tenant_same','Same','active',?)", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	first := c.request("POST", "sources", sourceSpec{Name: "shared", Scenario: "server", Service: "api", Env: "prod"})
+	if first["source"] == nil {
+		t.Fatal(first)
+	}
+	actor := principal{ID: "tenant-owner", Type: "owner", TenantID: "tenant_same"}
+	r := httptest.NewRequest("POST", "/api/v1/sources", strings.NewReader(`{"name":"shared","scenario":"server","service":"api","env":"prod"}`))
+	r.Header.Set("Content-Type", "application/json")
+	r = r.WithContext(asPrincipal(r.Context(), actor))
+	w := httptest.NewRecorder()
+	_, err := a.createSource(w, r)
+	if err != nil {
+		t.Fatalf("same name in another tenant rejected: %v", err)
+	}
+	var count int
+	if err := s.catalog.QueryRow("SELECT count(*) FROM sources WHERE name='shared'").Scan(&count); err != nil || count != 2 {
+		t.Fatalf("source count=%d err=%v", count, err)
+	}
+}

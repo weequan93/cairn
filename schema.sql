@@ -63,11 +63,11 @@ CREATE TABLE IF NOT EXISTS parser_traffic (
     PRIMARY KEY(parser_id,minute,tenant_id)
 );
 CREATE TABLE IF NOT EXISTS sources (
-    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), name TEXT NOT NULL UNIQUE, scenario TEXT NOT NULL,
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), name TEXT NOT NULL, scenario TEXT NOT NULL,
     service TEXT NOT NULL, env TEXT NOT NULL, token_id TEXT NOT NULL,
     timezone TEXT NOT NULL DEFAULT 'UTC',
     created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL DEFAULT 0,
-    first_log TEXT NOT NULL DEFAULT '', first_at INTEGER NOT NULL DEFAULT 0
+    first_log TEXT NOT NULL DEFAULT '', first_at INTEGER NOT NULL DEFAULT 0, UNIQUE(tenant_id,name)
 );
 CREATE TABLE IF NOT EXISTS api_keys (
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), name TEXT NOT NULL, type TEXT NOT NULL,
@@ -85,9 +85,9 @@ CREATE TABLE IF NOT EXISTS key_usage (
     calls INTEGER NOT NULL, PRIMARY KEY(key_id, tenant_id, minute, source_ip)
 );
 CREATE TABLE IF NOT EXISTS parsers (
-    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), name TEXT NOT NULL UNIQUE, service TEXT NOT NULL,
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id), name TEXT NOT NULL, service TEXT NOT NULL,
     source_id TEXT NOT NULL, current_version INTEGER NOT NULL,
-    active_version INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL
+    active_version INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, UNIQUE(tenant_id,name)
 );
 CREATE TABLE IF NOT EXISTS parser_versions (
     parser_id TEXT NOT NULL REFERENCES parsers(id) ON DELETE CASCADE, tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id),
@@ -137,4 +137,4 @@ CREATE TABLE IF NOT EXISTS alert_deliveries (
     event_id TEXT PRIMARY KEY REFERENCES alert_events(id), tenant_id TEXT NOT NULL DEFAULT 'tenant_default' REFERENCES tenants(id),
     attempts INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', last_error TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL
 );
-PRAGMA user_version = 15;
+PRAGMA user_version = 16;
