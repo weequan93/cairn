@@ -114,6 +114,7 @@ def main() -> int:
         return fail(f"no reachable Kubernetes context. Configure KUBECONFIG or KUBE_CONTEXT. {detail.strip()}")
 
     created_namespace = False
+    release_attempted = False
     result: dict[str, Any] = {"context": context, "namespace": args.namespace, "release": args.release}
     try:
         ns_check = run(k + ["get", "namespace", args.namespace], check=False)
@@ -126,6 +127,9 @@ def main() -> int:
         secret_json = json.loads(output(k + ["get", "secret", args.existing_secret, "-n", args.namespace, "-o", "json"]))
         if args.secret_key not in secret_json.get("data", {}):
             return fail(f"secret {args.existing_secret!r} has no key {args.secret_key!r}")
+        existing_release = run([str(helm), "status", args.release, "--namespace", args.namespace], check=False)
+        if existing_release.returncode == 0:
+            return fail(f"release {args.release!r} already exists in namespace {args.namespace!r}. Choose a fresh --release")
         values = [
             f"endpoint={args.endpoint}",
             f"service={args.service}",
@@ -133,6 +137,7 @@ def main() -> int:
             f"secretKey={args.secret_key}",
             "bufferType=disk",
         ]
+        release_attempted = True
         run([str(helm), "upgrade", "--install", args.release, str(CHART), "--namespace", args.namespace,
              "--create-namespace", "--wait", "--timeout", f"{args.timeout}s", *sum((["--set-string", value] for value in values), [])])
         ds = output(k + ["get", "daemonset", "-n", args.namespace, "-l", "app.kubernetes.io/instance=" + args.release, "-o", "json"])
@@ -170,7 +175,7 @@ def main() -> int:
         detail = getattr(exc, "stderr", "") or str(exc)
         return fail(detail.strip())
     finally:
-        if not args.keep:
+        if not args.keep and release_attempted:
             # Helm has no delete subcommand in older versions, so use uninstall.
             run([str(helm), "uninstall", args.release, "--namespace", args.namespace], check=False)
             if created_namespace:
