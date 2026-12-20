@@ -86,6 +86,7 @@ docs/measurements/0.2.3-native-load.json
 docs/measurements/0.2.3-native-integrations.json
 docs/measurements/0.2.3-native-chains.json
 docs/measurements/0.2.3-native-commands.json
+docs/measurements/cost-baseline/2026-12-20-3x5s.json
 scripts/agent_eval.py
 scripts/investigate.py
 scripts/test_investigate.py

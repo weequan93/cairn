@@ -1,0 +1,21 @@
+{
+  "batch_size": 250,
+  "events": 59000,
+  "events_per_second": 3813.094,
+  "input_bytes": 11291038,
+  "input_bytes_per_event": 191.374,
+  "runs": 3,
+  "sample_seconds": 5.0,
+  "seconds": 15.472999999999999,
+  "source": "aggregated local benchmarks",
+  "stored_bytes": 700198,
+  "stored_bytes_per_event": 11.868,
+  "workload_bytes": {
+    "archive_bytes": 700198,
+    "backup_bytes": 0,
+    "network_bytes": 11291038,
+    "query_bytes": 44852466,
+    "replica_bytes": 0,
+    "write_bytes": 11291038
+  }
+}
