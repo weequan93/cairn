@@ -2,9 +2,13 @@
 import argparse
 import hashlib
 import io
+import json
 import posixpath
 import re
+import shutil
+import subprocess
 import tarfile
+import tempfile
 from pathlib import Path
 from urllib.parse import urljoin
 from urllib.request import Request, urlopen
@@ -15,10 +19,39 @@ FORBIDDEN_PARTS = (".git", ".aws", ".env", "admin.password", "secret", "token")
 FORBIDDEN_SUFFIXES = (".pem", ".key", ".p12", ".pfx")
 
 
-def fetch(url):
-    request = Request(url, headers={"User-Agent": "cairn-release-verifier/1"})
+def fetch(url, accept=None):
+    headers = {"User-Agent": "cairn-release-verifier/1"}
+    if accept:
+        headers["Accept"] = accept
+    request = Request(url, headers=headers)
     with urlopen(request, timeout=30) as response:
         return response.read()
+
+
+def github_assets(repo):
+    gh = shutil.which("gh")
+    if not gh:
+        raise ValueError("--github-repo requires the GitHub CLI (gh)")
+    expected = [
+        f"cairn-{VERSION}-{platform}.tar.gz"
+        for platform in PLATFORMS
+    ]
+    with tempfile.TemporaryDirectory(prefix="cairn-release-") as directory:
+        command = [gh, "release", "download", f"v{VERSION}", "--repo", repo, "--dir", directory]
+        for name in expected:
+            command.extend(("--pattern", name + "*"))
+        try:
+            subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        except subprocess.CalledProcessError as error:
+            raise ValueError(f"GitHub release download failed: {error.stderr.strip()}") from error
+        assets = {}
+        for name in expected:
+            for suffix in ("", ".sha256"):
+                path = Path(directory) / (name + suffix)
+                if not path.is_file():
+                    raise ValueError(f"GitHub release is missing asset: {path.name}")
+                assets[path.name] = path.read_bytes()
+        return assets
 
 
 def verify_archive(name, archive, sidecar):
@@ -58,13 +91,19 @@ def verify_archive(name, archive, sidecar):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base-url", required=True, help="directory or release URL ending in /")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--base-url", help="directory or release URL ending in /")
+    source.add_argument("--github-repo", help="GitHub owner/repository, using the release asset API")
     args = parser.parse_args()
-    base = args.base_url if args.base_url.endswith("/") else args.base_url + "/"
+    base = None if args.github_repo else (args.base_url if args.base_url.endswith("/") else args.base_url + "/")
+    api_assets = github_assets(args.github_repo) if args.github_repo else None
     for platform in PLATFORMS:
         name = f"cairn-{VERSION}-{platform}.tar.gz"
-        archive = fetch(urljoin(base, name))
-        sidecar = fetch(urljoin(base, name + ".sha256"))
+        if api_assets:
+            archive, sidecar = api_assets[name], api_assets[name + ".sha256"]
+        else:
+            archive = fetch(urljoin(base, name))
+            sidecar = fetch(urljoin(base, name + ".sha256"))
         digest, entries = verify_archive(name, archive, sidecar)
         print(f"PASS {name} sha256={digest} entries={entries}")
 

@@ -75,8 +75,12 @@ release-matrix:
 	$(PYTHON) scripts/test_release_matrix.py
 
 release-download-test:
-	@test -n "$$CAIRN_RELEASE_BASE_URL" || { echo 'Set CAIRN_RELEASE_BASE_URL to a release directory URL'; exit 1; }
-	$(PYTHON) scripts/verify_release_assets.py --base-url "$$CAIRN_RELEASE_BASE_URL"
+	@if test -n "$$CAIRN_GITHUB_REPO"; then \
+		$(PYTHON) scripts/verify_release_assets.py --github-repo "$$CAIRN_GITHUB_REPO"; \
+	else \
+		test -n "$$CAIRN_RELEASE_BASE_URL" || { echo 'Set CAIRN_RELEASE_BASE_URL or CAIRN_GITHUB_REPO'; exit 1; }; \
+		$(PYTHON) scripts/verify_release_assets.py --base-url "$$CAIRN_RELEASE_BASE_URL"; \
+	fi
 
 platform-matrix:
 	$(PYTHON) scripts/test_platform_matrix.py
