@@ -11,6 +11,7 @@ type selection struct {
 	sourceID                               string
 	window                                 *window
 	access                                 principal
+	tenant                                 string
 	services                               []string
 	service, logID, trace, keyword, userID string
 }
@@ -53,6 +54,9 @@ func ceilMicro(t time.Time) time.Time {
 // until the last in-flight reader releases its snapshot.
 func (s *store) snapshot(sel selection) (scan, *problem) {
 	var sc scan
+	if sel.tenant == "" {
+		sel.tenant = sel.access.TenantID
+	}
 	if sel.window != nil {
 		var issue *problem
 		sc.from, sc.to, issue = parseWindow(sel.window)
@@ -71,7 +75,7 @@ func (s *store) snapshot(sel selection) (scan, *problem) {
 	}
 	received := idMillis(sel.logID)
 	for _, p := range s.files {
-		if !sel.access.allows(p.Service) || p.End.Before(sc.from) || !sc.to.IsZero() && !p.Start.Before(sc.to) || !p.Summary.maySample(sel.sourceID, "", true) {
+		if sel.tenant != "" && tenantOrDefault(p.Tenant) != sel.tenant || !sel.access.allows(p.Service) || p.End.Before(sc.from) || !sc.to.IsZero() && !p.Start.Before(sc.to) || !p.Summary.maySample(sel.sourceID, "", true) {
 			continue
 		}
 		ids := s.hidden[p.Path]

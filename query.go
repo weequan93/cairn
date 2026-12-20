@@ -213,6 +213,7 @@ func (s *store) run(ctx context.Context, caller string, input any) (data any, is
 	}
 	sel := q.filter.sel
 	sel.window, sel.access = w, actor
+	sel.tenant = actor.TenantID
 	if logID != "" {
 		sel.logID = logID
 	}
