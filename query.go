@@ -87,6 +87,15 @@ func (s *store) run(ctx context.Context, caller string, input any) (data any, is
 	if actor.ID == "" && (caller == "mcp" || caller == "http") {
 		return nil, &problem{"UNAUTHORIZED", "Missing request identity", "Check the Bearer token"}
 	}
+	if actor.TenantID != "" {
+		if quotaErr := s.checkQueryQuota(actor.TenantID); quotaErr != nil {
+			var apiErr *apiError
+			if errors.As(quotaErr, &apiErr) {
+				return nil, &apiErr.body
+			}
+			return nil, internalError
+		}
+	}
 	s.pins.RLock()
 	defer s.pins.RUnlock()
 	var tool, statement, logID, trace string
