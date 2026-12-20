@@ -221,6 +221,14 @@ sha256sum -c cairn-0.2.3-linux-arm64.tar.gz.sha256
 
 回滚时停止新服务，恢复旧二进制和升级前的备份。旧程序不能直接打开已经由 0.2.3 写入的目录。Linux 发布包使用 Debian 13 构建，需要兼容的 glibc 与 libstdc++。macOS 发布包适用于 Apple Silicon。
 
+仓库还提供自动化迁移和回滚验收。把可信的 0.2.0、0.2.1 或 0.2.2 Linux 二进制传给 `OLD_BINARY`，测试会在临时目录写入旧数据，运行当前版本迁移，检查 schema v18、租户控制项、令牌、查询、MCP、压缩、校验和恢复后的旧目录回滚。
+
+```sh
+make upgrade-test OLD_BINARY=/path/to/cairn-0.2.2
+```
+
+该测试需要旧二进制能在当前主机执行。macOS Apple Silicon 不能直接执行 Linux ELF，Linux ARM64 或 AMD64 主机应使用与主机匹配的旧发布包。
+
 ### 从 0.2.0 升级
 
 停机后用旧二进制对现有项目执行 `backup` 和 `verify`。单独保存旧程序、配置和密码文件。0.2.1 至 0.2.3 首次打开旧目录时会按顺序执行 SQLite 目录迁移，最终启用租户隔离所需的 traffic、parser traffic、key usage 复合键、账单价格版本以及租户内 source/parser 名称唯一性。已有来源按 UTC 处理无时区的时间，解析规则的接收统计从升级后开始。旧文件的 `record_ref` 由所属分段派生，重写后保留其值。启动后检查就绪状态、旧日志查询、原文、令牌和新写入。回滚时使用旧程序与升级前同一时点的备份，另行处理升级期间收到的写入。旧程序不能直接打开升级后的目录。

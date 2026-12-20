@@ -74,6 +74,8 @@ curl -fsS http://127.0.0.1:4318/readyz
 ./cairn verify -data ./data
 ```
 
+For an automated migration and rollback rehearsal with a trusted 0.2.0, 0.2.1, or 0.2.2 Linux binary, run `make upgrade-test OLD_BINARY=/path/to/cairn-0.2.2` from the source workspace. The rehearsal uses a temporary directory and checks schema v18, tenant controls, credentials, queries, MCP reads, compaction, verification, and rollback. Run it on Linux with an old binary matching the host architecture. Linux ELF binaries cannot run directly on macOS Apple Silicon.
+
 This workspace also supports `make build` using the project-local Go toolchain when present. To use that toolchain directly, run `export PATH="$PWD/.tools/go/bin:$PATH" GOPATH="$PWD/.tools/gopath" GOCACHE="$PWD/.tools/cache"` in the repository root.
 
 1. On **概览**, choose **添加第一个数据源**. Select **HTTP / curl**, set the service to `payments` and save the one-time write token.
