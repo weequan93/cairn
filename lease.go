@@ -84,6 +84,9 @@ func (l fileLeaseStore) read() (fileLeaseState, error) {
 	if state.Epoch < 0 || (state.Owner != "" && state.Epoch == 0) || (state.Owner == "" && state.Heartbeat != 0) {
 		return fileLeaseState{}, errors.New("invalid shared writer lease state")
 	}
+	if state.Owner != "" && time.Until(time.UnixMilli(state.Heartbeat)) > leaseTTL {
+		return fileLeaseState{}, errors.New("shared writer lease heartbeat is too far in the future")
+	}
 	return state, nil
 }
 func (l fileLeaseStore) write(state fileLeaseState) error {

@@ -232,6 +232,12 @@ func TestSharedFileLeaseRejectsInvalidState(t *testing.T) {
 	if _, err := store.Acquire(); err == nil || !strings.Contains(err.Error(), "invalid shared writer lease state") {
 		t.Fatalf("orphan heartbeat was accepted: %v", err)
 	}
+	if err := os.WriteFile(path, []byte(fmt.Sprintf(`{"epoch":2,"owner":"writer","heartbeat_at":%d}`, time.Now().Add(leaseTTL*2).UnixMilli())), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Acquire(); err == nil || !strings.Contains(err.Error(), "heartbeat is too far in the future") {
+		t.Fatalf("future heartbeat was accepted: %v", err)
+	}
 }
 
 func TestSharedFileLeaseReleaseAllowsImmediateTakeover(t *testing.T) {
