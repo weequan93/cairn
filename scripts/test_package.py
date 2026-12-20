@@ -99,6 +99,7 @@ def linux(binary, platform, image):
         "-p", "127.0.0.1::4318", "--entrypoint", "/tmp/cairn-package", image,
         "serve", "-allow-http", "-listen", "0.0.0.0", "-data", "/tmp/cairn-data",
     ], env=env, text=True, timeout=40).strip()
+    recovery_cid = None
     try:
         run("docker", "cp", binary, cid + ":/tmp/cairn-package")
         run("docker", "start", cid)
@@ -127,9 +128,66 @@ def linux(binary, platform, image):
         linux_incident(base, write, read)
         run("docker", "stop", "-t", "30", cid)
         assert run("docker", "inspect", "--format", "{{.State.ExitCode}}", cid) == "0"
-        print("PASS packaged Linux console, write, retry, read and graceful shutdown")
+        maintenance_cid = subprocess.check_output([
+            "docker", "create", "--pull=never", "--platform", platform.replace("-", "/"), "--user", "0:0",
+            "--entrypoint", "sleep", image, "3600",
+        ], text=True, timeout=40).strip()
+        run("docker", "cp", binary, maintenance_cid + ":/tmp/cairn-package")
+        maintenance_data = tmp / "maintenance-data"
+        maintenance_backup = tmp / "maintenance-backup"
+        run("docker", "cp", cid + ":/tmp/cairn-data", str(maintenance_data))
+        run("docker", "cp", str(maintenance_data), maintenance_cid + ":/tmp/cairn-data")
+        run("docker", "start", maintenance_cid)
+        backup = subprocess.run(["docker", "exec", maintenance_cid, "/tmp/cairn-package", "backup", "-allow-http",
+                                 "-data", "/tmp/cairn-data", "-out", "/tmp/cairn-backup"],
+                                text=True, capture_output=True)
+        if backup.returncode:
+            raise RuntimeError(f"packaged backup failed: {backup.stdout}{backup.stderr}")
+        verified = json.loads(run("docker", "exec", maintenance_cid, "/tmp/cairn-package", "verify", "-allow-http", "-data", "/tmp/cairn-backup"))
+        run("docker", "cp", maintenance_cid + ":/tmp/cairn-backup", str(maintenance_backup))
+        for path in (maintenance_data, maintenance_backup):
+            path.chmod(0o777)
+            for entry in path.rglob("*"):
+                entry.chmod(0o777 if entry.is_dir() else 0o666)
+        assert verified["events"] >= len(make_incident("cleanup").records), verified
+        recovery_cid = subprocess.check_output([
+            "docker", "create", "--pull=never", "--platform", platform.replace("-", "/"), "--user", "0:0",
+            "-e", "CAIRN_ADMIN_PASSWORD", "-e", "CAIRN_WRITE_TOKEN", "-e", "CAIRN_READ_TOKEN",
+            "-p", "127.0.0.1::4318", "--entrypoint", "/tmp/cairn-package", image,
+            "serve", "-allow-http", "-listen", "0.0.0.0", "-data", "/tmp/cairn-data",
+        ], env=env, text=True, timeout=40).strip()
+        run("docker", "cp", binary, recovery_cid + ":/tmp/cairn-package")
+        run("docker", "cp", str(maintenance_backup), recovery_cid + ":/tmp/cairn-data")
+        run("docker", "start", recovery_cid)
+        try:
+            recovered_address = run("docker", "port", recovery_cid, "4318")
+        except subprocess.CalledProcessError as error:
+            logs = subprocess.run(["docker", "logs", recovery_cid], text=True, capture_output=True)
+            raise RuntimeError(f"recovered container exited: {logs.stdout}{logs.stderr}") from error
+        assert recovered_address.startswith("127.0.0.1:"), recovered_address
+        recovered = "http://" + recovered_address
+        for _ in range(100):
+            try:
+                with opener.open(recovered + "/readyz", timeout=2) as response:
+                    assert json.load(response)["ok"]
+                break
+            except OSError:
+                time.sleep(.2)
+        else:
+            logs = subprocess.run(["docker", "logs", recovery_cid], text=True, capture_output=True)
+            raise RuntimeError(f"recovered packaged Linux server unavailable: {logs.stdout}{logs.stderr}")
+        schema = json.loads(rpc(recovered, "tools/call", {"name": "get_log_schema", "arguments": {}}, reader=read)["content"][0]["text"])["untrusted_log_data"]
+        result = json.loads(rpc(recovered, "tools/call", {"name": "query_logs", "arguments": {
+            "time_range": schema["time_range"], "sql": "SELECT count(*) AS events FROM logs"
+        }}, reader=read)["content"][0]["text"])["untrusted_log_data"]
+        assert result["rows"] and result["rows"][0][0] == verified["events"], (result, verified)
+        print("PASS packaged Linux console, write, retry, read, backup, verify, recovery and graceful shutdown")
     finally:
         run("docker", "rm", "-f", cid)
+        if "maintenance_cid" in locals():
+            run("docker", "rm", "-f", maintenance_cid)
+        if recovery_cid:
+            run("docker", "rm", "-f", recovery_cid)
 
 
 if __name__ == "__main__":
