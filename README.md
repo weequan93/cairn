@@ -14,7 +14,7 @@ For a local cost estimate, pass a JSON rate file to `python3 scripts/cost_baseli
 
 If you have a prebuilt archive, unpack it and run `./cairn` from that directory. For a local release build, `make package` writes a native archive and SHA-256 checksum under `dist/`. Use `make package-linux` with Docker to package the Linux build for the Docker host’s architecture. Each archive includes the console, guides, integration templates, SDKs, examples and third-party notices. `make package-test` extracts the native build and verifies its checksum, contents, first run and recovery. The Linux executable requires a compatible glibc and libstdc++ runtime (built on Debian 13).
 
-To build from source, use Linux or macOS, Go 1.26 or newer, CGO and a C/C++ toolchain. The Go modules supply the native DuckDB libraries. No database service, JavaScript build, cloud credentials or AI model is required.
+To build from source, use Linux or macOS, Go 1.26 or newer, CGO and a C/C++ toolchain. The Go modules supply the native DuckDB libraries. No database service, JavaScript build, cloud credentials or AI model is required. Before publishing a release, run `make release-gate` to rebuild the local archive, compare every checked-in platform archive file with the source tree, and run the package smoke test.
 
 ```sh
 go build -o cairn .
