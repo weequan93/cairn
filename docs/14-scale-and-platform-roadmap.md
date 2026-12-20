@@ -12,6 +12,8 @@ Compose 使用镜像内的 `cairn version` 健康检查，并依赖多架构基�
 
 `make platform-matrix` 汇总本地可执行的三架构归档、Helm chart、Compose 配置、本地 MinIO 对象存储读写和云转发脚本语法检查。缺少 Docker、Helm、MinIO 或 Node.js 时会明确输出跳过原因。该矩阵不伪造实体 ARM64、真实云对象存储或 Kubernetes 集群证据。
 
+成本工具可通过 `--prices prices.json` 接收按类别填写的每十进制 GB 单价文件，输出 `estimated_cost.by_category` 和总额。结果会保留币种、单位和输入单价，适合与云厂商账单逐项核对。没有单价文件时不会猜测价格。
+
 ## 外部环境验收清单
 
 以下项目不能由本地模拟替代。每次验收都应保存命令输出、版本信息、配置摘要和结果文件，禁止保存令牌、密码或完整生产日志。

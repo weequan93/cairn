@@ -6,6 +6,8 @@ Cairn is a single-writer log server for people and AI agents. One Go executable 
 
 The external validation checklist for physical ARM64, Kubernetes, object storage, shared leases and 30-day cost baselines is in [the scale and platform roadmap](docs/14-scale-and-platform-roadmap.md).
 
+For a local cost estimate, pass a JSON rate file to `python3 scripts/cost_baseline.py sample.json --prices prices.json`. The file can define `prices_per_gb` for each workload category and optional `currency` and `unit` fields. Treat the result as an estimate until it is reconciled with the target provider bill.
+
 **Upgrading to 0.2.3** forwards the SQLite catalog through the current schema migrations, including tenant-scoped traffic, parser traffic, and key-usage tables. Stop the previous server, use its binary to back up and verify the data, and retain the old configuration and password file separately. A rollback needs the previous binary and a matching pre-upgrade backup. See the [upgrade guide](docs/09-operations.md).
 
 ## Run locally

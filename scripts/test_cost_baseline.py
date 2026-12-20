@@ -1,6 +1,6 @@
 import unittest
 
-from cost_baseline import aggregate, summarize
+from cost_baseline import aggregate, normalize_prices, summarize
 
 
 class CostBaselineTests(unittest.TestCase):
@@ -37,6 +37,29 @@ class CostBaselineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             summarize({"events": 1, "input_bytes": 1, "stored_bytes": 1, "seconds": 1,
                        "workload_bytes": {"network_bytes": -1}})
+
+    def test_price_estimate_is_categorized_and_uses_decimal_gb(self):
+        result = summarize({"events": 2, "input_bytes": 20, "stored_bytes": 10, "seconds": 1,
+                            "workload_bytes": {"write_bytes": 1_000_000_000, "query_bytes": 500_000_000}},
+                           {"currency": "USD", "unit": "GB", "prices_per_gb": {"write_bytes": 0.10, "query_bytes": 0.20}})
+        self.assertEqual(result["estimated_cost"]["by_category"]["write_bytes"], 0.1)
+        self.assertEqual(result["estimated_cost"]["by_category"]["query_bytes"], 0.1)
+        self.assertEqual(result["estimated_cost"]["total"], 0.2)
+
+    def test_price_estimate_survives_aggregate(self):
+        result = aggregate([
+            {"events": 1, "input_bytes": 10, "stored_bytes": 5, "seconds": 1,
+             "workload_bytes": {"archive_bytes": 1_000_000_000}},
+            {"events": 1, "input_bytes": 10, "stored_bytes": 5, "seconds": 1,
+             "workload_bytes": {"archive_bytes": 500_000_000}},
+        ], {"prices_per_gb": {"archive_bytes": 0.04}})
+        self.assertEqual(result["estimated_cost"]["total"], 0.06)
+
+    def test_invalid_prices_are_rejected(self):
+        with self.assertRaises(ValueError):
+            normalize_prices({"prices_per_gb": {"write_bytes": -1}})
+        with self.assertRaises(ValueError):
+            normalize_prices({"prices_per_gb": {"unknown": 1}})
 
 
 if __name__ == "__main__":
