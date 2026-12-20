@@ -27,6 +27,9 @@ def main():
     print("PASS release archives")
     helm = os.environ.get("HELM") or shutil.which("helm") or str(ROOT / ".tools/bin/helm")
     optional("Helm chart", (helm, "lint", "deploy/cairn-agent"))
+    if shutil.which(helm) or Path(helm).is_file():
+        run(sys.executable, "scripts/test_helm_chart.py", env=dict(os.environ, HELM=helm))
+        print("PASS Helm render checks")
     compose_env = dict(os.environ, CAIRN_ADMIN_PASSWORD="matrix-password", CAIRN_PORT="4318")
     optional("Compose config", ("docker", "compose", "-f", "compose.yaml", "config", "--quiet"), compose_env)
     minio = ROOT / ".tools/bin/minio"
