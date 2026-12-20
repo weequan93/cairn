@@ -305,7 +305,7 @@ func (s *store) accept(b batch, p principal, key string) (receipt, error) {
 	if err := s.recordUsage(p.TenantID, "ingest_events", int64(rec.Accepted), "ingest"); err != nil {
 		return receipt{}, failure(500, "USAGE", "Failed to record usage", "Retry the request")
 	}
-	if err := s.recordUsage(p.TenantID, "ingest_bytes", int64(b.size), "ingest"); err != nil {
+	if err := s.recordUsage(p.TenantID, "ingest_bytes", int64(rec.acceptedBytes), "ingest"); err != nil {
 		return receipt{}, failure(500, "USAGE", "Failed to record usage", "Retry the request")
 	}
 	return rec, nil

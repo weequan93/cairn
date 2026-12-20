@@ -33,11 +33,12 @@ type event struct {
 }
 
 type receipt struct {
-	Truncated  int      `json:"truncated,omitempty"`
-	Accepted   int      `json:"accepted"`
-	Rejected   int      `json:"rejected"`
-	Duplicates int      `json:"duplicates"`
-	Errors     []string `json:"errors,omitempty"`
+	Truncated     int      `json:"truncated,omitempty"`
+	Accepted      int      `json:"accepted"`
+	Rejected      int      `json:"rejected"`
+	Duplicates    int      `json:"duplicates"`
+	Errors        []string `json:"errors,omitempty"`
+	acceptedBytes int
 }
 
 type batch struct {

@@ -131,6 +131,7 @@ func (s *store) commitRequests(requests []*writeRequest) error {
 		}
 		initial := len(seg.Events)
 		for _, e := range b.events {
+			inputBytes := len(e.Message) + len(e.Attributes) + len(e.Service) + len(e.Trace) + len(e.ID)
 			if e.ID == "" {
 				e.ID = fmt.Sprintf("%s-%04d", seg.ID, ordinal)
 			}
@@ -146,6 +147,7 @@ func (s *store) commitRequests(requests []*writeRequest) error {
 			}
 			parts[partition(e)] = true
 			seg.Events = append(seg.Events, e)
+			b.acceptedBytes += inputBytes
 		}
 		b.Accepted = len(seg.Events) - initial
 		if key != "" && b.Accepted != 0 {
