@@ -7,7 +7,7 @@
 | `/v1/logs`、`/ingest/*`、`/_bulk`、`/loki/api/v1/push` | 写入令牌 `write` | 写入授权服务。浏览器令牌有额外限制 |
 | `/v1/query`、`/mcp` | AI 只读密钥 `ai_read` | 服务、起始时间和速率受密钥限制，响应应用敏感值脱敏 |
 | `/v1/query` | 人员只读密钥 `human_read` | 同样限制查询范围和速率，允许查看授权范围内未脱敏的数据，不能调用 MCP |
-| `/api/v1/*` | 本地账号会话 | `viewer` 可查阅日志，`admin` 可管理项目 |
+| `/api/v1/*` | 本地恢复账号或 OIDC 会话 | 会话租户来自身份映射,成员角色支持 `owner`、`admin`、`operator`、`viewer` |
 | `/healthz`、`/readyz`、`/metrics` | 见[运行指南](09-operations.md) | 监测探针与 Prometheus |
 
 数据接口使用 `Authorization: Bearer <密钥>`。请通过密钥管理器或进程环境设置凭据，避免放在 URL 和命令历史中。首次写入、协议差异、批量重试和历史导入见[接入手册](10-collectors.md)。
