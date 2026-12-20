@@ -199,6 +199,10 @@ func openWithMirror(dir string, cfg archiveConfig, remote archive, mirror string
 }
 
 func (s *store) acquireWriterLease() error {
+	// The data-directory flock was acquired before opening the catalog. A
+	// takeover here therefore means the previous local process has exited and
+	// released its lock. A future distributed lease backend must provide the
+	// equivalent ownership proof before enabling the same recovery behavior.
 	token, err := (sqliteLeaseStore{db: s.catalog, allowActive: true}).Acquire()
 	s.writerLease = token
 	return err

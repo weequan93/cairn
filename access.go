@@ -55,6 +55,7 @@ type application struct {
 	limiters    quotas
 	writing     chan struct{}
 	smallWrites chan struct{}
+	alertMu     sync.Mutex
 }
 
 func newApplication(s *store, o appOptions) *application {

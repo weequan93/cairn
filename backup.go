@@ -168,6 +168,21 @@ func restoreCatalog(ctx context.Context, dir string, b archive) error {
 	if err = os.Link(tmp.Name(), filepath.Join(dir, "catalog.sqlite")); err != nil {
 		return err
 	}
+	// A snapshot must not carry the source writer's live lease into the
+	// restored directory. The restored process acquires a fresh epoch after it
+	// obtains the directory lock.
+	if reset, resetErr := sql.Open("sqlite3", filepath.Join(dir, "catalog.sqlite")); resetErr == nil {
+		_, resetErr = reset.ExecContext(ctx, "UPDATE writer_leases SET owner='',acquired_at=0,heartbeat_at=0 WHERE id=1")
+		closeErr := reset.Close()
+		if resetErr != nil {
+			return resetErr
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+	} else {
+		return resetErr
+	}
 	return syncPath(dir)
 }
 

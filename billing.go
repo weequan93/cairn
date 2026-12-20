@@ -2,8 +2,10 @@ package main
 
 import (
 	"database/sql"
+	"encoding/csv"
 	"net/http"
 	"regexp"
+	"strconv"
 	"time"
 )
 
@@ -24,19 +26,27 @@ type billingLine struct {
 }
 
 func (a *application) billing(_ http.ResponseWriter, r *http.Request) (any, error) {
+	lines, month, total, err := a.billingLines(r)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"tenant_id": identity(r.Context()).TenantID, "month": month, "lines": lines, "total": total}, nil
+}
+
+func (a *application) billingLines(r *http.Request) ([]billingLine, string, float64, error) {
 	month := r.URL.Query().Get("month")
 	if month == "" {
 		month = time.Now().UTC().Format("2006-01")
 	}
 	if !monthPattern.MatchString(month) {
-		return nil, invalid("Use YYYY-MM for the billing month")
+		return nil, "", 0, invalid("Use YYYY-MM for the billing month")
 	}
 	tenant := identity(r.Context()).TenantID
 	rows, err := a.catalog.Query(`SELECT u.metric,SUM(u.quantity),COALESCE(p.unit_price,0)
 FROM usage_events u LEFT JOIN billing_prices p ON p.tenant_id=u.tenant_id AND p.month=? AND p.metric=u.metric
 WHERE u.tenant_id=? AND strftime('%Y-%m',u.occurred_at/1000,'unixepoch')=? GROUP BY u.metric,p.unit_price ORDER BY u.metric`, month, tenant, month)
 	if err != nil {
-		return nil, err
+		return nil, "", 0, err
 	}
 	defer rows.Close()
 	lines := []billingLine{}
@@ -44,13 +54,36 @@ WHERE u.tenant_id=? AND strftime('%Y-%m',u.occurred_at/1000,'unixepoch')=? GROUP
 	for rows.Next() {
 		var line billingLine
 		if err := rows.Scan(&line.Metric, &line.Quantity, &line.UnitPrice); err != nil {
-			return nil, err
+			return nil, "", 0, err
 		}
 		line.Amount = float64(line.Quantity) * line.UnitPrice
 		total += line.Amount
 		lines = append(lines, line)
 	}
-	return map[string]any{"tenant_id": tenant, "month": month, "lines": lines, "total": total}, rows.Err()
+	return lines, month, total, rows.Err()
+}
+
+func (a *application) billingCSV(w http.ResponseWriter, r *http.Request) (any, error) {
+	lines, month, total, err := a.billingLines(r)
+	if err != nil {
+		return nil, err
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="cairn-billing-`+month+`.csv"`)
+	writer := csv.NewWriter(w)
+	if err := writer.Write([]string{"tenant_id", "month", "metric", "quantity", "unit_price", "amount"}); err != nil {
+		return nil, err
+	}
+	for _, line := range lines {
+		if err := writer.Write([]string{identity(r.Context()).TenantID, month, line.Metric, strconv.FormatInt(line.Quantity, 10), strconv.FormatFloat(line.UnitPrice, 'f', -1, 64), strconv.FormatFloat(line.Amount, 'f', -1, 64)}); err != nil {
+			return nil, err
+		}
+	}
+	if err := writer.Write([]string{identity(r.Context()).TenantID, month, "TOTAL", "", "", strconv.FormatFloat(total, 'f', -1, 64)}); err != nil {
+		return nil, err
+	}
+	writer.Flush()
+	return nil, writer.Error()
 }
 
 func (a *application) updateBillingPrice(_ http.ResponseWriter, r *http.Request) (any, error) {

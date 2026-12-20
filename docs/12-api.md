@@ -229,3 +229,6 @@ JSON 错误包含 `code`、`message` 和 `hint`。MCP 工具错误在 `isError` 
 - **413**　拆小批次，对单条超大事件在上游拆分或明确处理。
 - **429 或 503**　按 `Retry-After` 或退避策略重试瞬时错误，保持事件 ID 和幂等键稳定。
 - **504**　减小扫描范围再查。
+### 账单导出
+
+租户管理员可以使用 `GET /api/v1/billing?month=YYYY-MM` 获取 JSON 账单，也可以使用 `GET /api/v1/billing/export?month=YYYY-MM` 下载 CSV。两种响应都只包含当前会话租户的不可变用量事件，按该月的租户价格版本计算金额。CSV 含有 `tenant_id`、月份、指标、数量、单价和金额列，并附带 `TOTAL` 行。

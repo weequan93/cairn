@@ -2,12 +2,14 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
@@ -94,6 +96,12 @@ func (a *application) alertRules(_ http.ResponseWriter, r *http.Request) (any, e
 }
 
 func (a *application) evaluateAlert(tenant, ruleID string, now time.Time) (string, int64, error) {
+	a.alertMu.Lock()
+	defer a.alertMu.Unlock()
+	return a.evaluateAlertLocked(tenant, ruleID, now)
+}
+
+func (a *application) evaluateAlertLocked(tenant, ruleID string, now time.Time) (string, int64, error) {
 	var metric string
 	var window int
 	var cooldown int
@@ -128,10 +136,48 @@ func (a *application) evaluateAlert(tenant, ruleID string, now time.Time) (strin
 			return state, value, scanErr
 		}
 		if endpoint != "" {
-			err = a.deliverAlert(eventID, tenant, endpoint, secret, state, value, ruleID, now)
+			// Delivery status is durable evidence. A transient webhook failure must
+			// not turn a successfully recorded alert evaluation into an API failure.
+			if deliveryErr := a.deliverAlert(eventID, tenant, endpoint, secret, state, value, ruleID, now); deliveryErr != nil {
+				return state, value, nil
+			}
 		}
 	}
 	return state, value, err
+}
+
+// alertWorker evaluates enabled rules independently of the control API. It is
+// intentionally best-effort because the durable alert event is already scoped
+// and deduplicated in SQLite, while a temporary storage or webhook failure can
+// be retried on the next tick.
+func (a *application) alertWorker(ctx context.Context) {
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-ticker.C:
+			rows, err := a.catalog.QueryContext(ctx, "SELECT tenant_id,id FROM alert_rules WHERE enabled=1")
+			if err != nil {
+				if ctx.Err() == nil {
+					slog.Warn("alert evaluation query failed", "error", err)
+				}
+				continue
+			}
+			for rows.Next() {
+				var tenant, ruleID string
+				if err := rows.Scan(&tenant, &ruleID); err != nil {
+					slog.Warn("alert rule scan failed", "error", err)
+					break
+				}
+				if _, _, err := a.evaluateAlert(tenant, ruleID, now.UTC()); err != nil && ctx.Err() == nil {
+					slog.Warn("alert evaluation failed", "tenant", tenant, "rule", ruleID, "error", err)
+				}
+			}
+			rows.Close()
+		}
+	}
 }
 
 func (a *application) deliverAlert(eventID, tenant, endpoint, secret, state string, value int64, ruleID string, occurred time.Time) error {
