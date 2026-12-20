@@ -55,6 +55,7 @@ make network
 - 最新一次 `CAIRN_GITHUB_REPO=weequan93/cairn make release-download-test` 通过 GitHub Release API 下载和校验三个资产。哈希分别为 darwin-arm64 `ce9cc4a7e11b8e9f8cd614f42826eff6d7a7dc30ad8f1352e0a3498c84df055d`、linux-arm64 `362839a1fd29c32e833e0b323e75147b7dd8505d4c0f38902fc13b320412a6c7`、linux-amd64 `275d1bd0153a18a811fb101edfb45ff0c723039cb54a23d1db86366880f1ecd3`。
 - 最新一次 `make race` 通过全部 Go 包，包含主程序、Go SDK 和测试辅助包。`make quickstart` 也通过首次启动、控制台静态资源、数据源、范围密钥、README 写入查询、重启、备份、压实、恢复以及 HTTP、Loki、Bulk、文件和 Syslog 接入向导。
 - 最新一次 `make browser` 通过 11 个浏览器 SDK/云转发测试和实时控制台全流程，覆盖 onboarding、搜索、权限、删除、解析、存储、响应式布局、移动键盘、离线帮助和注销。`make accessibility` 在 Chromium 下通过同一流程并完成 72 项无障碍扫描。
+- 2026-12-20 使用本地 Playwright Firefox 和 WebKit 运行同一套 `make browser` 全流程，两个引擎均通过 11 个 SDK/云转发测试、控制台 onboarding、查询、权限、上传、解析、存储、删除、响应式布局、移动键盘、离线帮助和注销。该结果覆盖自动化浏览器兼容性，仍不替代真实 Safari/Firefox 版本矩阵和读屏软件人工验收。
 
 ### 控制台与客户端
 
