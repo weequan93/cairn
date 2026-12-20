@@ -12,6 +12,8 @@ Compose 使用镜像内的 `cairn version` 健康检查，并依赖多架构基�
 
 `make platform-matrix` 汇总本地可执行的三架构归档、Helm chart、Compose 配置、本地 MinIO 对象存储读写和云转发脚本语法检查。缺少 Docker、Helm、MinIO 或 Node.js 时会明确输出跳过原因。该矩阵不伪造实体 ARM64、真实云对象存储或 Kubernetes 集群证据。
 
+本轮平台矩阵已通过三架构归档、Helm chart、Compose、MinIO 对象存储和三个云转发脚本语法检查。Linux ARM64 与 Linux AMD64 发布包还分别完成了容器内备份、`verify`、恢复目录启动和 MCP 事件总数查询。容器结果不能替代实体 ARM64 主机验收。
+
 本地高可用回归还以 race detector 重复运行共享文件租约、SQLite writer lease、TTL 接管、主动释放和陈旧 epoch fencing 测试 50 次。每轮均通过，未发现数据竞争、多个租约胜者或陈旧写入。该结果验证本地文件语义，不能替代真实 NFS 或云文件系统故障切换演练。
 
 发布站点的三平台资产可用 `CAIRN_RELEASE_BASE_URL=https://.../ make release-download-test` 验证。若 GitHub 的公开下载路由返回 404，可使用 `CAIRN_GITHUB_REPO=weequan93/cairn make release-download-test`，通过 GitHub CLI 下载 Release API 资产。脚本下载每个归档及其 `.sha256` 文件，检查校验和、归档路径穿越、文件权限和必需文件。它不会执行目标架构二进制，下载后仍需运行包内烟测。

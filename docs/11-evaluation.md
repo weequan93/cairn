@@ -35,6 +35,8 @@ make network
 
 `make local-soak` 不依赖 Docker 或本地模型，默认运行 10 秒的写入、查询、重启和恢复检查，并输出可交给 `scripts/cost_baseline.py` 的本地样本。使用 `PYTHONPATH=scripts python3 scripts/local_soak.py --seconds 60 --batch-size 500` 可延长运行。该结果是短时本地证据，不能替代 30 天生产等价负载。
 
+本轮复核使用 `--seconds 20 --batch-size 250` 写入 33,500 条事件，执行 134 次查询并在重启后核对总数，耗时 20.472 秒，记录输入和网络字节 6,434,190，查询扫描字节 34,307,561，归档存储字节 377,414，吞吐约 1,636 事件/秒。该样本只说明当前主机上的短时本地行为。
+
 要重复运行并聚合多个样本，可使用 `PYTHONPATH=scripts python3 scripts/local_cost_baseline.py --runs 3 --seconds 30 --batch-size 500 --prices prices.json --output cost-baseline.json`。输出包含总事件、吞吐、分类 `workload_bytes` 和可选的分类费用估算。费率文件应来自目标环境的公开计价或内部账单映射，运行结果仍需与真实账单核对。
 
 ### v0.2.3 发布包验收
@@ -46,6 +48,7 @@ make network
 - 旧版兼容性测试使用 `python3 scripts/test_upgrade.py /path/to/trusted/cairn-0.2.0`。可把路径替换为 0.2.1 或 0.2.2 的程序，在临时目录验证原位迁移到当前目录版本。在临时目录内用旧程序写入真实 Parquet、建立来源与读取密钥、备份，再运行新程序迁移目录，检查原密码和令牌、读取新旧文件、合并、重启及恢复长消息。另用旧程序启动独立的旧版备份，验证回滚路径。测试从不在两个进程间共享同一数据目录。
 - `network` 使用临时证书和本机端口检查 OTLP/gRPC、TLS 和多种 Syslog 传输。运行 `go test -run TestCrashBoundary -count=1 -v .` 单独复查持久化边界。
 - `make fuzz` 依次检查多种时间和字段别名的归一化、文本解析失败时保留原文，以及索引剪枝不会遗漏匹配项。本次每项运行 20 秒，分别执行 33,954、114,277 和 17,853 次。实际次数取决于机器，可用 `FUZZTIME=10s` 调整每项时长。
+- `GOCACHE=$PWD/.tools/cache .tools/go/bin/go test -race -count=50 -run 'Test(SQL|Shared|Writer|File|.*Lease)' .` 通过 50 轮共享文件租约、SQLite writer lease、TTL 接管、主动释放和陈旧 epoch fencing 回归，耗时约 558 秒。它验证本地文件语义和数据竞争，不能代替真实共享文件系统网络分区演练。
 
 ### 控制台与客户端
 

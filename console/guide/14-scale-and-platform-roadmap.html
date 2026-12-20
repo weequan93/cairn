@@ -24,6 +24,7 @@
 <p>Compose 使用镜像内的 <code>cairn version</code> 健康检查，并依赖多架构基础镜像。Helm agent 默认允许 amd64 和 arm64 的 Vector 多架构镜像，可通过 <code>nodeSelector.kubernetes.io/arch</code> 固定单一架构。真实 ARM64 节点仍需要实体设备上的启动、写入、查询、升级和恢复演练。</p>
 <p>成本基线工具支持单次样本和 <code>--aggregate</code> 多次样本聚合，输出事件量、输入字节、存储字节、总时长和吞吐。样本可额外提供 <code>workload_bytes</code>，按 <code>write_bytes</code>、<code>query_bytes</code>、<code>archive_bytes</code>、<code>network_bytes</code>、<code>backup_bytes</code> 和 <code>replica_bytes</code> 分开记录，聚合时逐项相加。聚合结果仍标记为本地 benchmark，不能替代生产云账单。</p>
 <p><code>make platform-matrix</code> 汇总本地可执行的三架构归档、Helm chart、Compose 配置、本地 MinIO 对象存储读写和云转发脚本语法检查。缺少 Docker、Helm、MinIO 或 Node.js 时会明确输出跳过原因。该矩阵不伪造实体 ARM64、真实云对象存储或 Kubernetes 集群证据。</p>
+<p>本轮平台矩阵已通过三架构归档、Helm chart、Compose、MinIO 对象存储和三个云转发脚本语法检查。Linux ARM64 与 Linux AMD64 发布包还分别完成了容器内备份、<code>verify</code>、恢复目录启动和 MCP 事件总数查询。容器结果不能替代实体 ARM64 主机验收。</p>
 <p>本地高可用回归还以 race detector 重复运行共享文件租约、SQLite writer lease、TTL 接管、主动释放和陈旧 epoch fencing 测试 50 次。每轮均通过，未发现数据竞争、多个租约胜者或陈旧写入。该结果验证本地文件语义，不能替代真实 NFS 或云文件系统故障切换演练。</p>
 <p>发布站点的三平台资产可用 <code>CAIRN_RELEASE_BASE_URL=https://.../ make release-download-test</code> 验证。若 GitHub 的公开下载路由返回 404，可使用 <code>CAIRN_GITHUB_REPO=weequan93/cairn make release-download-test</code>，通过 GitHub CLI 下载 Release API 资产。脚本下载每个归档及其 <code>.sha256</code> 文件，检查校验和、归档路径穿越、文件权限和必需文件。它不会执行目标架构二进制，下载后仍需运行包内烟测。</p>
 <p>Linux 包级烟测还会在容器内停止服务后执行 <code>backup</code> 和 <code>verify</code>，把备份恢复到独立目录，重新启动包并通过 MCP 查询恢复后的事件总数。该检查已在本地 Linux ARM64 和 Linux AMD64 容器中通过，验证的是发布包和本地容器运行时，不能替代实体 ARM64 主机的升级验收。</p>
