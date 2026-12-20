@@ -370,6 +370,27 @@ func TestAlertDeliveryStopsAtRetryLimit(t *testing.T) {
 	}
 }
 
+func TestAlertDeliveryDoesNotFollowRedirects(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a, _ := adminApp(t, s)
+	var redirected atomic.Int32
+	a.alertClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() == "https://hooks.example.test/redirect" {
+			return &http.Response{StatusCode: http.StatusTemporaryRedirect, Header: http.Header{"Location": []string{"https://unexpected.example.test/target"}}, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+		}
+		redirected.Add(1)
+		return &http.Response{StatusCode: http.StatusNoContent, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+	})
+
+	err := a.deliverAlert("evt-redirect", "tenant_default", "https://hooks.example.test/redirect", "secret", "firing", 1, "rule", time.Now().UTC())
+	if err == nil {
+		t.Fatal("redirected webhook was accepted")
+	}
+	if redirected.Load() != 0 {
+		t.Fatalf("redirect target received signed request: %d", redirected.Load())
+	}
+}
+
 func TestAlertWebhookRetryClaimAllowsOneConcurrentDelivery(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	a, _ := adminApp(t, s)

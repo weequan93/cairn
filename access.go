@@ -60,7 +60,10 @@ type application struct {
 }
 
 func newApplication(s *store, o appOptions) *application {
-	a := &application{modelTransport: &http.Transport{DisableKeepAlives: true}, alertClient: &http.Client{Timeout: 5 * time.Second}, inference: make(chan struct{}, 1), confirmKey: []byte(randomText(32)), store: s, passwords: map[string]string{}, bootstrap: map[string]principal{}, sessions: map[string]*session{}, writing: make(chan struct{}, 2)}
+	// Alert destinations are configured by a tenant administrator and receive
+	// signed tenant data. Do not follow redirects because a redirect can move a
+	// signed request to an unreviewed host or downgrade its transport.
+	a := &application{modelTransport: &http.Transport{DisableKeepAlives: true}, alertClient: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}, inference: make(chan struct{}, 1), confirmKey: []byte(randomText(32)), store: s, passwords: map[string]string{}, bootstrap: map[string]principal{}, sessions: map[string]*session{}, writing: make(chan struct{}, 2)}
 	if o.Project == "" {
 		o.Project = "Cairn"
 	}
