@@ -27,7 +27,7 @@ ifneq ($(wildcard .tools/browsers),)
 browser accessibility prototype grafana: export PLAYWRIGHT_BROWSERS_PATH ?= $(CURDIR)/.tools/browsers
 endif
 
-.PHONY: build run test check race fuzz smoke docs network browser accessibility prototype sdks cloud minio docker compose-test mixed-load vector grafana quickstart package package-linux package-test release-matrix native-test incident-test native-incidents native-all native-load java-fixtures native-integrations incident-integrations
+.PHONY: build run test check race fuzz smoke local-soak docs network browser accessibility prototype sdks cloud minio docker compose-test mixed-load vector grafana quickstart package package-linux package-test release-matrix native-test incident-test native-incidents native-all native-load java-fixtures native-integrations incident-integrations
 
 build:
 	$(GO) build -mod=readonly -o cairn .
@@ -78,6 +78,9 @@ package-linux: docs
 
 smoke: build
 	$(PYTHON) scripts/smoke.py
+
+local-soak: build
+	@PYTHONPATH=scripts $(PYTHON) scripts/local_soak.py
 
 # Requires a local Ollama service with a tool-capable model already installed.
 native-test: build
