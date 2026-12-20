@@ -47,6 +47,16 @@ cd cairn-0.2.3
 
 For Linux AMD64, use the `linux-amd64` filename in the two download commands and checksum command. Open `http://127.0.0.1:4318/console/`. The first-run administrator password is written to `data/admin.password` with mode `0600`.
 
+If a GitHub `releases/download` URL returns `404` while the release page lists the asset, use the GitHub API-backed CLI download instead. It avoids a stale CDN route and downloads the same signed release assets.
+
+```sh
+gh release download v0.2.3 --repo weequan93/cairn \
+  --pattern 'cairn-0.2.3-linux-amd64.tar.gz*'
+sha256sum -c cairn-0.2.3-linux-amd64.tar.gz.sha256
+```
+
+Replace `linux-amd64` with `linux-arm64` or `darwin-arm64` for the target machine.
+
 ### Upgrade to v0.2.3
 
 The SQLite catalog is migrated forward to the current version on first startup. Stop the old server before upgrading. Use the old binary to create and verify a backup, and keep the old binary, configuration, `data/admin.password`, and backup together.

@@ -209,6 +209,16 @@ Parquet 中的 `blob_ref` 使用 `分段/文件名#起始字节:压缩字节数:
 4. 用新二进制指向原数据目录启动，检查 `/readyz`、一条旧查询和一条新写入。
 5. 确认日志、令牌、配置和 `data/admin.password` 均可用后，再切换服务管理器或反向代理。
 
+如果 GitHub 的 `releases/download` 地址暂时返回 404，但 Release 页面已经列出资产，可以使用 GitHub CLI 通过 API 下载同一资产，然后照常校验：
+
+```sh
+gh release download v0.2.3 --repo weequan93/cairn \
+  --pattern 'cairn-0.2.3-linux-arm64.tar.gz*'
+sha256sum -c cairn-0.2.3-linux-arm64.tar.gz.sha256
+```
+
+将文件名中的 `linux-arm64` 替换为 `linux-amd64` 或 `darwin-arm64`。
+
 回滚时停止新服务，恢复旧二进制和升级前的备份。旧程序不能直接打开已经由 0.2.3 写入的目录。Linux 发布包使用 Debian 13 构建，需要兼容的 glibc 与 libstdc++。macOS 发布包适用于 Apple Silicon。
 
 ### 从 0.2.0 升级
