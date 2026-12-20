@@ -257,6 +257,44 @@ func TestSharedFileLeaseConcurrentAcquireHasSingleWinner(t *testing.T) {
 	}
 }
 
+func TestSharedFileLeaseFencesIndependentWriterDirectories(t *testing.T) {
+	root := t.TempDir()
+	leasePath := filepath.Join(root, "shared", "writer.lease")
+	first, err := openWithLease(filepath.Join(root, "node-a"), archiveConfig{}, nil, "", leasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.close()
+	if _, err := openWithLease(filepath.Join(root, "node-b"), archiveConfig{}, nil, "", leasePath); err == nil {
+		t.Fatal("second node acquired an active shared writer lease")
+	}
+
+	lease := fileLeaseStore{path: leasePath}
+	state, err := lease.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.Heartbeat = time.Now().Add(-leaseTTL - time.Second).UnixMilli()
+	if err := lease.write(state); err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := openWithLease(filepath.Join(root, "node-b"), archiveConfig{}, nil, "", leasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.close()
+	if second.writerLease.Epoch <= first.writerLease.Epoch {
+		t.Fatalf("writer epoch did not advance: %d <= %d", second.writerLease.Epoch, first.writerLease.Epoch)
+	}
+	if _, err := first.ingest(batch{events: []event{{ID: "fenced-node", Service: "api", Timestamp: time.Now().UTC(), Message: "must reject", Attributes: "{}"}}}, ""); err == nil || !strings.Contains(err.Error(), "writer lease lost") {
+		t.Fatalf("old node accepted a write after takeover: %v", err)
+	}
+	if _, err := second.ingest(batch{events: []event{{ID: "active-node", Service: "api", Timestamp: time.Now().UTC(), Message: "accepted", Attributes: "{}"}}}, ""); err != nil {
+		t.Fatalf("new node rejected a write after takeover: %v", err)
+	}
+}
+
 func TestReadinessRejectsLostWriterLease(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	a := newApplication(s, appOptions{})
