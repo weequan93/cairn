@@ -31,6 +31,10 @@ func TestTenantAlertRulesAndEvaluation(t *testing.T) {
 	if err != nil || state != "firing" || value != 3 {
 		t.Fatalf("firing evaluation: state=%s value=%d err=%v", state, value, err)
 	}
+	var audits int
+	if err := s.catalog.QueryRow("SELECT count(*) FROM audit_log WHERE tenant_id='tenant_default' AND action='alert_firing' AND object=?", id).Scan(&audits); err != nil || audits != 1 {
+		t.Fatalf("missing alert audit: count=%d err=%v", audits, err)
+	}
 	if _, _, err := a.evaluateAlert("tenant_default", id, now.Add(2*time.Second)); err != nil {
 		t.Fatal(err)
 	}
@@ -51,6 +55,9 @@ func TestTenantAlertRulesAndEvaluation(t *testing.T) {
 	state, value, err = a.evaluateAlert("tenant_default", id, now.Add(2*time.Second))
 	if err != nil || state != "resolved" || value != 0 {
 		t.Fatalf("resolved evaluation: state=%s value=%d err=%v", state, value, err)
+	}
+	if err := s.catalog.QueryRow("SELECT count(*) FROM audit_log WHERE tenant_id='tenant_default' AND action='alert_resolved' AND object=?", id).Scan(&audits); err != nil || audits != 1 {
+		t.Fatalf("missing resolved audit: count=%d err=%v", audits, err)
 	}
 }
 

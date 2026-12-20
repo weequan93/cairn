@@ -131,6 +131,9 @@ func (a *application) evaluateAlertLocked(tenant, ruleID string, now time.Time) 
 	eventID := newID("alert_event")
 	_, err = a.catalog.Exec(`INSERT OR IGNORE INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES(?,?,?,?,?,?,?)`, eventID, tenant, ruleID, state, value, now.UnixMilli(), fmt.Sprintf("%s=%d", metric, value))
 	if err == nil {
+		if auditErr := logAction(a.catalog, principal{ID: "system", TenantID: tenant}, "alert_"+state, ruleID, fmt.Sprintf("%s=%d event=%s", metric, value, eventID)); auditErr != nil {
+			return state, value, auditErr
+		}
 		var endpoint, secret string
 		if scanErr := a.catalog.QueryRow("SELECT webhook_url,webhook_secret FROM alert_rules WHERE id=? AND tenant_id=?", ruleID, tenant).Scan(&endpoint, &secret); scanErr != nil {
 			return state, value, scanErr
@@ -139,8 +142,10 @@ func (a *application) evaluateAlertLocked(tenant, ruleID string, now time.Time) 
 			// Delivery status is durable evidence. A transient webhook failure must
 			// not turn a successfully recorded alert evaluation into an API failure.
 			if deliveryErr := a.deliverAlert(eventID, tenant, endpoint, secret, state, value, ruleID, now); deliveryErr != nil {
+				_ = logAction(a.catalog, principal{ID: "system", TenantID: tenant}, "alert_delivery_failed", eventID, deliveryErr.Error())
 				return state, value, nil
 			}
+			_ = logAction(a.catalog, principal{ID: "system", TenantID: tenant}, "alert_delivery_succeeded", eventID, "Webhook delivered")
 		}
 	}
 	return state, value, err
