@@ -153,13 +153,14 @@ func (a *application) overview(_ http.ResponseWriter, r *http.Request) (any, err
 		return nil, err
 	}
 	out := map[string]any{"trend": series, "per24h": count, "errors24h": errors, "sources": src, "source_count": total, "online": online, "usage": usage}
-	if canManage(identity(r.Context()).Type) {
+	if identity(r.Context()).can(capAuditRead) {
 		records, err := a.auditPage(r, 5, 1<<63-1)
 		if err != nil {
 			return nil, err
 		}
 		out["audit"] = records
-	} else {
+	}
+	if !identity(r.Context()).can(capIngestConfig) {
 		for i := range src {
 			src[i].Token = ""
 		}

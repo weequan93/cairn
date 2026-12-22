@@ -161,7 +161,7 @@ func TestOwnerSessionHasAdminAccess(t *testing.T) {
 	a.sessions[digest(sid)] = &session{role: "owner", tenant: "tenant_custom", csrf: "csrf", issued: time.Now(), used: time.Now()}
 	r := httptest.NewRequest("GET", "http://127.0.0.1/api/v1/usage", nil)
 	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: sid})
-	p, err := a.checkSession(r, true)
+	p, err := a.checkSession(r, capMembers)
 	if err != nil || p.Type != "owner" || p.TenantID != "tenant_custom" {
 		t.Fatalf("owner rejected: %#v %v", p, err)
 	}
@@ -193,7 +193,7 @@ func TestSuspendedTenantBlocksSessionAndToken(t *testing.T) {
 	a.sessions[digest(sid)] = &session{role: "owner", tenant: "tenant_paused", csrf: "csrf", issued: time.Now(), used: time.Now()}
 	r := httptest.NewRequest("GET", "http://127.0.0.1/api/v1/session", nil)
 	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: sid})
-	if _, err := a.checkSession(r, false); err == nil || !strings.Contains(err.Error(), "TENANT_SUSPENDED") {
+	if _, err := a.checkSession(r, capRead); err == nil || !strings.Contains(err.Error(), "TENANT_SUSPENDED") {
 		t.Fatalf("expected suspended session error, got %v", err)
 	}
 }

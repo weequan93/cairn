@@ -7,7 +7,7 @@
 | `/v1/logs`、`/ingest/*`、`/_bulk`、`/loki/api/v1/push` | 写入令牌 `write` | 写入授权服务。浏览器令牌有额外限制 |
 | `/v1/query`、`/mcp` | AI 只读密钥 `ai_read` | 服务、起始时间和速率受密钥限制，响应应用敏感值脱敏 |
 | `/v1/query` | 人员只读密钥 `human_read` | 同样限制查询范围和速率，允许查看授权范围内未脱敏的数据，不能调用 MCP |
-| `/api/v1/*` | 本地恢复账号或 OIDC 会话 | 会话租户来自身份映射,成员角色支持 `owner`、`admin`、`operator`、`viewer` |
+| `/api/v1/*` | 本地恢复账号或 OIDC 会话 | 会话租户来自身份映射,成员角色支持 `owner`、`admin`、`operator`、`viewer`,各角色可调用的接口见 [SaaS 版需求](17-saas-requirements.md#角色与权限);不够权限返回 403 |
 | `/healthz`、`/readyz`、`/metrics` | 见[运行指南](09-operations.md) | 监测探针与 Prometheus |
 
 数据接口使用 `Authorization: Bearer <密钥>`。请通过密钥管理器或进程环境设置凭据，避免放在 URL 和命令历史中。首次写入、协议差异、批量重试和历史导入见[接入手册](10-collectors.md)。
@@ -198,7 +198,7 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `DELETE /alerts/{id}` | 提交 `{"confirm":true}` 删除当前租户的规则并写入审计 |
 | `GET /login/options` | 免登录。返回是否启用了单点登录 |
 | `GET /login/oidc`、`GET /login/oidc/callback` | 单点登录。`tenant` 参数指定组织，身份提供方的 `tenant_id` 声明优先；两者都没有时使用账号唯一的成员关系。回调完成后跳转到 `/console/`，失败时带 `sso_error` 代码。名为 `admin`、`viewer` 的账号不接受 |
-| `GET /members`、`PUT /members/{subject}`、`DELETE /members/{subject}` | 管理当前租户成员，`subject` 是身份提供方的 `sub`。平台管理员可用 `?tenant=` 为任意租户添加第一个所有者 |
+| `GET /members`、`PUT /members/{subject}`、`DELETE /members/{subject}` | 管理员和所有者管理本组织成员,只有所有者能增删改所有者。`subject` 是身份提供方的 `sub`。平台管理员可用 `?tenant=` 查看其他组织,并为没有所有者的组织指定第一位所有者 |
 | `GET /alerts/events`、`POST /alerts/{id}/evaluate` | 查看当前租户的 firing、resolved、ok 事件，或手动评估一条启用规则。Webhook 使用 HMAC-SHA256 签名并在失败时重试，服务端不跟随重定向 |
 
 `type` 可用 `write`、`human_read` 或 `ai_read`。`services` 为空表示所有服务。只读密钥可指定固定起始时刻 `since` 或滚动天数 `since_days`，可设 `expires_at` 到期。浏览器专用写入令牌必须限定一个服务、1 到 10 个精确 `origins`，每分钟不超过 120 次。删除资源时提交 `{"confirm":true}`。
@@ -238,8 +238,8 @@ JSON 错误包含 `code`、`message` 和 `hint`。MCP 工具错误在 `isError` 
 - **504**　减小扫描范围再查。
 ### 账单导出
 
-租户管理员可以使用 `GET /api/v1/billing?month=YYYY-MM` 获取 JSON 账单，也可以使用 `GET /api/v1/billing/export?month=YYYY-MM` 下载 CSV。两种响应都只包含当前会话租户的不可变用量事件，按该月的租户价格版本计算金额。CSV 含有 `tenant_id`、月份、指标、数量、单价和金额列，并附带 `TOTAL` 行。
+平台管理员可以使用 `GET /api/v1/billing?month=YYYY-MM` 获取 JSON 账单，也可以使用 `GET /api/v1/billing/export?month=YYYY-MM` 下载 CSV。两种响应默认针对当前会话租户,可用 `?tenant=` 指定其他租户,按其不可变用量事件，按该月的租户价格版本计算金额。CSV 含有 `tenant_id`、月份、指标、数量、单价和金额列，并附带 `TOTAL` 行。
 
-`/storage`、`/storage/test`、`PUT /storage/price`、`PUT /quota` 和 `PUT /billing/prices` 仅限平台管理员。平台管理员可在配额和账单单价请求上加 `?tenant=<租户 ID>` 指定目标组织。
+`/storage`、`/storage/test`、`PUT /storage/price`、`PUT /quota` 、`GET /billing`、`GET /billing/export` 和 `PUT /billing/prices` 仅限平台管理员。平台管理员可在配额、账单和账单单价请求上加 `?tenant=<租户 ID>` 指定目标组织。对其他组织,平台管理员只能查看成员列表,并在该组织没有所有者时指定第一位所有者。
 
 租户配额通过 `GET /api/v1/quota` 查看，`PUT /api/v1/quota` 更新。`events_monthly`、`bytes_monthly` 和 `queries_monthly` 为零表示不设限。`events_soft_percent`、`bytes_soft_percent` 和 `queries_soft_percent` 默认为 80，达到相应比例时生成租户范围的 `quota_soft_limit` 告警事件，每个 UTC 月份和指标只生成一次。查询达到 `queries_monthly` 后返回 `429` 和 `QUOTA_QUERIES`，写入达到事件或字节硬限额后分别返回 `QUOTA_EVENTS` 或 `QUOTA_BYTES`。

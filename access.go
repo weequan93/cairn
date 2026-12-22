@@ -291,15 +291,12 @@ func (a *application) endSessions(tenant, subject string) {
 	}
 }
 
-// canManage reports whether a console role may change a tenant and see its audit log.
-func canManage(role string) bool { return role == "owner" || role == "admin" }
-
 func (a *application) sessionInfo(p principal) map[string]any {
 	tenant := p.TenantID
 	if tenant == "" {
 		tenant = "tenant_default"
 	}
-	return map[string]any{"role": p.Type, "tenant_id": tenant, "csrf": p.CSRF, "project": a.options.Project, "environment": a.options.Environment, "public_url": a.options.PublicURL, "local_model": a.options.Assistant.Model != "", "platform_admin": p.PlatformAdmin}
+	return map[string]any{"role": p.Type, "tenant_id": tenant, "csrf": p.CSRF, "project": a.options.Project, "environment": a.options.Environment, "public_url": a.options.PublicURL, "local_model": a.options.Assistant.Model != "", "platform_admin": p.PlatformAdmin, "can": p.capabilities()}
 }
 func (a *application) cookie(r *http.Request, id string, maxAge int) *http.Cookie {
 	return &http.Cookie{Name: sessionCookie, Value: id, Path: "/api/v1/", HttpOnly: true, Secure: a.options.SecureCookies || r.TLS != nil, SameSite: http.SameSiteLaxMode, MaxAge: maxAge}
@@ -361,7 +358,7 @@ func (a *application) logout(w http.ResponseWriter, r *http.Request) (any, error
 	return map[string]bool{"ok": true}, logAction(a.catalog, identity(r.Context()), "logout", "session", "Signed out")
 }
 
-func (a *application) checkSession(r *http.Request, admin bool) (principal, error) {
+func (a *application) checkSession(r *http.Request, need capability) (principal, error) {
 	errLogin := failure(401, "LOGIN_REQUIRED", "Session expired", "Sign in again.")
 	c, err := r.Cookie(sessionCookie)
 	if err != nil {
@@ -376,7 +373,7 @@ func (a *application) checkSession(r *http.Request, admin bool) (principal, erro
 		delete(a.sessions, key)
 		return principal{}, errLogin
 	}
-	if admin && !canManage(sess.role) {
+	if !(principal{Type: sess.role, PlatformAdmin: sess.platform}).can(need) {
 		return principal{}, forbidden()
 	}
 	if r.Method != "GET" && r.Method != "HEAD" && subtle.ConstantTimeCompare([]byte(sess.csrf), []byte(r.Header.Get("X-Cairn-CSRF"))) != 1 {
@@ -399,12 +396,12 @@ func (a *application) checkSession(r *http.Request, admin bool) (principal, erro
 
 type endpoint func(http.ResponseWriter, *http.Request) (any, error)
 
-func (a *application) api(mux *http.ServeMux, pattern string, admin bool, handler endpoint) {
+func (a *application) api(mux *http.ServeMux, pattern string, need capability, handler endpoint) {
 	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		if pattern != "POST /api/v1/login" && pattern != "GET /api/v1/login/oidc" && pattern != "GET /api/v1/login/oidc/callback" && pattern != "GET /api/v1/login/options" {
-			p, err := a.checkSession(r, admin)
+			p, err := a.checkSession(r, need)
 			if err != nil {
 				writeFailure(w, err)
 				return

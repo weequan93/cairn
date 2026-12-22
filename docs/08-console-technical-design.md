@@ -26,7 +26,7 @@
 | 控制台登录 | API 层只认会话令牌,与登录方式解耦。当前提供本地恢复账号和 OIDC authorization-code 回调,会话中的租户与角色来自成员关系。反向代理鉴权仍需部署适配 |
 | 会话 | `HttpOnly`、`SameSite=Lax`、`Secure` 的会话 cookie;空闲 30 分钟、绝对 12 小时过期 |
 | CSRF | 所有写操作要求自定义请求头(如 `X-Cairn-CSRF`)与会话绑定的令牌;GET 不产生副作用 |
-| 权限 | 控制面支持 `owner`、`admin`、`operator`、`viewer` 四级成员角色。控制台首版页面仍主要覆盖管理员和只读用户的核心流程 |
+| 权限 | `owner`、`admin`、`operator`、`viewer` 四个角色按能力判断,控制台据此显示导航和按钮。能力表见 [SaaS 版需求](17-saas-requirements.md) |
 | API key 与会话分离 | 写入 token、AI key 只用于数据面,**不能**调用控制面 API |
 | 审计 | 所有控制面写操作记入审计:操作人、动作、对象、时间、来源 IP |
 

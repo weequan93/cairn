@@ -1,11 +1,13 @@
 import { $, $$, api, esc, ico, num, stamp, ago, pageHead, empty, table, busy, pages, toast, localTime,
-  dialog, lock, confirmAction, revealKey, onForm, alertBox, task, pairList, options, info, session, copyText } from './ui.js';
+  dialog, lock, confirmAction, revealKey, onForm, alertBox, task, pairList, options, info, session, can, copyText } from './ui.js';
 
 const groups=[
   ['ai_read','AI 只读 key','用于 MCP 和查询接口，可限定服务和可访问的时间。'],
   ['write','写入 token','仅可写入日志。请给不同采集端分配独立的密钥。'],
   ['human_read','人工查询 API key','仅用于 /v1/query。可读取权限范围内的未脱敏内容，请勿提供给 AI 助手。']
 ];
+// Query keys take data out of the console, so not every role may see them.
+const visibleGroups=()=>groups.filter(([type])=>type==='write'||can('read_keys'));
 const label={active:'有效',grace:'宽限期',expired:'已过期',revoked:'已吊销'};
 const style={active:'success',grace:'warning',expired:'',revoked:'danger'};
 const mask=k=>k.prefix+'••••'+k.last4;
@@ -120,19 +122,20 @@ function row(k,i){
 
 export async function mount(root) {
   root.innerHTML=pageHead('密钥管理','分开管理写入和查询密钥，按服务、时间和速率分配权限。',
-     `<button class="btn btn--primary" id="create-key">${ico('lock')}创建密钥</button><a class="btn btn--secondary" href="compliance.html#audit">查看审计</a>`)+
+     `<button class="btn btn--primary" id="create-key">${ico('lock')}创建密钥</button>${can('audit_read')?'<a class="btn btn--secondary" href="compliance.html#audit">查看审计</a>':''}`)+
     info('<strong>完整密钥仅在创建或轮换后显示一次。</strong>请立即保存到安全位置。遗失后可以轮换密钥或吊销后重新创建。')+
-    groups.map(([type,title,note])=>`<section class="panel" id="${type}"><div class="panel__head"><div><h2>${title}</h2><p>${note}</p></div>${createBtn(type)}</div><div class="rows">${busy()}</div></section>`).join('')+
+    visibleGroups().map(([type,title,note])=>`<section class="panel" id="${type}"><div class="panel__head"><div><h2>${title}</h2><p>${note}</p></div>${createBtn(type)}</div><div class="rows">${busy()}</div></section>`).join('')+
     info(`<strong>连接 AI 助手</strong><p>在 MCP 客户端选择 Streamable HTTP 模式，使用 AI 只读密钥作为 Bearer 凭证。</p>
       <div class="actions-row"><code>${esc(session.public_url||location.origin)}/mcp</code><button class="btn btn--link" id="copy-url">${ico('copy')}复制地址</button></div>
       <p>也可在日志详情中展开「用本机 AI 排查这条 Trace」，复制命令进行排查。<a class="setup-link" href="/console/guide/12-api.html#用本机模型排查一条-trace" target="_blank" rel="noopener noreferrer">查看配置说明</a></p>`);
+  if(!can('read_keys'))$('#copy-url').closest('.actions-row').parentElement.hidden=true;
   $('#copy-url').onclick=e=>copyText((session.public_url||location.origin)+'/mcp',e.currentTarget);
   $('#create-key').onclick=()=>{
-    const d=dialog({title:'创建密钥',desc:'选择密钥的使用场景。',body:groups.map(([type,title,note])=>
+    const d=dialog({title:'创建密钥',desc:'选择密钥的使用场景。',body:visibleGroups().map(([type,title,note])=>
       `<button type="button" class="key-choice" data-kind="${type}">${ico('lock')}<span><strong>${title}</strong><small>${note}</small></span>${ico('arrow')}</button>`).join('')});
     $$('[data-kind]',d).forEach(b=>b.onclick=()=>{d.finish();$('#'+b.dataset.kind+' [data-create]').click();});
   };
-  await Promise.all(groups.map(async ([type,title])=>{
+  await Promise.all(visibleGroups().map(async ([type,title])=>{
     const section=$('#'+type);
     const reload=pages($('.rows',section),async cursor=>{
       const {items,next_cursor}=await api('keys?type='+type+'&cursor='+encodeURIComponent(cursor));

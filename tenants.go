@@ -56,9 +56,6 @@ func (a *application) createTenant(_ http.ResponseWriter, r *http.Request) (any,
 		if _, err := tx.Exec("INSERT INTO tenant_quotas(tenant_id,updated_at) VALUES(?,?)", in.ID, now.UnixMilli()); err != nil {
 			return err
 		}
-		if _, err := tx.Exec("INSERT INTO tenant_memberships(tenant_id,subject,role,created_at) VALUES(?,?,?,?)", in.ID, identity(r.Context()).ID, "owner", now.UnixMilli()); err != nil {
-			return err
-		}
 		return logAction(tx, identity(r.Context()), "tenant_create", in.ID, in.Name)
 	})
 	in.CreatedAt = now

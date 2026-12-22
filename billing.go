@@ -27,14 +27,18 @@ type billingLine struct {
 }
 
 func (a *application) billing(_ http.ResponseWriter, r *http.Request) (any, error) {
-	lines, month, total, err := a.billingLines(r)
+	tenant, err := a.managedTenant(r)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"tenant_id": identity(r.Context()).TenantID, "month": month, "lines": lines, "total": total}, nil
+	lines, month, total, err := a.billingLines(r, tenant)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"tenant_id": tenant, "month": month, "lines": lines, "total": total}, nil
 }
 
-func (a *application) billingLines(r *http.Request) ([]billingLine, string, float64, error) {
+func (a *application) billingLines(r *http.Request, tenant string) ([]billingLine, string, float64, error) {
 	month := r.URL.Query().Get("month")
 	if month == "" {
 		month = time.Now().UTC().Format("2006-01")
@@ -42,7 +46,6 @@ func (a *application) billingLines(r *http.Request) ([]billingLine, string, floa
 	if !monthPattern.MatchString(month) {
 		return nil, "", 0, invalid("Use YYYY-MM for the billing month")
 	}
-	tenant := identity(r.Context()).TenantID
 	rows, err := a.catalog.Query(`SELECT u.metric,SUM(u.quantity),COALESCE(p.unit_price,0)
 FROM usage_events u LEFT JOIN billing_price_versions p ON p.id=(SELECT v.id FROM billing_price_versions v
  WHERE v.tenant_id=u.tenant_id AND v.month=? AND v.metric=u.metric ORDER BY v.created_at DESC,v.id DESC LIMIT 1)
@@ -66,7 +69,11 @@ WHERE u.tenant_id=? AND strftime('%Y-%m',u.occurred_at/1000,'unixepoch')=? GROUP
 }
 
 func (a *application) billingCSV(w http.ResponseWriter, r *http.Request) (any, error) {
-	lines, month, total, err := a.billingLines(r)
+	tenant, err := a.managedTenant(r)
+	if err != nil {
+		return nil, err
+	}
+	lines, month, total, err := a.billingLines(r, tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -77,11 +84,11 @@ func (a *application) billingCSV(w http.ResponseWriter, r *http.Request) (any, e
 		return nil, err
 	}
 	for _, line := range lines {
-		if err := writer.Write([]string{identity(r.Context()).TenantID, month, line.Metric, strconv.FormatInt(line.Quantity, 10), strconv.FormatFloat(line.UnitPrice, 'f', -1, 64), strconv.FormatFloat(line.Amount, 'f', -1, 64)}); err != nil {
+		if err := writer.Write([]string{tenant, month, line.Metric, strconv.FormatInt(line.Quantity, 10), strconv.FormatFloat(line.UnitPrice, 'f', -1, 64), strconv.FormatFloat(line.Amount, 'f', -1, 64)}); err != nil {
 			return nil, err
 		}
 	}
-	if err := writer.Write([]string{identity(r.Context()).TenantID, month, "TOTAL", "", "", strconv.FormatFloat(total, 'f', -1, 64)}); err != nil {
+	if err := writer.Write([]string{tenant, month, "TOTAL", "", "", strconv.FormatFloat(total, 'f', -1, 64)}); err != nil {
 		return nil, err
 	}
 	writer.Flush()

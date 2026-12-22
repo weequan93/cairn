@@ -91,7 +91,7 @@ func TestMemberChangeEndsSession(t *testing.T) {
 		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: sid})
 		return r
 	}
-	p, err := a.checkSession(request(), true)
+	p, err := a.checkSession(request(), capMembers)
 	if err != nil || p.ID != "sam" {
 		t.Fatal("the audit actor should be the person, not the role:", p.ID, err)
 	}
@@ -102,7 +102,7 @@ func TestMemberChangeEndsSession(t *testing.T) {
 	if _, err := a.addMember(nil, r); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.checkSession(request(), true); err == nil {
+	if _, err := a.checkSession(request(), capMembers); err == nil {
 		t.Fatal("a demoted member kept administrator access")
 	}
 }

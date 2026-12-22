@@ -21,7 +21,8 @@ func TestTenantCreationInitializesQuota(t *testing.T) {
 	if err := s.catalog.QueryRow("SELECT count(*) FROM tenant_quotas WHERE tenant_id='tenant_two'").Scan(&n); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	if err := s.catalog.QueryRow("SELECT count(*) FROM tenant_memberships WHERE tenant_id='tenant_two' AND subject='admin' AND role='owner'").Scan(&n); err != nil || n != 1 {
+	// The operator creates the organisation without joining it.
+	if err := s.catalog.QueryRow("SELECT count(*) FROM tenant_memberships WHERE tenant_id='tenant_two'").Scan(&n); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
 }

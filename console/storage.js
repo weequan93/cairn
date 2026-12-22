@@ -1,4 +1,4 @@
-import { $, $$, api, esc, ico, num, stamp, bytes, dollars, pageHead, metric, plot, pairList, info, options, toast, task, onForm,
+import { can, $, $$, api, esc, ico, num, stamp, bytes, dollars, pageHead, metric, plot, pairList, info, options, toast, task, onForm,
   confirmAction, alertBox, loadError, session } from './ui.js';
 
 const daysInput=days=>`<input class="input" type="number" required value="${days}" min="0" max="36500" aria-label="保留天数">`;
@@ -47,7 +47,8 @@ function policyEditor(policy,reload){
 export async function mount(root){
   // Disk and archive details describe the host, so only the platform administrator loads them.
   const platform=Boolean(session.platform_admin);
-  const [usage,policy,{services},storage={}]=await Promise.all(['usage','retention','services',...(platform?['storage']:[])].map(path=>api(path)));
+  const manage=can('data_policy');
+  const [usage,{services},policy,storage={}]=await Promise.all([api('usage'),api('services'),manage?api('retention'):null,platform?api('storage'):undefined]);
   const local=storage.type==='local';
   const reload=()=>mount(root).catch(e=>loadError(root,e,reload));
   const connected=ok=>`<span class="status status--${ok?'ok':'warn'}">${ok?(local?'可写入':'已连接'):'请检查连接'}</span>`;
@@ -100,7 +101,7 @@ export async function mount(root){
      </form>
     </section>`:''}
    </div>
-   <section class="panel">
+   ${manage?`<section class="panel">
     <div class="panel__head"><div><h2>留存策略</h2><p>0 天表示永久保留。按服务指定的规则优先，以完整的 UTC 小时分区为清理单位。</p></div>
      <button id="add-rule" type="button" class="btn btn--secondary btn--sm">添加服务覆盖</button></div>
     <form id="policy" class="panel__body">
@@ -109,7 +110,7 @@ export async function mount(root){
      <div id="overrides" class="flow compact"></div>
      ${alertBox}<div class="actions-row end"><small class="muted">更改前会预估影响范围。</small><button class="btn btn--primary" type="submit">预估并保存</button></div>
     </form>
-   </section>`;
+   </section>`:''}`;
   $('#refresh').onclick=reload;
   const trend=$('#trend-type');
   trend.onchange=()=>plot($('#trend'),usage.trend,trend.value,trend.value==='rows'?n=>num(Math.round(n))+' 条':bytes,true);
@@ -130,5 +131,5 @@ export async function mount(root){
     await api('storage/price','PUT',{price_per_gb:Number(data.price)});toast('存储单价已更新');
     await reload();
   });
-  policyEditor(policy,reload);
+  if(manage)policyEditor(policy,reload);
 }

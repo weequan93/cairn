@@ -36,9 +36,6 @@ func (a *application) members(_ http.ResponseWriter, r *http.Request) (any, erro
 }
 
 func (a *application) addMember(_ http.ResponseWriter, r *http.Request) (any, error) {
-	if p := identity(r.Context()); !canManage(p.Type) {
-		return nil, forbidden()
-	}
 	var in tenantMember
 	if err := bodyJSON(r, &in); err != nil {
 		return nil, err
@@ -51,6 +48,7 @@ func (a *application) addMember(_ http.ResponseWriter, r *http.Request) (any, er
 		return nil, err
 	}
 	actor := identity(r.Context())
+	other := tenant != tenantOrDefault(actor.TenantID)
 	actor.TenantID = tenant // the record belongs to the tenant that changed
 	now := time.Now().UTC()
 	var changed bool
@@ -58,11 +56,20 @@ func (a *application) addMember(_ http.ResponseWriter, r *http.Request) (any, er
 		var oldRole string
 		if err := tx.QueryRow("SELECT role FROM tenant_memberships WHERE tenant_id=? AND subject=?", tenant, in.Subject).Scan(&oldRole); err != nil && err != sql.ErrNoRows {
 			return err
-		} else if oldRole == "owner" && in.Role != "owner" {
-			var owners int
-			if err := tx.QueryRow("SELECT count(*) FROM tenant_memberships WHERE tenant_id=? AND role='owner'", tenant).Scan(&owners); err != nil {
-				return err
-			}
+		}
+		var owners int
+		if err := tx.QueryRow("SELECT count(*) FROM tenant_memberships WHERE tenant_id=? AND role='owner'", tenant).Scan(&owners); err != nil {
+			return err
+		}
+		// Elsewhere the platform administrator only gives an ownerless
+		// organisation its first owner.
+		if other && (in.Role != "owner" || owners > 0) {
+			return forbidden()
+		}
+		if !other && (oldRole == "owner" || in.Role == "owner") && !actor.can(capOwners) {
+			return forbidden()
+		}
+		if oldRole == "owner" && in.Role != "owner" {
 			if owners <= 1 {
 				return failure(409, "LAST_OWNER", "A tenant must retain an owner", "Assign another owner before changing this member.")
 			}
@@ -82,9 +89,6 @@ func (a *application) addMember(_ http.ResponseWriter, r *http.Request) (any, er
 }
 
 func (a *application) removeMember(_ http.ResponseWriter, r *http.Request) (any, error) {
-	if p := identity(r.Context()); !canManage(p.Type) {
-		return nil, forbidden()
-	}
 	if err := confirm(r); err != nil {
 		return nil, err
 	}
@@ -93,6 +97,9 @@ func (a *application) removeMember(_ http.ResponseWriter, r *http.Request) (any,
 		return nil, err
 	}
 	actor, subject := identity(r.Context()), r.PathValue("subject")
+	if tenant != tenantOrDefault(actor.TenantID) {
+		return nil, forbidden()
+	}
 	actor.TenantID = tenant
 	err = inTx(a.catalog, func(tx *sql.Tx) error {
 		var role string
@@ -103,6 +110,9 @@ func (a *application) removeMember(_ http.ResponseWriter, r *http.Request) (any,
 			return err
 		}
 		if role == "owner" {
+			if !actor.can(capOwners) {
+				return forbidden()
+			}
 			var owners int
 			if err := tx.QueryRow("SELECT count(*) FROM tenant_memberships WHERE tenant_id=? AND role='owner'", tenant).Scan(&owners); err != nil {
 				return err

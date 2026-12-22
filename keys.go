@@ -193,6 +193,9 @@ func (a *application) createKey(_ http.ResponseWriter, r *http.Request) (any, er
 	if err := bodyJSON(r, &in); err != nil {
 		return nil, err
 	}
+	if err := allowKey(identity(r.Context()), in.Type); err != nil {
+		return nil, err
+	}
 	in.TenantID = identity(r.Context()).TenantID
 	var out any
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
@@ -227,6 +230,9 @@ func (a *application) rotateKey(_ http.ResponseWriter, r *http.Request) (any, er
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
 		k, err := scanKey(tx.QueryRow("SELECT "+keyFields+" FROM api_keys WHERE id=? AND tenant_id=?", id, tenant))
 		if err != nil {
+			return err
+		}
+		if err := allowKey(identity(r.Context()), k.Type); err != nil {
 			return err
 		}
 		if k.Status != "active" {
@@ -275,6 +281,13 @@ func (a *application) revokeKey(_ http.ResponseWriter, r *http.Request) (any, er
 	id := r.PathValue("id")
 	tenant := identity(r.Context()).TenantID
 	return map[string]bool{"revoked": true}, inTx(a.catalog, func(tx *sql.Tx) error {
+		var kind string
+		if err := tx.QueryRow("SELECT type FROM api_keys WHERE id=? AND tenant_id=?", id, tenant).Scan(&kind); err != nil {
+			return err
+		}
+		if err := allowKey(identity(r.Context()), kind); err != nil {
+			return err
+		}
 		res, err := tx.Exec("UPDATE api_keys SET revoked_at=? WHERE id=? AND tenant_id=? AND revoked_at=0", time.Now().UnixMilli(), id, tenant)
 		if err != nil {
 			return err
@@ -284,6 +297,15 @@ func (a *application) revokeKey(_ http.ResponseWriter, r *http.Request) (any, er
 		}
 		return logAction(tx, identity(r.Context()), "key_revoke", id, "Revoked")
 	})
+}
+
+// allowKey reports whether p may see or change a key of this type. Query keys
+// take data out of the console, so they need more than write keys do.
+func allowKey(p principal, kind string) error {
+	if (kind == "ai_read" || kind == "human_read") && !p.can(capReadKeys) {
+		return forbidden()
+	}
+	return nil
 }
 
 func pagination(r *http.Request) (int, int, error) {
@@ -324,7 +346,7 @@ func (a *application) keys(_ http.ResponseWriter, r *http.Request) (any, error) 
 	}
 	kind := r.URL.Query().Get("type")
 	tenant := identity(r.Context()).TenantID
-	rows, err := a.catalog.Query("SELECT "+keyFields+" FROM api_keys WHERE tenant_id=? AND (?='' OR type=?) ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?", tenant, kind, kind, limit+1, offset)
+	rows, err := a.catalog.Query("SELECT "+keyFields+" FROM api_keys WHERE tenant_id=? AND (?='' OR type=?) AND (? OR type='write') ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?", tenant, kind, kind, identity(r.Context()).can(capReadKeys), limit+1, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -343,6 +365,9 @@ func (a *application) keys(_ http.ResponseWriter, r *http.Request) (any, error) 
 func (a *application) keyUsage(_ http.ResponseWriter, r *http.Request) (any, error) {
 	k, err := a.keyBy("id", r.PathValue("id"), identity(r.Context()).TenantID)
 	if err != nil {
+		return nil, err
+	}
+	if err := allowKey(identity(r.Context()), k.Type); err != nil {
 		return nil, err
 	}
 	rows, err := a.catalog.Query(`SELECT source_ip,SUM(calls),max(minute) FROM key_usage WHERE tenant_id=? AND key_id=? AND minute>? GROUP BY source_ip ORDER BY 2 DESC LIMIT 100`, identity(r.Context()).TenantID, k.ID, time.Now().Unix()/60-1440)
@@ -377,6 +402,9 @@ func (a *application) keyLimit(_ http.ResponseWriter, r *http.Request) (any, err
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
 		k, err := scanKey(tx.QueryRow("SELECT "+keyFields+" FROM api_keys WHERE id=? AND tenant_id=?", id, identity(r.Context()).TenantID))
 		if err != nil {
+			return err
+		}
+		if err := allowKey(identity(r.Context()), k.Type); err != nil {
 			return err
 		}
 		if k.Status != "active" || k.Rate != in.Previous {

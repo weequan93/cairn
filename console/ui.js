@@ -7,7 +7,8 @@ export const num = n => Number(n).toLocaleString('zh-CN');
 export const dollars = v => v > 0 && v < .01 ? '< $0.01' : '$' + v.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
 export const pad = n => String(n).padStart(2, '0');
 export const session = {};
-export const isAdmin = () => session.role === 'admin' || session.role === 'owner';
+// The server decides what a role may do; the console only hides what it would refuse.
+export const can = capability => Boolean(session.can?.includes(capability));
 export const toast = (title, type = 'success', message = '') => Cairn.toast({title, type, message});
 export const bytes = n => {
   const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];

@@ -1,10 +1,12 @@
-import { $, $$, api, session, isAdmin, esc, ico, dialog, copyText, roleName, task, onForm, alertBox, busy, loadError } from './ui.js';
+import { $, $$, api, session, can, esc, ico, dialog, copyText, roleName, task, onForm, alertBox, busy, loadError } from './ui.js';
 
 const root=$('#root');
 const requestedPage=location.pathname.split('/').pop().replace(/\.html$/,'') || 'index';
+// id, icon, title, capability needed to open the page
 const navigation=[
-  ['index','layers','概览'],['sources','database','数据源'],['logs','search','日志'],
-  ['keys','lock','密钥'],['parsers','filter','解析规则'],['storage','box','存储与留存'],['members','lock','成员'],['compliance','shield','合规与审计']
+  ['index','layers','概览','read'],['sources','database','数据源','ingest_config'],['logs','search','日志','read'],
+  ['keys','lock','密钥','ingest_config'],['parsers','filter','解析规则','ingest_config'],['storage','box','存储与留存','usage_read'],
+  ['members','lock','成员','members'],['compliance','shield','合规与审计','data_policy']
 ];
 const brand=`<a class="brand" href="/console/" aria-label="Cairn 控制台">
   <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>
@@ -71,9 +73,9 @@ function login(){
 function help(){
   const origin=session.public_url || location.origin;
   const d=dialog({title:'使用帮助',wide:true,body:`<div class="flow">
-   <section><h4>接入日志</h4><p>${isAdmin()?'在数据源页面创建写入密钥，按向导将第一条日志送入 Cairn。发送端需要能访问当前服务地址。':'当前为只读账号。请联系管理员添加数据源或调整配置。'}</p></section>
+   <section><h4>接入日志</h4><p>${can('ingest_config')?'在数据源页面创建写入密钥，按向导将第一条日志送入 Cairn。发送端需要能访问当前服务地址。':'当前为只读账号。请联系管理员添加数据源或调整配置。'}</p></section>
    <section><h4>搜索与追踪</h4><p>按 <kbd>/</kbd> 聚焦搜索，点击直方图缩小时间范围。打开日志即可查看原文、字段和同一条 Trace 的事件。</p></section>
-   <section><h4>连接 AI 助手</h4><p>${isAdmin()?'在密钥页面创建 AI 只读密钥。':'请向管理员申请范围合适的 AI 只读密钥。'}选择 Streamable HTTP，使用下方地址，并将密钥填入客户端的 Bearer 认证设置。</p>
+   <section><h4>连接 AI 助手</h4><p>${can('read_keys')?'在密钥页面创建 AI 只读密钥。':'请向管理员申请范围合适的 AI 只读密钥。'}选择 Streamable HTTP，使用下方地址，并将密钥填入客户端的 Bearer 认证设置。</p>
     <div class="secret-box"><span>${esc(origin)}/mcp</span><button class="btn btn--secondary btn--sm">复制</button></div></section>
    <div class="actions-row"><a class="btn btn--secondary btn--sm" href="/console/guide/09-operations.html" target="_blank" rel="noopener">运行指南 ${ico('external')}</a><a class="btn btn--secondary btn--sm" href="/console/guide/10-collectors.html" target="_blank" rel="noopener">接入手册 ${ico('external')}</a><a class="btn btn--secondary btn--sm" href="/console/guide/12-api.html" target="_blank" rel="noopener">API 与 MCP ${ico('external')}</a></div>
    <p class="muted">使用 <kbd>Esc</kbd> 关闭弹窗或详情。所有日期按浏览器的本地时区显示。</p></div>`});
@@ -81,7 +83,7 @@ function help(){
 }
 
 async function shell(){
-  const pages=navigation.filter(([id])=>isAdmin()||['index','logs'].includes(id));
+  const pages=navigation.filter(([,,,need])=>can(need));
   const active=pages.find(([id])=>id===requestedPage)||pages[0];
   const page=active[0];
   if(page!==requestedPage)history.replaceState(null,'','/console/');
@@ -92,7 +94,7 @@ async function shell(){
     <nav class="side-nav" aria-label="主导航"><div class="side-nav__label">管理</div>
      ${pages.map(([id,icon,title])=>`<a class="side-link" href="/console/${id}.html" ${id===page?'aria-current="page"':''}>${ico(icon)}${title}</a>`).join('')}
     </nav>
-    <div class="app__side-foot"><div class="identity"><div class="avatar">${isAdmin()?'A':'V'}</div>
+    <div class="app__side-foot"><div class="identity"><div class="avatar">${esc((session.role||'?')[0].toUpperCase())}</div>
      <div><strong>${esc(session.role)}</strong><span>${roleName(session.role)}</span></div></div>
      <button class="btn btn--ghost btn--sm" id="logout">退出登录 ${ico('external')}</button></div>
    </aside>

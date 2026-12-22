@@ -1,10 +1,10 @@
 import { $, $$, api, ico, esc, stamp, pageHead, empty, table, busy, toast, session, dialog, confirmAction,
-  onForm, alertBox, task, options, info, loadError, roleName } from './ui.js';
+  onForm, alertBox, task, options, info, loadError, roleName, can } from './ui.js';
 
 const roles=[
-  ['owner','所有者 — 全部管理权限'],
-  ['admin','管理员 — 全部管理权限'],
-  ['operator','操作员 — 目前与只读用户相同'],
+  ['owner','所有者 — 全部权限，含所有者和账单'],
+  ['admin','管理员 — 查询密钥、留存与删除、审计、成员'],
+  ['operator','操作员 — 数据源、写入密钥、解析规则、告警'],
   ['viewer','只读用户 — 查看概览和检索日志']
 ];
 const local={admin:'本地管理员账号',viewer:'本地只读账号'};
@@ -16,6 +16,9 @@ export async function mount(root) {
   let tenant=session.tenant_id;
   const query=()=>tenant===session.tenant_id?'':'?tenant='+encodeURIComponent(tenant);
   const label=()=>tenants.find(t=>t.id===tenant)?.name||tenant;
+  // Another organisation only takes a first owner from the platform administrator.
+  const other=()=>tenant!==session.tenant_id;
+  const changeable=m=>!local[m.subject]&&!other()&&(m.role!=='owner'||can('owners'));
 
   root.innerHTML=pageHead('成员','通过单点登录进入控制台的人，以及他们的角色。',
     (platform?'<button class="btn btn--secondary" id="new-tenant">新建组织</button>':'')+
@@ -41,12 +44,14 @@ export async function mount(root) {
       loadError(box,err,load);return;
     }
     if(asked!==tenant)return;
+    // Elsewhere, adding is only possible while there is no owner.
+    $('#add-member').hidden=other()&&items.some(m=>m.role==='owner');
     if(!items.length){box.innerHTML=empty('还没有成员','添加第一位所有者后，对方才能通过单点登录进入。','','lock');return;}
     box.replaceChildren();
     box.innerHTML=table(['账号 ID','角色','加入时间','操作'],items.map((m,i)=>`<tr data-row="${i}">
       <td><span class="cell-main mono">${esc(m.subject)}</span>${local[m.subject]?`<span class="cell-sub">${local[m.subject]}</span>`:''}</td>
       <td>${esc(roleName(m.role))}</td><td class="mono">${stamp(m.created_at)}</td>
-      <td class="actions">${local[m.subject]?'<span class="muted">—</span>':'<button class="btn btn--link" data-edit>改角色</button><button class="btn btn--link is-danger" data-remove>移除</button>'}</td></tr>`).join(''));
+      <td class="actions">${!changeable(m)?'<span class="muted">—</span>':'<button class="btn btn--link" data-edit>改角色</button><button class="btn btn--link is-danger" data-remove>移除</button>'}</td></tr>`).join(''));
     $$('[data-row]',box).forEach(tr=>{
       const m=items[Number(tr.dataset.row)];
       const edit=$('[data-edit]',tr),remove=$('[data-remove]',tr);
@@ -62,7 +67,7 @@ export async function mount(root) {
   function editor(member){
     const d=dialog({title:member?'修改角色':'添加成员',desc:'组织：'+label(),body:`<form autocomplete="off">
       <label class="field">账号 ID<input class="input mono" name="subject" required maxlength="200" autocapitalize="none" value="${esc(member?.subject||'')}" ${member?'readonly':''}></label>
-      <label class="field">角色<select class="select" name="role">${options(roles,member?.role||(tenant===session.tenant_id?'viewer':'owner'))}</select></label>
+      <label class="field">角色<select class="select" name="role">${options(other()?roles.slice(0,1):roles.filter(([id])=>id!=='owner'||can('owners')),member?.role||(other()?'owner':'viewer'))}</select></label>
       ${alertBox}<div class="modal__foot"><button data-close type="button" class="btn btn--ghost">取消</button>
       <button class="btn btn--primary" type="submit">保存</button></div></form>`});
     onForm($('form',d),async data=>{

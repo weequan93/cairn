@@ -45,7 +45,7 @@ func TestConcurrentHundredTenantUsageIsolation(t *testing.T) {
 		id := fmt.Sprintf("tenant_%03d", i)
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/billing?month="+time.Now().UTC().Format("2006-01"), nil)
 		req = req.WithContext(asPrincipal(context.Background(), principal{ID: id, Type: "owner", TenantID: id}))
-		lines, _, total, err := a.billingLines(req)
+		lines, _, total, err := a.billingLines(req, id)
 		if err != nil || len(lines) != 1 || lines[0].Quantity != int64(i+1) || total != 0 {
 			t.Fatalf("tenant %s leaked or lost usage: lines=%+v total=%v err=%v", id, lines, total, err)
 		}

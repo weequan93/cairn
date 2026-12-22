@@ -123,7 +123,7 @@ func TestBillingPriceAndUsageRemainTenantScoped(t *testing.T) {
 	} {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/billing?month="+month, nil)
 		req = req.WithContext(asPrincipal(req.Context(), principal{ID: want.tenant + "-admin", Type: "owner", TenantID: want.tenant}))
-		_, _, total, err := a.billingLines(req)
+		_, _, total, err := a.billingLines(req, want.tenant)
 		if err != nil || total != want.total {
 			t.Fatalf("tenant %s billing leaked or lost data: total=%v want=%v err=%v", want.tenant, total, want.total, err)
 		}
