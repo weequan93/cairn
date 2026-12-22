@@ -7,6 +7,7 @@ import "slices"
 type capability string
 
 const (
+	capAccount      capability = "account"       // any signed-in account, with or without an organisation
 	capRead         capability = "read"          // overview, search, log detail, saved views
 	capIngestConfig capability = "ingest_config" // sources, write keys, parsers, alerts
 	capUsageRead    capability = "usage_read"    // the organisation's usage and quota
@@ -41,4 +42,6 @@ func (p principal) capabilities() []capability {
 	return roleCapabilities[p.Type]
 }
 
-func (p principal) can(c capability) bool { return slices.Contains(p.capabilities(), c) }
+func (p principal) can(c capability) bool {
+	return c == capAccount || slices.Contains(p.capabilities(), c)
+}

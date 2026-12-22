@@ -8,6 +8,7 @@ import (
 
 type tenantMember struct {
 	Subject   string    `json:"subject"`
+	Email     string    `json:"email,omitempty"`
 	Role      string    `json:"role"`
 	CreatedAt time.Time `json:"created_at"`
 }
@@ -17,7 +18,7 @@ func (a *application) members(_ http.ResponseWriter, r *http.Request) (any, erro
 	if err != nil {
 		return nil, err
 	}
-	rows, err := a.catalog.Query("SELECT subject,role,created_at FROM tenant_memberships WHERE tenant_id=? ORDER BY subject", tenant)
+	rows, err := a.catalog.Query("SELECT m.subject,COALESCE(u.email,''),m.role,m.created_at FROM tenant_memberships m LEFT JOIN users u ON u.subject=m.subject WHERE m.tenant_id=? ORDER BY m.subject", tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -26,7 +27,7 @@ func (a *application) members(_ http.ResponseWriter, r *http.Request) (any, erro
 	for rows.Next() {
 		var m tenantMember
 		var ms int64
-		if err := rows.Scan(&m.Subject, &m.Role, &ms); err != nil {
+		if err := rows.Scan(&m.Subject, &m.Email, &m.Role, &ms); err != nil {
 			return nil, err
 		}
 		m.CreatedAt = time.UnixMilli(ms).UTC()

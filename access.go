@@ -88,6 +88,9 @@ func newApplication(s *store, o appOptions) *application {
 	}
 	o.AdminPassword, o.ViewerPassword, o.ReadToken, o.WriteToken = "", "", "", ""
 	a.options = o
+	if err := a.loadSessions(); err != nil {
+		slog.Warn("earlier sessions not restored", "error", err)
+	}
 	return a
 }
 
@@ -111,6 +114,7 @@ type session struct {
 	subject      string
 	platform     bool
 	issued, used time.Time
+	saved        time.Time // used, as last written to the catalog
 }
 
 func (s session) expired(now time.Time) bool {
@@ -286,17 +290,22 @@ func (a *application) endSessions(tenant, subject string) {
 	defer a.sessionMu.Unlock()
 	for key, s := range a.sessions {
 		if s.subject == subject && tenantOrDefault(s.tenant) == tenantOrDefault(tenant) {
-			delete(a.sessions, key)
+			a.dropSession(key)
 		}
 	}
 }
 
 func (a *application) sessionInfo(p principal) map[string]any {
+	// An account with no organisation yet has no role and no tenant.
 	tenant := p.TenantID
-	if tenant == "" {
+	if tenant == "" && p.Type != "" {
 		tenant = "tenant_default"
 	}
-	return map[string]any{"role": p.Type, "tenant_id": tenant, "csrf": p.CSRF, "project": a.options.Project, "environment": a.options.Environment, "public_url": a.options.PublicURL, "local_model": a.options.Assistant.Model != "", "platform_admin": p.PlatformAdmin, "can": p.capabilities()}
+	email, err := a.accountEmail(p.ID)
+	if err != nil {
+		slog.Warn("account email not read", "error", err)
+	}
+	return map[string]any{"role": p.Type, "tenant_id": tenant, "email": email, "csrf": p.CSRF, "project": a.options.Project, "environment": a.options.Environment, "public_url": a.options.PublicURL, "local_model": a.options.Assistant.Model != "", "platform_admin": p.PlatformAdmin, "can": append([]capability{}, p.capabilities()...)}
 }
 func (a *application) cookie(r *http.Request, id string, maxAge int) *http.Cookie {
 	return &http.Cookie{Name: sessionCookie, Value: id, Path: "/api/v1/", HttpOnly: true, Secure: a.options.SecureCookies || r.TLS != nil, SameSite: http.SameSiteLaxMode, MaxAge: maxAge}
@@ -335,16 +344,22 @@ func (a *application) openSession(w http.ResponseWriter, r *http.Request, sid st
 	defer a.sessionMu.Unlock()
 	for key, s := range a.sessions {
 		if s.expired(now) {
-			delete(a.sessions, key)
+			a.dropSession(key)
 		}
+	}
+	// One account must not fill the table and lock everyone else out.
+	if !localAccount(p) {
+		a.trimSessions(p.ID, maxSessionsPerAccount-1)
 	}
 	if len(a.sessions) >= 2048 {
 		return limited()
 	}
 	if previous, err := r.Cookie(sessionCookie); err == nil {
-		delete(a.sessions, digest(previous.Value))
+		a.dropSession(digest(previous.Value))
 	}
-	a.sessions[digest(sid)] = &session{subject: p.ID, role: p.Type, tenant: p.TenantID, platform: p.PlatformAdmin, csrf: p.CSRF, issued: now, used: now}
+	created := &session{subject: p.ID, role: p.Type, tenant: p.TenantID, platform: p.PlatformAdmin, csrf: p.CSRF, issued: now, used: now}
+	a.sessions[digest(sid)] = created
+	a.saveSession(digest(sid), created)
 	http.SetCookie(w, a.cookie(r, sid, int(sessionLifetime.Seconds())))
 	return nil
 }
@@ -352,10 +367,16 @@ func (a *application) openSession(w http.ResponseWriter, r *http.Request, sid st
 func (a *application) logout(w http.ResponseWriter, r *http.Request) (any, error) {
 	c, _ := r.Cookie(sessionCookie)
 	a.sessionMu.Lock()
-	delete(a.sessions, digest(c.Value))
+	a.dropSession(digest(c.Value))
 	a.sessionMu.Unlock()
 	http.SetCookie(w, a.cookie(r, "", -1))
-	return map[string]bool{"ok": true}, logAction(a.catalog, identity(r.Context()), "logout", "session", "Signed out")
+	p := identity(r.Context())
+	out := map[string]any{"ok": true}
+	// Signing out here alone would leave the provider signed in.
+	if !localAccount(p) && a.options.OIDC.LogoutURL != "" {
+		out["redirect"] = a.options.OIDC.LogoutURL
+	}
+	return out, logAction(a.catalog, p, "logout", "session", "Signed out")
 }
 
 func (a *application) checkSession(r *http.Request, need capability) (principal, error) {
@@ -370,7 +391,7 @@ func (a *application) checkSession(r *http.Request, need capability) (principal,
 	defer a.sessionMu.Unlock()
 	sess := a.sessions[key]
 	if sess == nil || sess.expired(now) {
-		delete(a.sessions, key)
+		a.dropSession(key)
 		return principal{}, errLogin
 	}
 	if !(principal{Type: sess.role, PlatformAdmin: sess.platform}).can(need) {
@@ -383,13 +404,19 @@ func (a *application) checkSession(r *http.Request, need capability) (principal,
 		return principal{}, err
 	}
 	sess.used = now
+	if now.Sub(sess.saved) >= sessionWrite {
+		a.saveSession(key, sess)
+	}
 	tenant := sess.tenant
-	if tenant == "" {
+	if tenant == "" && sess.role != "" {
 		tenant = "tenant_default"
 	}
 	p := principal{ID: cmp.Or(sess.subject, sess.role), Type: sess.role, TenantID: tenant, IP: ipOf(r.RemoteAddr), CSRF: sess.csrf, PlatformAdmin: sess.platform}
-	if err := a.requireActiveTenant(p); err != nil {
-		return principal{}, err
+	// Signing out or moving elsewhere must work when the organisation is suspended.
+	if need != capAccount {
+		if err := a.requireActiveTenant(p); err != nil {
+			return principal{}, err
+		}
 	}
 	return p, nil
 }

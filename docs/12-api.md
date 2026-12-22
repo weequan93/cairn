@@ -196,8 +196,12 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `GET /alerts`、`POST /alerts` | 按当前租户列出或创建指标告警。创建时可传 `webhook_url` 与 `webhook_secret`，密钥只写入服务端，不会出现在响应中。默认租户（运营方）可用 HTTPS 或本机 HTTP 地址；其他租户只能用公网 HTTPS，连接时还会校验解析出的地址，且不经过代理 |
 | `PUT /alerts/{id}` | 更新规则名称、指标、窗口、阈值、恢复值、冷却、级别、`enabled` 和 Webhook。省略 Webhook 字段时保留原配置，传 `clear_webhook:true` 可显式清除地址和密钥。省略 `webhook_secret` 且地址不变时保留原密钥 |
 | `DELETE /alerts/{id}` | 提交 `{"confirm":true}` 删除当前租户的规则并写入审计 |
-| `GET /login/options` | 免登录。返回是否启用了单点登录 |
-| `GET /login/oidc`、`GET /login/oidc/callback` | 单点登录。`tenant` 参数指定组织，身份提供方的 `tenant_id` 声明优先；两者都没有时使用账号唯一的成员关系。回调完成后跳转到 `/console/`，失败时带 `sso_error` 代码。名为 `admin`、`viewer` 的账号不接受 |
+| `GET /login/options` | 免登录。返回是否启用单点登录、可选的 `providers` 和注册方式 `signup` |
+| `GET /organizations`、`POST /organizations` | 任何已登录账号。列出自己的组织;`signup` 为 `open` 时可创建组织(每个账号最多拥有 3 个),并切换到新组织 |
+| `POST /organizations/{id}/session` | 切换到自己所属的另一个组织,返回新会话 |
+| `GET /invitations`、`POST /invitations`、`DELETE /invitations/{id}` | 管理员和所有者按邮箱邀请,只有所有者能邀请所有者。创建时返回只显示一次的链接路径,7 天有效 |
+| `POST /invitations/accept` | 提交 `{"token"}`。登录账号的已验证邮箱必须与受邀邮箱一致 |
+| `GET /login/oidc`、`GET /login/oidc/callback` | 单点登录。`provider` 参数须是配置的 `providers` 之一;`tenant` 参数指定组织，身份提供方的 `tenant_id` 声明优先；两者都没有时使用账号唯一的成员关系。回调完成后跳转到 `/console/`，失败时带 `sso_error` 代码。名为 `admin`、`viewer` 的账号不接受 |
 | `GET /members`、`PUT /members/{subject}`、`DELETE /members/{subject}` | 管理员和所有者管理本组织成员,只有所有者能增删改所有者。`subject` 是身份提供方的 `sub`。平台管理员可用 `?tenant=` 查看其他组织,并为没有所有者的组织指定第一位所有者 |
 | `GET /alerts/events`、`POST /alerts/{id}/evaluate` | 查看当前租户的 firing、resolved、ok 事件，或手动评估一条启用规则。Webhook 使用 HMAC-SHA256 签名并在失败时重试，服务端不跟随重定向 |
 

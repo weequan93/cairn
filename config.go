@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -49,6 +50,14 @@ type oidcConfig struct {
 	ClientID     string `json:"client_id"`
 	RedirectURL  string `json:"redirect_url"`
 	ClientSecret string `json:"-"`
+	// Signup lets accounts join by themselves: "invite" or "open". Empty keeps
+	// membership managed by hand.
+	Signup string `json:"signup"`
+	// Providers are offered as separate sign-in buttons, passed to a Cognito
+	// user pool as identity_provider.
+	Providers []string `json:"providers"`
+	// LogoutURL ends the provider's session too.
+	LogoutURL string `json:"logout_url"`
 }
 
 func env(name string, defaultValue string) string {
@@ -176,6 +185,18 @@ func parseConfig(command string, args []string) (configuration, error) {
 		loopback := redirect.Scheme == "http" && (redirect.Hostname() == "127.0.0.1" || redirect.Hostname() == "localhost")
 		if err != nil || redirect.Host == "" || redirect.Scheme != "https" && !loopback || redirect.User != nil || redirect.RawQuery != "" || redirect.Fragment != "" {
 			return cfg, errors.New("oidc.redirect_url must be an HTTPS callback or loopback HTTP callback")
+		}
+		if s := cfg.OIDC.Signup; s != "" && s != "off" && s != "invite" && s != "open" {
+			return cfg, errors.New("oidc.signup must be off, invite or open")
+		}
+		if len(cfg.OIDC.Providers) > 8 || slices.ContainsFunc(cfg.OIDC.Providers, func(name string) bool { return !validName(name, 64) }) {
+			return cfg, errors.New("oidc.providers holds at most 8 provider names")
+		}
+		if cfg.OIDC.LogoutURL != "" {
+			logout, err := url.Parse(cfg.OIDC.LogoutURL)
+			if err != nil || logout.Scheme != "https" || logout.Host == "" || logout.User != nil {
+				return cfg, errors.New("oidc.logout_url must be an HTTPS address")
+			}
 		}
 	}
 	return cfg, nil

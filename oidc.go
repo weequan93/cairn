@@ -97,6 +97,18 @@ type oidcClaims struct {
 	Expires  int64  `json:"exp"`
 	Issued   int64  `json:"iat"`
 	Tenant   string `json:"tenant_id"`
+	Email    string `json:"email"`
+	// Some providers send "true" as a string.
+	EmailVerified any `json:"email_verified"`
+}
+
+// verifiedEmail is the address the provider vouches for, or "".
+func (c oidcClaims) verifiedEmail() string {
+	email, ok := normalEmail(c.Email)
+	if !ok || c.EmailVerified != true && c.EmailVerified != "true" {
+		return ""
+	}
+	return email
 }
 
 func decodeBase64URL(value string) ([]byte, error) { return base64.RawURLEncoding.DecodeString(value) }

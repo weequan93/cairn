@@ -1,4 +1,5 @@
-import { $, $$, api, session, can, esc, ico, dialog, copyText, roleName, task, onForm, alertBox, busy, loadError } from './ui.js';
+import { $, $$, api, session, can, esc, ico, dialog, copyText, roleName, task, onForm, alertBox, busy, loadError, options, toast } from './ui.js';
+import { onboarding } from './onboarding.js';
 
 const root=$('#root');
 const requestedPage=location.pathname.split('/').pop().replace(/\.html$/,'') || 'index';
@@ -19,7 +20,8 @@ const ssoErrors={
   OIDC_TENANT:'你的账号属于多个组织。请填写组织 ID 后重试。',
   TENANT_NOT_FOUND:'没有找到这个组织。请检查组织 ID。',
   TENANT_SUSPENDED:'这个组织已暂停使用。请联系管理员。',
-  RATE_LIMITED:'尝试次数过多。请稍后再试。'
+  RATE_LIMITED:'尝试次数过多。请稍后再试。',
+  EMAIL_UNVERIFIED:'登录服务没有确认你的邮箱。请先完成邮箱验证。'
 };
 
 function login(){
@@ -46,6 +48,7 @@ function login(){
       ${alertBox}
       <button class="btn btn--secondary" type="submit">使用单点登录</button>
      </form>
+     <div class="flow" id="providers" hidden></div>
      <details class="login-help"><summary>首次登录</summary>
       <p>本机首次启动时，管理员密码保存在数据目录的 <code>admin.password</code> 文件中。若部署时已指定密码，请使用部署者提供的密码。</p>
      </details>
@@ -62,10 +65,28 @@ function login(){
     const {authorization_url}=await api('login/oidc?tenant='+encodeURIComponent(data.tenant.trim()));
     location.assign(authorization_url);
   });
-  api('login/options').then(options=>{
-    if(!options.sso||!$('#sso'))return;
-    $('#sso').hidden=false;
-    $('#login-hint').textContent='使用本地账号，或组织的单点登录。';
+  api('login/options').then(choices=>{
+    if(!choices.sso||!$('#sso'))return;
+    if(!choices.providers.length){
+      $('#sso').hidden=false;
+      $('#login-hint').textContent='使用本地账号，或组织的单点登录。';
+      return;
+    }
+    // With a button per provider, the instance's own accounts move out of the way.
+    const names={Google:'使用 Google 登录',SignInWithApple:'使用 Apple 登录',COGNITO:'使用邮箱验证码登录'};
+    const box=$('#providers');
+    box.hidden=false;
+    box.innerHTML=choices.providers.map(p=>`<button type="button" class="btn btn--secondary" data-provider="${esc(p)}">${esc(names[p]||'使用 '+p+' 登录')}</button>`).join('')+alertBox;
+    $$('[data-provider]',box).forEach(b=>b.onclick=()=>task(b,$('[role=alert]',box),async()=>{
+      const {authorization_url}=await api('login/oidc?provider='+encodeURIComponent(b.dataset.provider));
+      location.assign(authorization_url);
+    }));
+    $('#login-hint').textContent=choices.signup==='open'?'登录或注册。':'使用受邀邮箱登录。';
+    const local=document.createElement('details');
+    local.className='login-help';
+    local.innerHTML='<summary>运维账号登录</summary>';
+    box.after(local);
+    local.append($('#login'));
   }).catch(()=>{}); // the local form still works without it
   $('[name=password]').focus({preventScroll:true});
 }
@@ -103,7 +124,7 @@ async function shell(){
     <header class="app__top">
      <button id="menu" class="icon-btn app__menu-btn" aria-label="打开导航" aria-controls="side" aria-expanded="false">${ico('menu')}</button>
      <span class="project-pill"><span class="dot"></span><strong>${esc(session.project)}</strong><span class="badge">${esc(session.environment)}</span></span>
-     <span class="spacer"></span>${theme}<button class="icon-btn" id="help" aria-label="使用帮助">${ico('info')}</button>
+     <span class="spacer"></span><select class="select" id="organisation" aria-label="切换组织" hidden></select>${theme}<button class="icon-btn" id="help" aria-label="使用帮助">${ico('info')}</button>
     </header>
     <main id="main" class="app__content">${busy()}</main>
    </div>
@@ -128,9 +149,20 @@ async function shell(){
   const close=()=>{toggle(false);menu.focus();};
   $('#hide-menu').onclick=$('.app__scrim').onclick=close;
   $('#help').onclick=help;
+  api('organizations').then(({items,can_create})=>{
+    const choose=$('#organisation');
+    if(!choose||!items.length||items.length<2&&!can_create)return;
+    choose.hidden=false;
+    choose.innerHTML=options([...items.map(o=>[o.id,o.name+(o.status==='active'?'':'（已暂停）')]),...(can_create?[['','＋ 新建组织']]:[])],session.tenant_id);
+    choose.onchange=()=>task(choose,null,async()=>{
+      if(!choose.value){choose.value=session.tenant_id;await onboarding(root,brand,theme);return;}
+      await api('organizations/'+encodeURIComponent(choose.value)+'/session','POST',{});
+      location.replace('/console/');
+    });
+  }).catch(()=>{}); // switching is a convenience; the page works without it
   $('#logout').onclick=e=>task(e.currentTarget,null,async()=>{
-    await api('logout','POST',{});
-    location.replace('/console/');
+    const out=await api('logout','POST',{});
+    location.assign(out.redirect||'/console/');
   });
   document.addEventListener('keydown',event=>{
     if(event.key==='Escape'&&$('.app.is-side-open'))close();
@@ -146,8 +178,31 @@ async function shell(){
   } catch(err){loadError($('#main'),err,()=>location.reload());}
 }
 
+// An invitation arrives as a link and has to survive the trip to the provider.
+const invite='cairn.invite';
+function keepInvitation(){
+  const token=new URLSearchParams(location.hash.slice(1)).get('invite');
+  if(!token)return;
+  sessionStorage.setItem(invite,token);
+  history.replaceState(null,'',location.pathname);
+}
+async function join(){
+  const token=sessionStorage.getItem(invite);
+  if(!token||session.platform_admin)return;
+  sessionStorage.removeItem(invite);
+  try{
+    Object.assign(session,await api('invitations/accept','POST',{token}));
+    toast('已加入组织');
+  }catch(err){toast(err.message);}
+}
+
 async function boot(){
-  try{Object.assign(session,await api('session'));await shell();}
+  keepInvitation();
+  try{
+    Object.assign(session,await api('session'));
+    await join();
+    if(session.role)await shell();else await onboarding(root,brand,theme);
+  }
   catch(err){if(err.status===401)login();else loadError(root,err,boot);}
 }
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});

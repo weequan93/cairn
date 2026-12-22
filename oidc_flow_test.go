@@ -20,6 +20,8 @@ type fakeProvider struct {
 	server         *httptest.Server
 	subject, claim string
 	nonce          string
+	email          string
+	verified       any
 }
 
 func newFakeProvider(t *testing.T) *fakeProvider {
@@ -40,7 +42,7 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 			send(w, 200, map[string]any{"keys": []any{map[string]any{"kid": "k1", "kty": "RSA", "n": enc(key.N.Bytes()), "e": enc(e)}}})
 		case "/token":
 			header, _ := json.Marshal(map[string]string{"alg": "RS256", "kid": "k1"})
-			claims, _ := json.Marshal(map[string]any{"iss": base, "sub": f.subject, "aud": "cairn", "nonce": f.nonce, "tenant_id": f.claim,
+			claims, _ := json.Marshal(map[string]any{"iss": base, "sub": f.subject, "aud": "cairn", "nonce": f.nonce, "tenant_id": f.claim, "email": f.email, "email_verified": f.verified,
 				"iat": time.Now().Unix(), "exp": time.Now().Add(time.Minute).Unix()})
 			body := enc(header) + "." + enc(claims)
 			hash := sha256.Sum256([]byte(body))

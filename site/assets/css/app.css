@@ -236,3 +236,6 @@ label.switch { display: inline-block; }
 
 :root[data-theme=dark] .btn--danger, :root[data-theme=dark] .wizard-steps .is-done .n { color: var(--stone-950); }
 :root[data-theme=dark] .badge--danger { color: color-mix(in srgb, var(--danger), white 18%); }
+
+/* The organisation switcher stays beside the project name instead of filling the header. */
+.app__top .select { width: auto; max-width: min(16rem, 40vw); }

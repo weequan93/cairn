@@ -45,6 +45,21 @@ docker compose up --build</pre></div>
 <div class="table-wrap"><table class="table"><thead><tr><th>变量</th><th>用途</th></tr></thead><tbody><tr><td><code>CAIRN_ADMIN_PASSWORD</code></td><td>本地管理员。非回环地址必填</td></tr><tr><td><code>CAIRN_VIEWER_PASSWORD</code></td><td>设置后开启 <code>viewer</code> 账号，可查全部服务和原文</td></tr><tr><td><code>CAIRN_WRITE_TOKEN</code>、<code>CAIRN_READ_TOKEN</code></td><td>可选的全局引导令牌，分别只写和 AI 只读，实例重启时加载</td></tr><tr><td><code>CAIRN_SYSLOG_TOKEN</code></td><td>Syslog 接收端代表设备使用的服务端写入令牌。未设置时尝试全局写入令牌</td></tr><tr><td><code>CAIRN_METRICS_TOKEN</code></td><td>设置后 <code>/metrics</code> 要求匹配的 Bearer 令牌，未设置时该路径公开</td></tr><tr><td><code>CAIRN_S3_ACCESS_KEY</code>、<code>CAIRN_S3_SECRET_KEY</code>、<code>CAIRN_S3_SESSION_TOKEN</code></td><td>对象存储访问密钥、秘密和可选的临时会话令牌</td></tr></tbody></table></div>
 <p>控制台密钥独立于引导令牌。使用控制台可配置服务、时间窗、有效期和每分钟速率，轮换、吊销与限额修改即时生效。引导令牌不会出现在管理列表中，变更需更新部署配置并重启。控制台会话空闲 30 分钟或累计 12 小时后过期，重启会使现有会话失效。变更部署密码后要重启进程。</p>
 <p>供人使用的 <code>human_read</code> 密钥可通过 <code>/v1/query</code> 读取授权范围内的日志，查询结果可能含敏感原文。<code>ai_read</code> 可使用该路径和 <code>/mcp</code>，响应应用脱敏规则。两者都不能登录控制台。即使开启写入脱敏，也请勿把敏感信息放进服务名、Trace ID、日志 ID、键名和路由元数据。规则无法识别所有隐私内容，启用前请用脱敏样本验证。</p>
+<h2 id="单点登录与注册">单点登录与注册</h2>
+<p>在配置文件的 <code>oidc</code> 段填写身份服务，客户端密钥用环境变量 <code>CAIRN_OIDC_CLIENT_SECRET</code> 提供。</p>
+<div class="code"><div class="code__bar"><span>json</span></div><pre tabindex="0" role="group" aria-label="json 代码">{
+  &quot;oidc&quot;: {
+    &quot;issuer&quot;: &quot;https://cognito-idp.ap-southeast-1.amazonaws.com/&lt;用户池 ID&gt;&quot;,
+    &quot;audience&quot;: &quot;&lt;应用客户端 ID&gt;&quot;,
+    &quot;client_id&quot;: &quot;&lt;应用客户端 ID&gt;&quot;,
+    &quot;redirect_url&quot;: &quot;https://logs.example.com/api/v1/login/oidc/callback&quot;,
+    &quot;signup&quot;: &quot;invite&quot;,
+    &quot;providers&quot;: [&quot;Google&quot;, &quot;SignInWithApple&quot;, &quot;COGNITO&quot;],
+    &quot;logout_url&quot;: &quot;https://&lt;域名&gt;/logout?client_id=&lt;应用客户端 ID&gt;&amp;logout_uri=https://logs.example.com/console/&quot;
+  }
+}</pre></div>
+<div class="table-wrap"><table class="table"><thead><tr><th>字段</th><th>作用</th></tr></thead><tbody><tr><td><code>signup</code></td><td>省略或 <code>off</code>：成员由管理员手工添加。<code>invite</code>：可按邮箱邀请。<code>open</code>：任何邮箱已验证的账号都能创建组织</td></tr><tr><td><code>providers</code></td><td>每项在登录页显示一个按钮，作为 <code>identity_provider</code> 传给用户池。省略时只显示一个单点登录按钮</td></tr><tr><td><code>logout_url</code></td><td>退出时同时结束身份服务的会话</td></tr></tbody></table></div>
+<p><code>open</code> 会让互联网上的任何人在本实例建组织并写入日志。开放前先确认容量、监控和账单都已就绪。</p>
 <h2 id="对象存储">对象存储</h2>
 <p>先创建专用桶和空前缀。一个前缀只允许一个活动目录。归档账号需要探测桶、读取对象元数据、分段读取、写入、条件创建与删除对象的权限。列举权限用于判定对象是否存在及重建清单。只对指定前缀授予数据权限。启用桶端加密，并为本地 WAL、SQLite、缓存及备份使用加密磁盘。</p>
 <div class="code"><div class="code__bar"><span>json</span></div><pre tabindex="0" role="group" aria-label="json 代码">{

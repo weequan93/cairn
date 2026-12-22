@@ -59,6 +59,8 @@ const messages = {
   NO_SAMPLES:'找不到可回测的日志，请先向绑定的服务或数据源写入样本。', ALREADY_EXISTS:'名称已使用，请换一个名称。', NOT_FOUND:'找不到该记录，请刷新列表。',
   ACCESS_DENIED:'存储拒绝访问，请检查凭证和权限。', NO_SUCH_BUCKET:'找不到存储桶，请检查桶名和区域。', CLOCK_SKEW:'服务器时钟与存储服务不同步。',
   DISK:'本地写入失败，请检查数据目录和 WAL 副本目录的权限及剩余空间。', OBJECT_MISSING:'归档对象缺失，请检查存储前缀并从备份恢复。',
+  SIGNUP_CLOSED:'本实例没有开放创建组织，请索取邀请。', ORGANISATION_LIMIT:'你拥有的组织数已达上限。', EMAIL_UNVERIFIED:'需要已验证的邮箱。',
+  INVITATION_INVALID:'邀请已失效，请索取新的邀请。', INVITATION_EMAIL:'这个邀请发给了另一个邮箱，请用受邀邮箱登录。',
   BINDING_IN_USE:'该范围已有启用的规则，请先停用原规则。', TIME_RANGE_REQUIRED:'请选择有效的时间范围。', INTERNAL:'操作未完成，请查看服务日志。'
 };
 export async function api(path, method='GET', body, signal) {

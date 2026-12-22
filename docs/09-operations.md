@@ -77,6 +77,32 @@ docker compose up --build
 
 供人使用的 `human_read` 密钥可通过 `/v1/query` 读取授权范围内的日志，查询结果可能含敏感原文。`ai_read` 可使用该路径和 `/mcp`，响应应用脱敏规则。两者都不能登录控制台。即使开启写入脱敏，也请勿把敏感信息放进服务名、Trace ID、日志 ID、键名和路由元数据。规则无法识别所有隐私内容，启用前请用脱敏样本验证。
 
+## 单点登录与注册
+
+在配置文件的 `oidc` 段填写身份服务，客户端密钥用环境变量 `CAIRN_OIDC_CLIENT_SECRET` 提供。
+
+```json
+{
+  "oidc": {
+    "issuer": "https://cognito-idp.ap-southeast-1.amazonaws.com/<用户池 ID>",
+    "audience": "<应用客户端 ID>",
+    "client_id": "<应用客户端 ID>",
+    "redirect_url": "https://logs.example.com/api/v1/login/oidc/callback",
+    "signup": "invite",
+    "providers": ["Google", "SignInWithApple", "COGNITO"],
+    "logout_url": "https://<域名>/logout?client_id=<应用客户端 ID>&logout_uri=https://logs.example.com/console/"
+  }
+}
+```
+
+| 字段 | 作用 |
+| --- | --- |
+| `signup` | 省略或 `off`：成员由管理员手工添加。`invite`：可按邮箱邀请。`open`：任何邮箱已验证的账号都能创建组织 |
+| `providers` | 每项在登录页显示一个按钮，作为 `identity_provider` 传给用户池。省略时只显示一个单点登录按钮 |
+| `logout_url` | 退出时同时结束身份服务的会话 |
+
+`open` 会让互联网上的任何人在本实例建组织并写入日志。开放前先确认容量、监控和账单都已就绪。
+
 ## 对象存储
 
 先创建专用桶和空前缀。一个前缀只允许一个活动目录。归档账号需要探测桶、读取对象元数据、分段读取、写入、条件创建与删除对象的权限。列举权限用于判定对象是否存在及重建清单。只对指定前缀授予数据权限。启用桶端加密，并为本地 WAL、SQLite、缓存及备份使用加密磁盘。

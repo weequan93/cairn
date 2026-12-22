@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -51,6 +52,10 @@ func (a *application) oidcStart(w http.ResponseWriter, r *http.Request) (any, er
 	if hint != "" && !validName(hint, 100) {
 		return nil, invalid("Invalid tenant")
 	}
+	provider := r.URL.Query().Get("provider")
+	if provider != "" && !slices.Contains(a.options.OIDC.Providers, provider) {
+		return nil, invalid("Unknown sign-in provider")
+	}
 	d, err := a.oidcDiscovery()
 	if err != nil {
 		return nil, failure(503, "OIDC_UNAVAILABLE", "OIDC provider discovery failed", "Check the configured issuer and network access.")
@@ -59,11 +64,14 @@ func (a *application) oidcStart(w http.ResponseWriter, r *http.Request) (any, er
 	stateValue := randomText(24)
 	state := signOIDCState(a.confirmKey, stateValue, time.Now().UTC())
 	http.SetCookie(w, &http.Cookie{Name: oidcStateCookie, Value: state + "|" + stateValue + "|" + nonce + "|" + base64.RawURLEncoding.EncodeToString([]byte(hint)), Path: "/api/v1/login/oidc", HttpOnly: true, Secure: a.options.SecureCookies, SameSite: http.SameSiteLaxMode, MaxAge: 600})
-	url, err := buildOIDCAuthorizeURL(d.AuthorizationEndpoint, a.options.OIDC.ClientID, a.options.OIDC.RedirectURL, state, nonce)
+	target, err := buildOIDCAuthorizeURL(d.AuthorizationEndpoint, a.options.OIDC.ClientID, a.options.OIDC.RedirectURL, state, nonce)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]string{"authorization_url": url}, nil
+	if provider != "" {
+		target += "&identity_provider=" + url.QueryEscape(provider)
+	}
+	return map[string]string{"authorization_url": target}, nil
 }
 
 func (a *application) oidcCallback(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -123,13 +131,26 @@ func (a *application) oidcCallback(w http.ResponseWriter, r *http.Request) (any,
 	if len(parts) == 4 {
 		hint, _ = base64.RawURLEncoding.DecodeString(parts[3])
 	}
+	email := claims.verifiedEmail()
+	if a.signup() != "" && email == "" {
+		return nil, failure(403, "EMAIL_UNVERIFIED", "A verified email is required", "Verify the address with the identity provider.")
+	}
+	if email != "" {
+		if err := a.rememberAccount(claims.Subject, email); err != nil {
+			return nil, err
+		}
+	}
 	tenant, err := a.oidcTenant(claims.Subject, claims.Tenant, string(hint))
 	if err != nil {
 		return nil, err
 	}
-	role, err := a.oidcMembershipRole(tenant, claims.Subject)
-	if err != nil {
-		return nil, err
+	// With sign-up on, an account with no organisation gets a session that can
+	// only create or join one.
+	var role string
+	if tenant != "" || a.signup() == "" {
+		if role, err = a.oidcMembershipRole(tenant, claims.Subject); err != nil {
+			return nil, err
+		}
 	}
 	p := principal{ID: claims.Subject, Type: role, TenantID: tenant, IP: ipOf(r.RemoteAddr), CSRF: randomText(32)}
 	if err := a.openSession(w, r, randomText(32), p, time.Now()); err != nil {
@@ -170,7 +191,7 @@ func (a *application) oidcTenant(subject, claim, hint string) (string, error) {
 	if hint != "" {
 		return hint, nil
 	}
-	rows, err := a.catalog.Query("SELECT m.tenant_id FROM tenant_memberships m JOIN tenants t ON t.id=m.tenant_id AND t.status='active' WHERE m.subject=? LIMIT 2", subject)
+	rows, err := a.catalog.Query("SELECT m.tenant_id FROM tenant_memberships m JOIN tenants t ON t.id=m.tenant_id AND t.status='active' WHERE m.subject=? ORDER BY m.created_at DESC,m.tenant_id LIMIT 2", subject)
 	if err != nil {
 		return "", err
 	}
@@ -183,11 +204,12 @@ func (a *application) oidcTenant(subject, claim, hint string) (string, error) {
 		}
 		found = append(found, id)
 	}
-	switch len(found) {
-	case 1:
+	switch {
+	case len(found) == 0:
+		return "", rows.Err()
+	case len(found) == 1 || a.signup() != "":
+		// The console can switch afterwards.
 		return found[0], rows.Err()
-	case 0:
-		return "tenant_default", rows.Err()
 	}
 	return "", failure(409, "OIDC_TENANT", "Choose an organisation", "Enter the organisation ID and sign in again.")
 }

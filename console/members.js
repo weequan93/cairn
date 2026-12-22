@@ -1,5 +1,5 @@
 import { $, $$, api, ico, esc, stamp, pageHead, empty, table, busy, toast, session, dialog, confirmAction,
-  onForm, alertBox, task, options, info, loadError, roleName, can } from './ui.js';
+  onForm, alertBox, task, options, info, loadError, roleName, can, copyText } from './ui.js';
 
 const roles=[
   ['owner','所有者 — 全部权限，含所有者和账单'],
@@ -23,11 +23,14 @@ export async function mount(root) {
   root.innerHTML=pageHead('成员','通过单点登录进入控制台的人，以及他们的角色。',
     (platform?'<button class="btn btn--secondary" id="new-tenant">新建组织</button>':'')+
     `<button class="btn btn--primary" id="add-member">${ico('lock')}添加成员</button>`)+
-    info('账号 ID 是登录服务中的用户标识（OIDC 的 <code>sub</code>），不一定是邮箱。请向对方或登录服务管理员确认。角色变更和移除会立即结束对方的登录。')+
+    info('可以按邮箱邀请（需开启注册），也可以直接用账号 ID（OIDC 的 <code>sub</code>）添加。角色变更和移除会立即结束对方的登录。')+
     `<section class="panel">
       <div class="panel__head"><div><h2>成员列表</h2><p>组织 ID：<code id="tenant-id"></code></p></div>
       ${platform?'<select class="select" id="tenant" aria-label="组织"></select>':''}</div>
-      <div id="members">${busy()}</div></section>`;
+      <div id="members">${busy()}</div></section>
+      <section class="panel" id="invite-panel" hidden><div class="panel__head"><div><h2>待接受的邀请</h2><p>链接 7 天内有效，只能由受邀邮箱使用。</p></div>
+      <button type="button" class="btn btn--secondary btn--sm" id="invite">按邮箱邀请</button></div><div id="invitations"></div></section>`;
+  const invitations=(await api('login/options')).signup!=='';
 
   const drawTenants=()=>{
     $('#tenant-id').textContent=tenant;
@@ -48,8 +51,8 @@ export async function mount(root) {
     $('#add-member').hidden=other()&&items.some(m=>m.role==='owner');
     if(!items.length){box.innerHTML=empty('还没有成员','添加第一位所有者后，对方才能通过单点登录进入。','','lock');return;}
     box.replaceChildren();
-    box.innerHTML=table(['账号 ID','角色','加入时间','操作'],items.map((m,i)=>`<tr data-row="${i}">
-      <td><span class="cell-main mono">${esc(m.subject)}</span>${local[m.subject]?`<span class="cell-sub">${local[m.subject]}</span>`:''}</td>
+    box.innerHTML=table(['账号','角色','加入时间','操作'],items.map((m,i)=>`<tr data-row="${i}">
+      <td><span class="cell-main mono">${esc(m.email||m.subject)}</span>${local[m.subject]?`<span class="cell-sub">${local[m.subject]}</span>`:m.email?`<span class="cell-sub mono">${esc(m.subject)}</span>`:''}</td>
       <td>${esc(roleName(m.role))}</td><td class="mono">${stamp(m.created_at)}</td>
       <td class="actions">${!changeable(m)?'<span class="muted">—</span>':'<button class="btn btn--link" data-edit>改角色</button><button class="btn btn--link is-danger" data-remove>移除</button>'}</td></tr>`).join(''));
     $$('[data-row]',box).forEach(tr=>{
@@ -78,9 +81,45 @@ export async function mount(root) {
     });
   }
 
+  async function loadInvitations(){
+    if(!invitations)return;
+    $('#invite-panel').hidden=false;
+    const box=$('#invitations');
+    let items;
+    try{({items}=await api('invitations'+query()));}
+    catch(err){loadError(box,err,loadInvitations);return;}
+    box.innerHTML=items.length?table(['邮箱','角色','到期时间','操作'],items.map((i,n)=>`<tr data-row="${n}">
+      <td class="mono">${esc(i.email)}</td><td>${esc(roleName(i.role))}</td><td class="mono">${stamp(i.expires_at)}</td>
+      <td class="actions">${!other()&&(i.role!=='owner'||can('owners'))?'<button class="btn btn--link is-danger" data-revoke>撤销</button>':'<span class="muted">—</span>'}</td></tr>`).join(''))
+      :'<p class="muted panel__body">没有待接受的邀请。</p>';
+    $$('[data-revoke]',box).forEach(b=>b.onclick=e=>task(e.currentTarget,null,async()=>{
+      const i=items[Number(b.closest('[data-row]').dataset.row)];
+      if(!await confirmAction('撤销邀请？',`发给 ${i.email} 的链接将立即失效。`,'撤销邀请'))return;
+      await api('invitations/'+encodeURIComponent(i.id),'DELETE',{confirm:true});
+      toast('邀请已撤销');await loadInvitations();
+    }));
+  }
+
+  $('#invite').onclick=()=>{
+    const allowed=other()?roles.slice(0,1):roles.filter(([id])=>id!=='owner'||can('owners'));
+    const d=dialog({title:'邀请成员',desc:'组织：'+label(),body:`<form autocomplete="off">
+      <label class="field">邮箱<input class="input" type="email" name="email" required maxlength="254"></label>
+      <label class="field">角色<select class="select" name="role">${options(allowed,other()?'owner':'viewer')}</select></label>
+      ${alertBox}<div class="modal__foot"><button data-close type="button" class="btn btn--ghost">取消</button>
+      <button class="btn btn--primary" type="submit">生成邀请链接</button></div></form>`});
+    onForm($('form',d),async data=>{
+      const {path}=await api('invitations'+query(),'POST',{email:data.email.trim(),role:data.role});
+      const link=(session.public_url||location.origin)+path;
+      d.finish();await loadInvitations();
+      const shown=dialog({title:'把链接发给对方',desc:'链接只显示这一次。Cairn 暂不代发邮件。',
+        body:`<div class="secret-box"><span>${esc(link)}</span><button type="button" class="btn btn--secondary btn--sm">复制</button></div>`});
+      $('.secret-box button',shown).onclick=e=>copyText(link,e.currentTarget);
+    });
+  };
+
   $('#add-member').onclick=()=>editor();
   if(platform){
-    $('#tenant').onchange=e=>{tenant=e.target.value;drawTenants();$('#members').innerHTML=busy();load();};
+    $('#tenant').onchange=e=>{tenant=e.target.value;drawTenants();$('#members').innerHTML=busy();load();loadInvitations();};
     $('#new-tenant').onclick=()=>{
       const d=dialog({title:'新建组织',desc:'创建后请添加它的第一位所有者。',body:`<form autocomplete="off">
         <label class="field">组织 ID<input class="input mono" name="id" required maxlength="100" autocapitalize="none" pattern="[a-z0-9_\\-]+">
@@ -96,5 +135,5 @@ export async function mount(root) {
     };
   }
   drawTenants();
-  await load();
+  await Promise.all([load(),loadInvitations()]);
 }

@@ -37,7 +37,10 @@ func (c *webClient) status(method, path string) int {
 // "platform" endpoints are closed to every organisation role.
 var endpointRoles = map[string]string{
 	"GET session": "viewer", "GET overview": "viewer", "GET services": "viewer",
-	"POST assist/filters": "viewer", "POST logs/search": "viewer", "GET logs/{id}": "viewer",
+	"POST assist/filters": "viewer",
+	"GET organizations":   "viewer", "POST organizations": "viewer",
+	"POST organizations/{id}/session": "viewer", "POST invitations/accept": "viewer",
+	"GET invitations": "admin", "POST invitations": "admin", "DELETE invitations/{id}": "admin", "POST logs/search": "viewer", "GET logs/{id}": "viewer",
 	"GET logs/{id}/payload": "viewer", "GET traces/{id}": "viewer", "POST logout": "viewer",
 
 	"POST assist/parser": "operator", "GET usage": "operator", "GET quota": "operator",
@@ -96,6 +99,9 @@ func TestEveryEndpointAgainstEveryRole(t *testing.T) {
 			// A fresh session each time: logout and the rate limit end one.
 			got := signIn(t, a, h, "tenant_default", role).status(method, path)
 			allowed := rank[role] >= rank[needed]
+			if strings.Contains(name, "organizations") && method == "POST" || name == "POST invitations/accept" {
+				continue // any account may try; sign-up and membership decide
+			}
 			if allowed && (got == 401 || got == 403) || !allowed && got != 403 {
 				t.Errorf("%s %s: status %d, allowed %v", role, name, got, allowed)
 			}

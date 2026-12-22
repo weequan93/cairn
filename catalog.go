@@ -466,6 +466,16 @@ PRAGMA user_version=16`); err != nil {
 	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS alert_rules(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', name TEXT NOT NULL, metric TEXT NOT NULL, window_minutes INTEGER NOT NULL, threshold INTEGER NOT NULL, recovery INTEGER NOT NULL DEFAULT 0, cooldown_minutes INTEGER NOT NULL DEFAULT 15, severity TEXT NOT NULL DEFAULT 'warning', enabled INTEGER NOT NULL DEFAULT 1, webhook_url TEXT NOT NULL DEFAULT '', webhook_secret TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, UNIQUE(tenant_id,name)); CREATE TABLE IF NOT EXISTS alert_events(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', rule_id TEXT NOT NULL, state TEXT NOT NULL, value INTEGER NOT NULL, occurred_at INTEGER NOT NULL, detail TEXT NOT NULL DEFAULT '', UNIQUE(tenant_id,rule_id,state,occurred_at)); CREATE INDEX IF NOT EXISTS alerts_by_tenant ON alert_rules(tenant_id,enabled); CREATE TABLE IF NOT EXISTS alert_deliveries(event_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'tenant_default', attempts INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', last_error TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL)`); err != nil {
 		return err
 	}
+	// Added without raising the schema version: an older binary ignores them.
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS users(subject TEXT PRIMARY KEY, email TEXT NOT NULL, created_at INTEGER NOT NULL, last_login_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS invitations(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id), email TEXT NOT NULL,
+ role TEXT NOT NULL CHECK(role IN ('owner','admin','operator','viewer')), token_hash TEXT NOT NULL UNIQUE, invited_by TEXT NOT NULL,
+ created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, accepted_at INTEGER NOT NULL DEFAULT 0, revoked_at INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS invitations_by_tenant ON invitations(tenant_id,expires_at);
+CREATE TABLE IF NOT EXISTS console_sessions(hash TEXT PRIMARY KEY, subject TEXT NOT NULL, role TEXT NOT NULL, tenant_id TEXT NOT NULL,
+ csrf TEXT NOT NULL, issued_at INTEGER NOT NULL, used_at INTEGER NOT NULL)`); err != nil {
+		return err
+	}
 	if os.IsNotExist(marked) {
 		if err = persist(marker, []byte("Cairn v1\n")); err != nil {
 			return err

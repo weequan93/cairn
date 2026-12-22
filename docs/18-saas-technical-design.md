@@ -7,7 +7,7 @@
 | 阶段 | 内容 | 状态(2026-12-23) |
 | --- | --- | --- |
 | 1 | 租户隔离 | 主要问题已修复;离线 `rebuild` 和全入口遍历未完成 |
-| 2 | 权限、账号与组织 | 权限已完成;单点登录和成员页已有;登录与注册未开始 |
+| 2 | 权限、账号与组织 | Cairn 侧已完成;Cognito 尚未开通和联调 |
 | 3 | 套餐、Stripe、运营后台 | 未开始 |
 | 4 | AWS 部署、备份恢复演练、监控 | 未开始 |
 
@@ -59,16 +59,18 @@ org_close                             ✓
 - 费用:第三方资料显示 Essentials 每月前 1 万活跃用户免费,之后约每人 $0.015,邮件另计。上线前按 AWS 官方价格页核对。
 - 配置沿用现有 `oidc` 段:issuer 为用户池地址,audience 和 client_id 为应用客户端 ID。
 - 登录页三个按钮,分别带 `identity_provider=Google`、`SignInWithApple`、`COGNITO` 跳转。
-- 同一邮箱多种方式:用户池注册前触发器按**已验证**邮箱关联身份。未验证邮箱绝不关联,否则可被用来接管账号。
+- 同一邮箱多种方式:用户池注册前触发器按**已验证**邮箱关联身份。未验证邮箱绝不关联,否则可被用来接管账号。 这个触发器部署在 AWS 侧,尚未编写;上线前必须完成,否则同一人换一种登录方式会成为另一个账号。
 
 ### Cairn 侧改动
 
-- 读取 `email`、`email_verified`;未验证则拒绝。
+以下已实现,用模拟身份服务测试(`signup_test.go`),尚未接真实 Cognito。
+
+- 配置 `oidc.signup`:`off`(默认,成员手工维护)、`invite`、`open`。后两种要求 `email_verified`,未验证则拒绝。
 - 新表 `users(subject, email, created_at, last_login_at)`;成员关系仍以 `subject` 为键,界面显示邮箱。
-- 新表 `invitations(id, tenant_id, email, role, token_hash, invited_by, expires_at, accepted_at, revoked_at)`。接受时要求令牌有效**且**登录邮箱一致。Apple 的"隐藏邮箱"会给出中转地址,登录页要说明需用受邀邮箱。
+- 新表 `invitations(id, tenant_id, email, role, token_hash, invited_by, expires_at, accepted_at, revoked_at)`。接受时要求令牌有效**且**登录邮箱一致。邀请链接由管理员自行发给对方,SES 开通后再代发邮件。Apple 的"隐藏邮箱"会给出中转地址,登录页要说明需用受邀邮箱。
 - 登录后:有邀请则接受;没有任何组织则进入创建组织页;多个组织则可切换。切换时签发新会话。
 - 创建组织:限速,每账号最多 3 个 Free 组织。
-- 会话目前只在内存,重启即全部登出。改为存目录库(只存会话 ID 的摘要)。
+- 单点登录会话存目录库(只存会话 ID 的摘要),重启不登出。本地密码账号的会话仍只在内存。
 - 退出时同时跳转 Cognito 的登出地址。
 
 ## 阶段 3:套餐与支付

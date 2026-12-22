@@ -11,12 +11,19 @@ func (a *application) controls(mux *http.ServeMux) {
 	a.api(mux, "GET /api/v1/login/oidc", capRead, a.oidcStart)
 	a.api(mux, "GET /api/v1/login/oidc/callback", capRead, a.oidcReturn)
 	a.api(mux, "GET /api/v1/login/options", capRead, func(http.ResponseWriter, *http.Request) (any, error) {
-		return map[string]bool{"sso": a.options.OIDC.Issuer != ""}, nil
+		return map[string]any{"sso": a.options.OIDC.Issuer != "", "providers": append([]string{}, a.options.OIDC.Providers...), "signup": a.signup()}, nil
 	})
-	a.api(mux, "POST /api/v1/logout", capRead, a.logout)
-	a.api(mux, "GET /api/v1/session", capRead, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+	a.api(mux, "POST /api/v1/logout", capAccount, a.logout)
+	a.api(mux, "GET /api/v1/session", capAccount, func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return a.sessionInfo(identity(r.Context())), nil
 	})
+	a.api(mux, "GET /api/v1/organizations", capAccount, a.organisations)
+	a.api(mux, "POST /api/v1/organizations", capAccount, a.createOrganisation)
+	a.api(mux, "POST /api/v1/organizations/{id}/session", capAccount, a.switchOrganisation)
+	a.api(mux, "POST /api/v1/invitations/accept", capAccount, a.acceptInvitation)
+	a.api(mux, "GET /api/v1/invitations", capMembers, a.invitations)
+	a.api(mux, "POST /api/v1/invitations", capMembers, a.createInvitation)
+	a.api(mux, "DELETE /api/v1/invitations/{id}", capMembers, a.revokeInvitation)
 	a.api(mux, "GET /api/v1/overview", capRead, a.overview)
 	a.api(mux, "GET /api/v1/services", capRead, a.services)
 	a.api(mux, "POST /api/v1/assist/filters", capRead, a.suggestFilters)
