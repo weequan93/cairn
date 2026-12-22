@@ -654,7 +654,8 @@ func TestMCPMissingGroupHint(t *testing.T) {
 func TestMCPTruncatedTraceAndAggregateHints(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	ctx := asPrincipal(t.Context(), principal{ID: "agent", Type: "ai_read"})
-	start := time.Now().UTC().Add(-time.Minute)
+	// Stored timestamps keep microseconds; a finer start would put e0 inside the window that ends at start.
+	start := time.Now().UTC().Add(-time.Minute).Truncate(time.Microsecond)
 	b := batch{}
 	for i := 0; i <= maxRows; i++ {
 		svc, level := "scheduler", "INFO"
