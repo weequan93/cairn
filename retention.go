@@ -4,6 +4,8 @@ import (
 	"crypto/hmac"
 	"database/sql"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"time"
@@ -32,6 +34,13 @@ func retentionSetting(tenant string) string {
 
 // retentionFor returns the policy in force for a tenant and the setting it came from.
 func (s *store) retentionFor(tenant string) (retention, string, error) {
+	sub, planned, err := loadSubscription(s.catalog, tenantOrDefault(tenant))
+	if err != nil {
+		return retention{}, "", err
+	}
+	if planned {
+		return s.plannedRetention(tenant, sub.retentionDays(time.Now()))
+	}
 	var own *retention
 	name := retentionSetting(tenant)
 	if err := s.setting(name, &own); err != nil {
@@ -50,6 +59,30 @@ func (s *store) retentionFor(tenant string) (retention, string, error) {
 		own.Overrides = map[string]int{}
 	}
 	return *own, name, nil
+}
+
+// plannedRetention is the organisation's own policy held within its plan. It
+// does not follow the operator's policy.
+func (s *store) plannedRetention(tenant string, limit int) (retention, string, error) {
+	name := retentionSetting(tenant)
+	cfg := retention{}
+	if err := s.setting(name, &cfg); err != nil {
+		return cfg, "", err
+	}
+	if cfg.Overrides == nil {
+		cfg.Overrides = map[string]int{}
+	}
+	within := func(days int) int {
+		if days == 0 || days > limit {
+			return limit
+		}
+		return days
+	}
+	cfg.Default = within(cfg.Default)
+	for service, days := range cfg.Overrides {
+		cfg.Overrides[service] = within(days)
+	}
+	return cfg, name, nil
 }
 
 func (cfg retention) days(service string) int {
@@ -174,6 +207,18 @@ func (a *application) putRetention(_ http.ResponseWriter, r *http.Request) (any,
 	a.writeMu.Lock()
 	defer a.writeMu.Unlock()
 	actor := identity(r.Context())
+	paid, planned, err := loadSubscription(a.catalog, tenantOrDefault(actor.TenantID))
+	if err != nil {
+		return nil, err
+	}
+	if planned {
+		limit := paid.effective(time.Now()).RetentionDays
+		for _, days := range append(slices.Collect(maps.Values(cfg.Overrides)), cfg.Default) {
+			if days < 1 || days > limit {
+				return nil, planRequired(fmt.Sprintf("The plan keeps logs for 1 to %d days", limit))
+			}
+		}
+	}
 	current, _, err := a.retentionFor(actor.TenantID)
 	if err != nil {
 		return nil, err

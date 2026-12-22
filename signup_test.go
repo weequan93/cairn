@@ -82,7 +82,7 @@ func TestSignUpCreatesAnOrganisation(t *testing.T) {
 	}
 	c.call("GET", "overview", nil, 200)
 	q, err := i.s.quotaFor(tenant)
-	if err != nil || q.BytesMonthly != freeBytesMonthly || q.QueriesMonthly != freeQueriesMonthly {
+	if err != nil || q.BytesMonthly != plans[0].BytesMonthly || q.QueriesMonthly != plans[0].QueriesMonthly {
 		t.Fatal("the free limits are missing", q, err)
 	}
 

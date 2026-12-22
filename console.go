@@ -28,7 +28,7 @@ func consoleFiles() fs.FS {
 	return assets
 }
 
-var consolePages = []string{"index", "sources", "logs", "keys", "parsers", "storage", "members", "compliance"}
+var consolePages = []string{"index", "sources", "logs", "keys", "parsers", "storage", "members", "plan", "compliance"}
 
 func serveConsole(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/console/")

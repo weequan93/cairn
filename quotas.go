@@ -23,6 +23,14 @@ func (s *store) quotaFor(tenant string) (tenantQuota, error) {
 	var ms int64
 	err := s.catalog.QueryRow(`SELECT tenant_id,events_monthly,bytes_monthly,queries_monthly,events_soft_percent,bytes_soft_percent,queries_soft_percent,updated_at FROM tenant_quotas WHERE tenant_id=?`, tenant).Scan(&q.TenantID, &q.EventsMonthly, &q.BytesMonthly, &q.QueriesMonthly, &q.EventsSoftPercent, &q.BytesSoftPercent, &q.QueriesSoftPercent, &ms)
 	q.UpdatedAt = time.UnixMilli(ms).UTC()
+	if err != nil {
+		return q, err
+	}
+	sub, planned, err := loadSubscription(s.catalog, tenant)
+	if planned {
+		p := sub.effective(time.Now())
+		q.EventsMonthly, q.BytesMonthly, q.QueriesMonthly = 0, p.BytesMonthly, p.QueriesMonthly
+	}
 	return q, err
 }
 
@@ -48,6 +56,13 @@ func (s *store) checkQueryQuota(tenant string) error {
 }
 
 func (s *store) checkQuota(tenant string, events, bytes int64) error {
+	sub, planned, err := loadSubscription(s.catalog, tenant)
+	if err != nil {
+		return err
+	}
+	if planned && sub.writesPaused(time.Now()) {
+		return failure(402, "PAYMENT_OVERDUE", "Writes are paused until payment succeeds", "Update the payment method on the plan page.")
+	}
 	q, err := s.quotaFor(tenant)
 	if err != nil {
 		return err
@@ -127,6 +142,11 @@ func (a *application) updateTenantQuota(_ http.ResponseWriter, r *http.Request) 
 	tenant, err := a.managedTenant(r)
 	if err != nil {
 		return nil, err
+	}
+	if _, planned, err := loadSubscription(a.catalog, tenant); err != nil {
+		return nil, err
+	} else if planned {
+		return nil, failure(409, "PLAN_MANAGED", "This organisation's limits follow its plan", "Change the plan instead.")
 	}
 	now := time.Now().UTC()
 	err = inTx(a.catalog, func(tx *sql.Tx) error {

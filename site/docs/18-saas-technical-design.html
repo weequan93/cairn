@@ -25,7 +25,7 @@
   <main id="main" class="prose"><h1 id="saas-版技术设计">SaaS 版技术设计</h1>
 <p>对应需求见 <a href="17-saas-requirements.html">SaaS 版需求</a>。扩展控制面的已有实现见<a href="14-scale-and-platform-roadmap.html">扩展平台路线</a>。</p>
 <h2 id="阶段">阶段</h2>
-<div class="table-wrap"><table class="table"><thead><tr><th>阶段</th><th>内容</th><th>状态(2026-12-23)</th></tr></thead><tbody><tr><td>1</td><td>租户隔离</td><td>主要问题已修复;离线 <code>rebuild</code> 和全入口遍历未完成</td></tr><tr><td>2</td><td>权限、账号与组织</td><td>Cairn 侧已完成;Cognito 尚未开通和联调</td></tr><tr><td>3</td><td>套餐、Stripe、运营后台</td><td>未开始</td></tr><tr><td>4</td><td>AWS 部署、备份恢复演练、监控</td><td>未开始</td></tr></tbody></table></div>
+<div class="table-wrap"><table class="table"><thead><tr><th>阶段</th><th>内容</th><th>状态(2026-12-23)</th></tr></thead><tbody><tr><td>1</td><td>租户隔离</td><td>主要问题已修复;离线 <code>rebuild</code> 和全入口遍历未完成</td></tr><tr><td>2</td><td>权限、账号与组织</td><td>Cairn 侧已完成;Cognito 尚未开通和联调</td></tr><tr><td>3</td><td>套餐、Stripe、运营后台</td><td>套餐与支付已实现,尚未对接真实 Stripe;运营后台未做</td></tr><tr><td>4</td><td>AWS 部署、备份恢复演练、监控</td><td>未开始</td></tr></tbody></table></div>
 <p>建设顺序:阶段 1 收尾 → 权限 → 登录与注册 → 套餐与支付 → 部署。每一步单独提交、单独通过测试。</p>
 <h2 id="阶段-1-租户隔离">阶段 1:租户隔离</h2>
 <p>已修复:合批与去重、留存、审计、额度与单价权限、删除、查询缓存、解析样本、合并与重写文件、会话撤销、告警地址、查询槽位。测试见 <code>tenant_*_test.go</code>、<code>webhook_test.go</code>、<code>slots_test.go</code>。</p>
@@ -57,10 +57,11 @@ org_close                             ✓</pre></div>
 <h3 id="模式">模式</h3>
 <p>固定月费订阅加硬额度,超额不计费。因此<strong>不需要 Stripe 的用量计量接口</strong>,只用订阅。</p>
 <h3 id="数据">数据</h3>
-<ul><li><code>plans</code>(代码内常量,带版本):写入字节、查询次数、最长留存、成员数、是否含告警。</li><li><code>subscriptions(tenant_id, stripe_customer_id, stripe_subscription_id, plan, status, current_period_end, past_due_since)</code>。</li><li><code>stripe_events(id, type, received_at)</code> 用于去重。</li><li>套餐生效时写入现有 <code>tenant_quotas</code>;写入和查询路径沿用现有检查。新增两项限制:留存设置不能超过套餐上限,成员数不能超过套餐上限。</li><li>额度周期:付费组织按订阅周期,Free 按自然月。现有检查按自然月,需改。</li></ul>
+<ul><li><code>plans</code>(代码内常量,<code>plans.go</code>):写入字节、查询次数、最长留存、成员数、是否含告警。</li><li><code>subscriptions(tenant_id, plan, status, stripe_customer_id, stripe_subscription_id, period_end, past_due_since, cancelling, keep_days, keep_until)</code>。只有注册创建的组织有记录,有记录才按套餐限制。</li><li><code>stripe_events(id, type, received_at)</code> 用于去重。</li><li>限额在检查时由套餐实时计算,不回写 <code>tenant_quotas</code>,因此欠费、到期等随时间变化的状态不需要定时任务。限制项:写入字节、查询次数、留存天数、成员数、告警。</li><li>额度周期:所有组织按 UTC 自然月。按订阅周期计量留作后续。</li><li>留存缩短(降级、取消、长期欠费)后,原天数再保留 7 天。</li></ul>
 <h3 id="接口">接口</h3>
 <div class="table-wrap"><table class="table"><thead><tr><th>接口</th><th>作用</th></tr></thead><tbody><tr><td><code>POST /api/v1/billing/checkout</code></td><td>所有者。创建 Stripe Checkout 会话并返回跳转地址</td></tr><tr><td><code>POST /api/v1/billing/portal</code></td><td>所有者。返回 Stripe 客户门户地址</td></tr><tr><td><code>POST /api/v1/billing/stripe</code></td><td>Stripe 回调。无会话,校验签名和时间戳,按事件编号去重</td></tr></tbody></table></div>
-<p>处理事件:<code>checkout.session.completed</code>、<code>customer.subscription.updated</code>、<code>customer.subscription.deleted</code>、<code>invoice.paid</code>、<code>invoice.payment_failed</code>。状态以回调内容重新向 Stripe 查询为准,不依赖事件到达顺序。</p>
+<p>处理事件:<code>checkout.session.completed</code>、<code>customer.subscription.created</code>、<code>customer.subscription.updated</code>、<code>customer.subscription.deleted</code>、<code>invoice.paid</code>、<code>invoice.payment_failed</code>。状态以回调内容重新向 Stripe 查询为准,不依赖事件到达顺序。</p>
+<p>价格 ID 在配置文件 <code>stripe.prices</code> 中。已知缺口:降级前只有门户自身的确认,Cairn 在降级生效后提示留存宽限;欠费提醒邮件依赖 Stripe。</p>
 <p>密钥通过 <code>CAIRN_STRIPE_SECRET_KEY</code>、<code>CAIRN_STRIPE_WEBHOOK_SECRET</code>(或 <code>_FILE</code>)提供,不写入配置文件和日志。先全部在测试模式开发。</p>
 <p>现有的按单价计费页面(<code>billing.go</code>)保留给运营方做成本核算,不向客户显示。</p>
 <h2 id="阶段-4-aws-部署">阶段 4:AWS 部署</h2>

@@ -1,0 +1,72 @@
+import { $, $$, api, ico, esc, num, bytes, stamp, pageHead, busy, task, toast, info, loadError, can } from './ui.js';
+
+const running=['active','trialing','past_due','unpaid','paused'];
+const statusNames={free:'免费',active:'生效中',trialing:'试用中',past_due:'扣款失败',unpaid:'未付款',paused:'已暂停',canceled:'已取消',incomplete:'等待付款',incomplete_expired:'付款未完成'};
+
+const usage=(label,used,limit,format)=>{
+  const share=limit?used/limit:0;
+  return `<div class="field"><span>${label}：<strong>${format(used)}</strong> / ${format(limit)}</span>
+    <div class="meter meter--${share>=1?'bad':share>=.8?'warn':'ok'}"><progress max="${limit}" value="${Math.min(used,limit)}" aria-label="${label}"></progress></div></div>`;
+};
+
+function current(p){
+  const warnings=[];
+  if(p.writes_paused)warnings.push('付款逾期超过 7 天，新日志已暂停写入；已有数据仍可查询。更新付款方式后恢复。');
+  else if(p.past_due_since)warnings.push(`${stamp(p.past_due_since)} 起扣款失败。逾期 7 天暂停写入，30 天后降为免费版。`);
+  if(p.retention_days>p.plan.retention_days)warnings.push(`历史数据暂时仍保留 ${p.retention_days} 天。宽限期结束后只保留 ${p.plan.retention_days} 天，更早的数据会被删除。`);
+  const end=p.period_end?`<p class="muted">${p.cancelling?'订阅已取消，有效期至':'当前账期至'} ${stamp(p.period_end)}</p>`:'';
+  return `<section class="panel"><div class="panel__head"><div><h2>当前套餐：${esc(p.plan.name)}</h2><p>状态：${esc(statusNames[p.status]||p.status)}。用量按自然月（UTC）计算。</p></div>
+    ${p.billed&&p.payments&&can('billing')?`<button type="button" class="btn btn--secondary btn--sm" id="portal">账单与付款方式 ${ico('external')}</button>`:''}</div>
+    <div class="panel__body">${warnings.map(w=>info(esc(w),true)).join('')}
+      ${usage('本月写入',p.used.bytes,p.plan.bytes_monthly,bytes)}
+      ${usage('本月查询',p.used.queries,p.plan.queries_monthly,num)}
+      ${usage('成员',p.used.members,p.plan.members,num)}
+      <p>日志保留：<strong>${p.retention_days} 天</strong> · 告警：<strong>${p.plan.alerts?'可用':'不含'}</strong></p>${end}</div></section>`;
+}
+
+function choices(p){
+  const subscribed=p.billed&&running.includes(p.status);
+  const offered=(plan,interval)=>(p.offers||[]).includes(plan+'_'+interval);
+  return `<div class="grid grid-3">${p.plans.map(plan=>{
+    const mine=p.plan.id===plan.id;
+    const buy=[['monthly',`按月 $${plan.price_usd}`],['yearly',`按年 $${plan.price_usd*10}`]]
+      .filter(([interval])=>!subscribed&&can('billing')&&offered(plan.id,interval))
+      .map(([interval,text],i)=>`<button type="button" class="btn btn--${i?'secondary':'primary'} btn--sm" data-plan="${plan.id}" data-interval="${interval}">${text}</button>`).join('');
+    return `<section class="panel"><div class="panel__head"><div><h2>${esc(plan.name)}</h2><p>${plan.price_usd?`$${plan.price_usd} / 月`:'免费'}</p></div>${mine?'<span class="badge badge--accent">当前</span>':''}</div>
+      <div class="panel__body"><p>每月写入 ${bytes(plan.bytes_monthly)}</p><p>每月查询 ${num(plan.queries_monthly)} 次</p><p>保留 ${plan.retention_days} 天</p>
+      <p>最多 ${plan.members} 名成员</p><p>${plan.alerts?'包含告警':'不含告警'}</p>${buy?`<div class="actions-row">${buy}</div>`:''}</div></section>`;
+  }).join('')}</div>`;
+}
+
+export async function mount(root) {
+  root.innerHTML=pageHead('套餐','本组织的套餐、用量和付款。')+'<div id="plan" class="grid">'+busy()+'</div>';
+  const box=$('#plan',root);
+  const leave=(button,path,body)=>task(button,null,async()=>{
+    const {url}=await api(path,'POST',body);
+    location.assign(url);
+  });
+  const paid=new URLSearchParams(location.search).get('checkout')==='done';
+  if(paid)history.replaceState(null,'',location.pathname);
+
+  async function load(){
+    let p;
+    try{p=await api('plan');}
+    catch(err){loadError(box,err,load);return;}
+    if(!p.managed){box.innerHTML=info('这个组织由运营方直接管理，限额和留存不按套餐计算。');return;}
+    let note;
+    if(!p.payments)note=info('本实例没有启用在线支付。需要升级请联系运营方。');
+    else if(!can('billing'))note=info('只有组织所有者可以购买或变更套餐。');
+    else if(p.billed&&running.includes(p.status))note=info('升级、降级、发票和取消都在「账单与付款方式」里完成。');
+    else note=info('付款在 Stripe 的页面完成，Cairn 不接触银行卡信息。');
+    box.innerHTML=note+current(p)+choices(p);
+    const portal=$('#portal',box);
+    if(portal)portal.onclick=()=>leave(portal,'billing/portal',{});
+    $$('[data-plan]',box).forEach(b=>b.onclick=()=>leave(b,'billing/checkout',{plan:b.dataset.plan,interval:b.dataset.interval}));
+  }
+  await load();
+  if(paid){
+    toast('付款已提交，套餐会在确认后更新');
+    // The confirmation arrives from Stripe to the server a moment later.
+    setTimeout(()=>{if(box.isConnected)load();},5000);
+  }
+}

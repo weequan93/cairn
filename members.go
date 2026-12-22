@@ -51,6 +51,10 @@ func (a *application) addMember(_ http.ResponseWriter, r *http.Request) (any, er
 	actor := identity(r.Context())
 	other := tenant != tenantOrDefault(actor.TenantID)
 	actor.TenantID = tenant // the record belongs to the tenant that changed
+	seats, err := memberLimit(a.catalog, tenant)
+	if err != nil {
+		return nil, err
+	}
 	now := time.Now().UTC()
 	var changed bool
 	err = inTx(a.catalog, func(tx *sql.Tx) error {
@@ -69,6 +73,11 @@ func (a *application) addMember(_ http.ResponseWriter, r *http.Request) (any, er
 		}
 		if !other && (oldRole == "owner" || in.Role == "owner") && !actor.can(capOwners) {
 			return forbidden()
+		}
+		if oldRole == "" {
+			if err := checkSeats(tx, tenant, seats, false); err != nil {
+				return err
+			}
 		}
 		if oldRole == "owner" && in.Role != "owner" {
 			if owners <= 1 {

@@ -471,6 +471,11 @@ PRAGMA user_version=16`); err != nil {
 CREATE TABLE IF NOT EXISTS invitations(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id), email TEXT NOT NULL,
  role TEXT NOT NULL CHECK(role IN ('owner','admin','operator','viewer')), token_hash TEXT NOT NULL UNIQUE, invited_by TEXT NOT NULL,
  created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, accepted_at INTEGER NOT NULL DEFAULT 0, revoked_at INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS subscriptions(tenant_id TEXT PRIMARY KEY REFERENCES tenants(id), plan TEXT NOT NULL, status TEXT NOT NULL,
+ stripe_customer_id TEXT NOT NULL DEFAULT '', stripe_subscription_id TEXT NOT NULL DEFAULT '', period_end INTEGER NOT NULL DEFAULT 0,
+ past_due_since INTEGER NOT NULL DEFAULT 0, cancelling INTEGER NOT NULL DEFAULT 0, keep_days INTEGER NOT NULL DEFAULT 0,
+ keep_until INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS stripe_events(id TEXT PRIMARY KEY, type TEXT NOT NULL, received_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS invitations_by_tenant ON invitations(tenant_id,expires_at);
 CREATE TABLE IF NOT EXISTS console_sessions(hash TEXT PRIMARY KEY, subject TEXT NOT NULL, role TEXT NOT NULL, tenant_id TEXT NOT NULL,
  csrf TEXT NOT NULL, issued_at INTEGER NOT NULL, used_at INTEGER NOT NULL)`); err != nil {

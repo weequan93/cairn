@@ -41,6 +41,7 @@ type appOptions struct {
 	WriteToken, ReadToken           string
 	SecureCookies                   bool
 	OIDC                            oidcConfig
+	Stripe                          stripeConfig
 }
 
 type application struct {
@@ -62,6 +63,10 @@ type application struct {
 	oidcTransport http.RoundTripper
 	// publicAlertClient serves tenants other than the operator's own.
 	publicAlertClient *http.Client
+	// stripeBase and stripeTransport replace the connection to Stripe.
+	stripeBase      string
+	stripeTransport http.RoundTripper
+	billingMu       sync.Mutex // applies payment events one at a time
 }
 
 func newApplication(s *store, o appOptions) *application {

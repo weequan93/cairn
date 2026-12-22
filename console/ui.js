@@ -61,6 +61,9 @@ const messages = {
   DISK:'本地写入失败，请检查数据目录和 WAL 副本目录的权限及剩余空间。', OBJECT_MISSING:'归档对象缺失，请检查存储前缀并从备份恢复。',
   SIGNUP_CLOSED:'本实例没有开放创建组织，请索取邀请。', ORGANISATION_LIMIT:'你拥有的组织数已达上限。', EMAIL_UNVERIFIED:'需要已验证的邮箱。',
   INVITATION_INVALID:'邀请已失效，请索取新的邀请。', INVITATION_EMAIL:'这个邀请发给了另一个邮箱，请用受邀邮箱登录。',
+  PLAN_REQUIRED:'当前套餐不支持此操作或已达上限，请到套餐页查看。', PAYMENT_OVERDUE:'付款逾期，写入已暂停。请到套餐页更新付款方式。',
+  PAYMENTS_DISABLED:'本实例没有启用在线支付，请联系运营方。', NOT_ON_A_PLAN:'这个组织由运营方直接管理。', PLAN_MANAGED:'这个组织的限额由套餐决定。',
+  ALREADY_SUBSCRIBED:'已有订阅，请在账单管理里变更。', NO_CUSTOMER:'还没有购买记录，请先选择套餐。', PAYMENT_PROVIDER:'支付服务暂时没有响应，请稍后重试。',
   BINDING_IN_USE:'该范围已有启用的规则，请先停用原规则。', TIME_RANGE_REQUIRED:'请选择有效的时间范围。', INTERNAL:'操作未完成，请查看服务日志。'
 };
 export async function api(path, method='GET', body, signal) {

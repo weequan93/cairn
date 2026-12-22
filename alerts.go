@@ -63,6 +63,9 @@ type alertEvent struct {
 }
 
 func (a *application) createAlertRule(_ http.ResponseWriter, r *http.Request) (any, error) {
+	if err := a.requireAlerts(identity(r.Context()).TenantID); err != nil {
+		return nil, err
+	}
 	var input alertRuleInput
 	if err := bodyJSON(r, &input); err != nil {
 		return nil, err
@@ -115,6 +118,9 @@ func (a *application) alertRules(_ http.ResponseWriter, r *http.Request) (any, e
 }
 
 func (a *application) updateAlertRule(_ http.ResponseWriter, r *http.Request) (any, error) {
+	if err := a.requireAlerts(identity(r.Context()).TenantID); err != nil {
+		return nil, err
+	}
 	var input alertRuleInput
 	if err := bodyJSON(r, &input); err != nil {
 		return nil, err
@@ -413,4 +419,13 @@ func (a *application) evaluateAlertHTTP(_ http.ResponseWriter, r *http.Request) 
 		return nil, err
 	}
 	return map[string]any{"state": state, "value": value, "evaluated_at": time.Now().UTC()}, nil
+}
+
+// requireAlerts refuses alert rules on a plan without them.
+func (a *application) requireAlerts(tenant string) error {
+	sub, planned, err := loadSubscription(a.catalog, tenantOrDefault(tenant))
+	if err == nil && planned && !sub.effective(time.Now()).Alerts {
+		err = planRequired("Alerts are not part of this plan")
+	}
+	return err
 }

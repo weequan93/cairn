@@ -71,6 +71,7 @@ docker compose up --build
 | `CAIRN_WRITE_TOKEN`、`CAIRN_READ_TOKEN` | 可选的全局引导令牌，分别只写和 AI 只读，实例重启时加载 |
 | `CAIRN_SYSLOG_TOKEN` | Syslog 接收端代表设备使用的服务端写入令牌。未设置时尝试全局写入令牌 |
 | `CAIRN_METRICS_TOKEN` | 设置后 `/metrics` 要求匹配的 Bearer 令牌，未设置时该路径公开 |
+| `CAIRN_STRIPE_SECRET_KEY`、`CAIRN_STRIPE_WEBHOOK_SECRET` | 在线支付的接口密钥和回调签名密钥，见「套餐与支付」 |
 | `CAIRN_S3_ACCESS_KEY`、`CAIRN_S3_SECRET_KEY`、`CAIRN_S3_SESSION_TOKEN` | 对象存储访问密钥、秘密和可选的临时会话令牌 |
 
 控制台密钥独立于引导令牌。使用控制台可配置服务、时间窗、有效期和每分钟速率，轮换、吊销与限额修改即时生效。引导令牌不会出现在管理列表中，变更需更新部署配置并重启。控制台会话空闲 30 分钟或累计 12 小时后过期，重启会使现有会话失效。变更部署密码后要重启进程。
@@ -102,6 +103,35 @@ docker compose up --build
 | `logout_url` | 退出时同时结束身份服务的会话 |
 
 `open` 会让互联网上的任何人在本实例建组织并写入日志。开放前先确认容量、监控和账单都已就绪。
+
+## 套餐与支付
+
+通过注册创建的组织按套餐管理：写入量、查询次数、留存天数、成员数和是否含告警都由套餐决定。运营方手工创建的组织不受套餐影响，继续使用自己的配额和留存设置。不配置支付时，注册的组织停留在 Free。
+
+在 Stripe 建 Team 和 Business 两个产品及其按月、按年价格，然后在配置文件中填写价格 ID，并设置 `public_url`：
+
+```json
+{
+  "public_url": "https://logs.example.com",
+  "stripe": {
+    "prices": {
+      "team_monthly": "price_…",
+      "team_yearly": "price_…",
+      "business_monthly": "price_…",
+      "business_yearly": "price_…"
+    }
+  }
+}
+```
+
+接口密钥和签名密钥用 `CAIRN_STRIPE_SECRET_KEY`、`CAIRN_STRIPE_WEBHOOK_SECRET`（或 `_FILE`）提供。先用测试模式的密钥和价格验证全流程。
+
+在 Stripe 后台还要完成两项：
+
+1. 添加回调端点 `https://logs.example.com/api/v1/billing/stripe`，订阅事件 `checkout.session.completed`、`customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`、`invoice.paid`、`invoice.payment_failed`。
+2. 开启客户门户，允许更换付款方式、在上述价格间切换和取消订阅。降级和取消设为当前周期结束时生效。扣款失败的提醒邮件也在 Stripe 设置。
+
+扣款失败 7 天后暂停写入，读取照常；30 天后按 Free 限制处理。套餐缩小导致留存变短时，旧数据再保留 7 天才删除。
 
 ## 对象存储
 

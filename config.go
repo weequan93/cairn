@@ -31,6 +31,7 @@ type configuration struct {
 	Environment    string          `json:"environment"`
 	PublicURL      string          `json:"public_url"`
 	OIDC           oidcConfig      `json:"oidc"`
+	Stripe         stripeConfig    `json:"stripe"`
 	Cert           string          `json:"tls_cert"`
 	Key            string          `json:"tls_key"`
 	Insecure       bool            `json:"allow_http"`
@@ -328,6 +329,17 @@ func (c configuration) accounts() (appOptions, string, error) {
 			return opts, "", err
 		}
 		*to = v
+	}
+	opts.Stripe = c.Stripe
+	for name, to := range map[string]*string{"STRIPE_SECRET_KEY": &opts.Stripe.SecretKey, "STRIPE_WEBHOOK_SECRET": &opts.Stripe.WebhookSecret} {
+		v, err := secret(name)
+		if err != nil {
+			return opts, "", err
+		}
+		*to = v
+	}
+	if err := checkStripe(opts.Stripe, c.PublicURL); err != nil {
+		return opts, "", err
 	}
 	var path string
 	var err error

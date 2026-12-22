@@ -7,7 +7,7 @@ const requestedPage=location.pathname.split('/').pop().replace(/\.html$/,'') || 
 const navigation=[
   ['index','layers','概览','read'],['sources','database','数据源','ingest_config'],['logs','search','日志','read'],
   ['keys','lock','密钥','ingest_config'],['parsers','filter','解析规则','ingest_config'],['storage','box','存储与留存','usage_read'],
-  ['members','lock','成员','members'],['compliance','shield','合规与审计','data_policy']
+  ['plan','bolt','套餐','usage_read'],['members','lock','成员','members'],['compliance','shield','合规与审计','data_policy']
 ];
 const brand=`<a class="brand" href="/console/" aria-label="Cairn 控制台">
   <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>

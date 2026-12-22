@@ -14,11 +14,8 @@ import (
 
 const (
 	inviteLifetime = 7 * 24 * time.Hour
-	// Every organisation is on the free plan until billing exists, so one
-	// account may only own a few.
+	// New organisations are free, so one account may only own a few.
 	maxOwnedOrganisations = 3
-	freeBytesMonthly      = 1_000_000_000
-	freeQueriesMonthly    = 1000
 )
 
 // signup reports how strangers may join: "" keeps accounts managed by hand.
@@ -140,7 +137,10 @@ func (a *application) createOrganisation(w http.ResponseWriter, r *http.Request)
 		if _, err := tx.Exec("INSERT INTO tenants(id,name,status,created_at) VALUES(?,?,'active',?)", id, name, now); err != nil {
 			return err
 		}
-		if _, err := tx.Exec("INSERT INTO tenant_quotas(tenant_id,bytes_monthly,queries_monthly,updated_at) VALUES(?,?,?,?)", id, freeBytesMonthly, freeQueriesMonthly, now); err != nil {
+		if _, err := tx.Exec("INSERT INTO tenant_quotas(tenant_id,updated_at) VALUES(?,?)", id, now); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("INSERT INTO subscriptions(tenant_id,plan,status,updated_at) VALUES(?,'free','free',?)", id, now); err != nil {
 			return err
 		}
 		if _, err := tx.Exec("INSERT INTO tenant_memberships(tenant_id,subject,role,created_at) VALUES(?,?,'owner',?)", id, p.ID, now); err != nil {
@@ -235,6 +235,10 @@ func (a *application) createInvitation(_ http.ResponseWriter, r *http.Request) (
 	if err := a.limiters.check("invite:"+tenant, 20); err != nil {
 		return nil, err
 	}
+	seats, err := memberLimit(a.catalog, tenant)
+	if err != nil {
+		return nil, err
+	}
 	token, id, now := randomText(32), newID("inv"), time.Now().UTC()
 	expires := now.Add(inviteLifetime)
 	err = inTx(a.catalog, func(tx *sql.Tx) error {
@@ -259,6 +263,9 @@ func (a *application) createInvitation(_ http.ResponseWriter, r *http.Request) (
 			args = append(args, email)
 		}
 		if _, err := tx.Exec(replace, args...); err != nil {
+			return err
+		}
+		if err := checkSeats(tx, tenant, seats, true); err != nil {
 			return err
 		}
 		if _, err := tx.Exec("INSERT INTO invitations(id,tenant_id,email,role,token_hash,invited_by,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)", id, tenant, email, in.Role, digest(token), actor.ID, now.UnixMilli(), expires.UnixMilli()); err != nil {
@@ -328,6 +335,19 @@ func (a *application) acceptInvitation(w http.ResponseWriter, r *http.Request) (
 		}
 		if email == "" || email != invited {
 			return failure(403, "INVITATION_EMAIL", "This invitation is for another email address", "Sign in with the invited email.")
+		}
+		var member int
+		if err := tx.QueryRow("SELECT count(*) FROM tenant_memberships WHERE tenant_id=? AND subject=?", tenant, p.ID).Scan(&member); err != nil {
+			return err
+		}
+		if member == 0 {
+			seats, err := memberLimit(tx, tenant)
+			if err != nil {
+				return err
+			}
+			if err := checkSeats(tx, tenant, seats, false); err != nil {
+				return err
+			}
 		}
 		// An existing member keeps their role; an invitation never changes one.
 		if _, err := tx.Exec("INSERT OR IGNORE INTO tenant_memberships(tenant_id,subject,role,created_at) VALUES(?,?,?,?)", tenant, p.ID, role, now); err != nil {

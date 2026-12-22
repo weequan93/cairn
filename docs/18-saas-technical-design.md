@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 1 | 租户隔离 | 主要问题已修复;离线 `rebuild` 和全入口遍历未完成 |
 | 2 | 权限、账号与组织 | Cairn 侧已完成;Cognito 尚未开通和联调 |
-| 3 | 套餐、Stripe、运营后台 | 未开始 |
+| 3 | 套餐、Stripe、运营后台 | 套餐与支付已实现,尚未对接真实 Stripe;运营后台未做 |
 | 4 | AWS 部署、备份恢复演练、监控 | 未开始 |
 
 建设顺序:阶段 1 收尾 → 权限 → 登录与注册 → 套餐与支付 → 部署。每一步单独提交、单独通过测试。
@@ -81,11 +81,12 @@ org_close                             ✓
 
 ### 数据
 
-- `plans`(代码内常量,带版本):写入字节、查询次数、最长留存、成员数、是否含告警。
-- `subscriptions(tenant_id, stripe_customer_id, stripe_subscription_id, plan, status, current_period_end, past_due_since)`。
+- `plans`(代码内常量,`plans.go`):写入字节、查询次数、最长留存、成员数、是否含告警。
+- `subscriptions(tenant_id, plan, status, stripe_customer_id, stripe_subscription_id, period_end, past_due_since, cancelling, keep_days, keep_until)`。只有注册创建的组织有记录,有记录才按套餐限制。
 - `stripe_events(id, type, received_at)` 用于去重。
-- 套餐生效时写入现有 `tenant_quotas`;写入和查询路径沿用现有检查。新增两项限制:留存设置不能超过套餐上限,成员数不能超过套餐上限。
-- 额度周期:付费组织按订阅周期,Free 按自然月。现有检查按自然月,需改。
+- 限额在检查时由套餐实时计算,不回写 `tenant_quotas`,因此欠费、到期等随时间变化的状态不需要定时任务。限制项:写入字节、查询次数、留存天数、成员数、告警。
+- 额度周期:所有组织按 UTC 自然月。按订阅周期计量留作后续。
+- 留存缩短(降级、取消、长期欠费)后,原天数再保留 7 天。
 
 ### 接口
 
@@ -95,7 +96,9 @@ org_close                             ✓
 | `POST /api/v1/billing/portal` | 所有者。返回 Stripe 客户门户地址 |
 | `POST /api/v1/billing/stripe` | Stripe 回调。无会话,校验签名和时间戳,按事件编号去重 |
 
-处理事件:`checkout.session.completed`、`customer.subscription.updated`、`customer.subscription.deleted`、`invoice.paid`、`invoice.payment_failed`。状态以回调内容重新向 Stripe 查询为准,不依赖事件到达顺序。
+处理事件:`checkout.session.completed`、`customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`、`invoice.paid`、`invoice.payment_failed`。状态以回调内容重新向 Stripe 查询为准,不依赖事件到达顺序。
+
+价格 ID 在配置文件 `stripe.prices` 中。已知缺口:降级前只有门户自身的确认,Cairn 在降级生效后提示留存宽限;欠费提醒邮件依赖 Stripe。
 
 密钥通过 `CAIRN_STRIPE_SECRET_KEY`、`CAIRN_STRIPE_WEBHOOK_SECRET`(或 `_FILE`)提供,不写入配置文件和日志。先全部在测试模式开发。
 

@@ -196,6 +196,10 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `GET /alerts`、`POST /alerts` | 按当前租户列出或创建指标告警。创建时可传 `webhook_url` 与 `webhook_secret`，密钥只写入服务端，不会出现在响应中。默认租户（运营方）可用 HTTPS 或本机 HTTP 地址；其他租户只能用公网 HTTPS，连接时还会校验解析出的地址，且不经过代理 |
 | `PUT /alerts/{id}` | 更新规则名称、指标、窗口、阈值、恢复值、冷却、级别、`enabled` 和 Webhook。省略 Webhook 字段时保留原配置，传 `clear_webhook:true` 可显式清除地址和密钥。省略 `webhook_secret` 且地址不变时保留原密钥 |
 | `DELETE /alerts/{id}` | 提交 `{"confirm":true}` 删除当前租户的规则并写入审计 |
+| `GET /plan` | 本组织的套餐、订阅状态、当前生效限额和本月用量。`managed` 为 `false` 表示由运营方直接管理 |
+| `POST /billing/checkout` | 仅所有者。提交 `{"plan":"team","interval":"monthly"}`，返回 Stripe 付款页 `url`。已有订阅时返回 409 `ALREADY_SUBSCRIBED` |
+| `POST /billing/portal` | 仅所有者。返回 Stripe 客户门户 `url`，用于变更套餐、付款方式和取消 |
+| `POST /billing/stripe` | Stripe 回调，免登录，校验 `Stripe-Signature`，同一事件只处理一次 |
 | `GET /login/options` | 免登录。返回是否启用单点登录、可选的 `providers` 和注册方式 `signup` |
 | `GET /organizations`、`POST /organizations` | 任何已登录账号。列出自己的组织;`signup` 为 `open` 时可创建组织(每个账号最多拥有 3 个),并切换到新组织 |
 | `POST /organizations/{id}/session` | 切换到自己所属的另一个组织,返回新会话 |
@@ -245,5 +249,7 @@ JSON 错误包含 `code`、`message` 和 `hint`。MCP 工具错误在 `isError` 
 平台管理员可以使用 `GET /api/v1/billing?month=YYYY-MM` 获取 JSON 账单，也可以使用 `GET /api/v1/billing/export?month=YYYY-MM` 下载 CSV。两种响应默认针对当前会话租户,可用 `?tenant=` 指定其他租户,按其不可变用量事件，按该月的租户价格版本计算金额。CSV 含有 `tenant_id`、月份、指标、数量、单价和金额列，并附带 `TOTAL` 行。
 
 `/storage`、`/storage/test`、`PUT /storage/price`、`PUT /quota` 、`GET /billing`、`GET /billing/export` 和 `PUT /billing/prices` 仅限平台管理员。平台管理员可在配额、账单和账单单价请求上加 `?tenant=<租户 ID>` 指定目标组织。对其他组织,平台管理员只能查看成员列表,并在该组织没有所有者时指定第一位所有者。
+
+按套餐管理的组织，超出套餐范围的操作返回 `402` 和 `PLAN_REQUIRED`（成员席位、告警、留存天数）；付款逾期超过 7 天时写入返回 `402` 和 `PAYMENT_OVERDUE`。这类组织的配额由套餐决定，`PUT /quota` 返回 `409` 和 `PLAN_MANAGED`。
 
 租户配额通过 `GET /api/v1/quota` 查看，`PUT /api/v1/quota` 更新。`events_monthly`、`bytes_monthly` 和 `queries_monthly` 为零表示不设限。`events_soft_percent`、`bytes_soft_percent` 和 `queries_soft_percent` 默认为 80，达到相应比例时生成租户范围的 `quota_soft_limit` 告警事件，每个 UTC 月份和指标只生成一次。查询达到 `queries_monthly` 后返回 `429` 和 `QUOTA_QUERIES`，写入达到事件或字节硬限额后分别返回 `QUOTA_EVENTS` 或 `QUOTA_BYTES`。
