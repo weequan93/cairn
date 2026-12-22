@@ -26,7 +26,7 @@ func (c *resultCache) clear() {
 	c.mu.Unlock()
 }
 func resultKey(sc scan, p principal, method string, input any) string {
-	raw, _ := json.Marshal([]any{sc.revision, p.ID, p.Type, p.Services, p.Since, method, input})
+	raw, _ := json.Marshal([]any{sc.revision, tenantOrDefault(p.TenantID), p.ID, p.Type, p.Services, p.Since, method, input})
 	return digest(string(raw))
 }
 func (s *store) cached(key string) (any, bool) {

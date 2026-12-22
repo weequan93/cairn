@@ -4,14 +4,25 @@ const root=$('#root');
 const requestedPage=location.pathname.split('/').pop().replace(/\.html$/,'') || 'index';
 const navigation=[
   ['index','layers','概览'],['sources','database','数据源'],['logs','search','日志'],
-  ['keys','lock','密钥'],['parsers','filter','解析规则'],['storage','box','存储与留存'],['compliance','shield','合规与审计']
+  ['keys','lock','密钥'],['parsers','filter','解析规则'],['storage','box','存储与留存'],['members','lock','成员'],['compliance','shield','合规与审计']
 ];
 const brand=`<a class="brand" href="/console/" aria-label="Cairn 控制台">
   <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>
   Cairn<span class="brand__cn">控制台</span></a>`;
 const theme=`<button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题">${ico('sun','icon-sun')}${ico('moon','icon-moon')}</button>`;
 
+// Why the identity provider's sign-in did not end in the console.
+const ssoErrors={
+  FORBIDDEN:'这个账号还没有访问权限。请联系管理员把你加入组织，并确认组织 ID。',
+  OIDC_TENANT:'你的账号属于多个组织。请填写组织 ID 后重试。',
+  TENANT_NOT_FOUND:'没有找到这个组织。请检查组织 ID。',
+  TENANT_SUSPENDED:'这个组织已暂停使用。请联系管理员。',
+  RATE_LIMITED:'尝试次数过多。请稍后再试。'
+};
+
 function login(){
+  const failed=new URLSearchParams(location.search).get('sso_error');
+  if(failed)history.replaceState(null,'',location.pathname);
   document.title='登录 · Cairn 控制台';
   root.innerHTML=`<main class="login" id="main">
    <div class="login-top">${brand}${theme}</div>
@@ -19,13 +30,19 @@ function login(){
     <div class="login-card panel">
      <div class="login-intro">
       <span class="login-symbol">${ico('lock')}</span>
-      <h1>登录控制台</h1><p>使用此 Cairn 实例的本地账号。</p>
+      <h1>登录控制台</h1><p id="login-hint">使用此 Cairn 实例的本地账号。</p>
      </div>
+     <p class="error-note" role="alert" id="sso-error" ${failed?'':'hidden'}>${failed?esc(ssoErrors[failed]||'单点登录没有完成，请重试。'):''}</p>
      <form class="flow" id="login">
       <label class="field">账号<input class="input" name="username" autocomplete="username" required value="admin" autocapitalize="none"></label>
       <label class="field">密码<input class="input" type="password" name="password" autocomplete="current-password" required placeholder="输入密码"></label>
       ${alertBox}
       <button class="btn btn--primary" type="submit">登录 ${ico('arrow')}</button>
+     </form>
+     <form class="flow login-sso" id="sso" hidden>
+      <label class="field">组织 ID（可选）<input class="input" name="tenant" autocomplete="organization" autocapitalize="none" maxlength="100"></label>
+      ${alertBox}
+      <button class="btn btn--secondary" type="submit">使用单点登录</button>
      </form>
      <details class="login-help"><summary>首次登录</summary>
       <p>本机首次启动时，管理员密码保存在数据目录的 <code>admin.password</code> 文件中。若部署时已指定密码，请使用部署者提供的密码。</p>
@@ -39,6 +56,15 @@ function login(){
     $('#login').reset();
     await shell();
   });
+  onForm($('#sso'),async data=>{
+    const {authorization_url}=await api('login/oidc?tenant='+encodeURIComponent(data.tenant.trim()));
+    location.assign(authorization_url);
+  });
+  api('login/options').then(options=>{
+    if(!options.sso||!$('#sso'))return;
+    $('#sso').hidden=false;
+    $('#login-hint').textContent='使用本地账号，或组织的单点登录。';
+  }).catch(()=>{}); // the local form still works without it
   $('[name=password]').focus({preventScroll:true});
 }
 

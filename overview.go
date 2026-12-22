@@ -153,8 +153,8 @@ func (a *application) overview(_ http.ResponseWriter, r *http.Request) (any, err
 		return nil, err
 	}
 	out := map[string]any{"trend": series, "per24h": count, "errors24h": errors, "sources": src, "source_count": total, "online": online, "usage": usage}
-	if identity(r.Context()).Type == "admin" {
-		records, err := a.auditPage(nil, 5, 1<<63-1)
+	if canManage(identity(r.Context()).Type) {
+		records, err := a.auditPage(r, 5, 1<<63-1)
 		if err != nil {
 			return nil, err
 		}

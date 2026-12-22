@@ -10,6 +10,10 @@ For a local cost estimate, pass a JSON rate file to `python3 scripts/cost_baseli
 
 **Upgrading to 0.2.3** forwards the SQLite catalog through the current schema migrations, including tenant-scoped traffic, parser traffic, and key-usage tables. Stop the previous server, use its binary to back up and verify the data, and retain the old configuration and password file separately. A rollback needs the previous binary and a matching pre-upgrade backup. See the [upgrade guide](docs/09-operations.md).
 
+## Develop
+
+`make dev` runs the server with the console read from your checkout: edit files under `console/` or `site/assets/` and refresh the browser. Changes to Go code need a restart. It uses your Go toolchain if there is one, otherwise Docker, and keeps its data apart from `data/`.
+
 ## Run locally
 
 If you have a prebuilt archive, unpack it and run `./cairn` from that directory. For a local release build, `make package` writes a native archive and SHA-256 checksum under `dist/`. Use `make package-linux` with Docker to package the Linux build for the Docker host’s architecture. Each archive includes the console, guides, integration templates, SDKs, examples and third-party notices. `make package-test` extracts the native build and verifies its checksum, contents, first run and recovery. The Linux executable requires a compatible glibc and libstdc++ runtime (built on Debian 13).

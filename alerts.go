@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"time"
 )
 
@@ -75,10 +74,8 @@ func (a *application) createAlertRule(_ http.ResponseWriter, r *http.Request) (a
 		return nil, invalid("Invalid alert severity")
 	}
 	if input.WebhookURL != "" {
-		u, err := url.Parse(input.WebhookURL)
-		loopback := u != nil && u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost")
-		if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Scheme != "https" && !loopback || input.WebhookSecret == "" {
-			return nil, invalid("Webhook URL must be HTTPS or loopback HTTP and require a secret")
+		if err := checkWebhook(identity(r.Context()).TenantID, input.WebhookURL, input.WebhookSecret); err != nil {
+			return nil, err
 		}
 	}
 	in := alertRule{Name: input.Name, Metric: input.Metric, WindowMinutes: input.WindowMinutes, Threshold: input.Threshold, Recovery: input.Recovery, CooldownMinutes: input.CooldownMinutes, Severity: input.Severity, WebhookURL: input.WebhookURL, WebhookSecret: input.WebhookSecret}
@@ -150,10 +147,8 @@ func (a *application) updateAlertRule(_ http.ResponseWriter, r *http.Request) (a
 		return nil, invalid("Invalid alert severity")
 	}
 	if input.WebhookURL != "" {
-		u, err := url.Parse(input.WebhookURL)
-		loopback := u != nil && u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost")
-		if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Scheme != "https" && !loopback || input.WebhookSecret == "" {
-			return nil, invalid("Webhook URL must be HTTPS or loopback HTTP and require a secret")
+		if err := checkWebhook(identity(r.Context()).TenantID, input.WebhookURL, input.WebhookSecret); err != nil {
+			return nil, err
 		}
 	}
 	updated := alertRule{ID: id, Name: input.Name, Metric: input.Metric, WindowMinutes: input.WindowMinutes, Threshold: input.Threshold, Recovery: input.Recovery, CooldownMinutes: input.CooldownMinutes, Severity: input.Severity, WebhookURL: input.WebhookURL, WebhookSecret: input.WebhookSecret, Enabled: enabled != 0, CreatedAt: time.UnixMilli(createdAt).UTC()}
@@ -345,6 +340,10 @@ func (a *application) deliverAlertContext(ctx context.Context, eventID, tenant, 
 	var priorAttempts int
 	_ = a.catalog.QueryRow("SELECT attempts FROM alert_deliveries WHERE event_id=? AND tenant_id=?", eventID, tenant).Scan(&priorAttempts)
 	start := priorAttempts + 1
+	client := a.alertClient
+	if !ownTenant(tenant) {
+		client = a.publicAlertClient
+	}
 	for attempt := start; attempt < start+3 && attempt <= 9; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -353,7 +352,7 @@ func (a *application) deliverAlertContext(ctx context.Context, eventID, tenant, 
 		if reqErr == nil {
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("X-Cairn-Signature", "sha256="+signature)
-			resp, callErr := a.alertClient.Do(req)
+			resp, callErr := client.Do(req)
 			if callErr == nil {
 				resp.Body.Close()
 				if resp.StatusCode >= 200 && resp.StatusCode < 300 {
@@ -363,6 +362,10 @@ func (a *application) deliverAlertContext(ctx context.Context, eventID, tenant, 
 				lastErr = fmt.Sprintf("webhook status %d", resp.StatusCode)
 			} else {
 				lastErr = callErr.Error()
+				if !ownTenant(tenant) {
+					// Connection errors name resolved addresses; tenants see none of that.
+					lastErr = "webhook could not be reached"
+				}
 			}
 		} else {
 			lastErr = reqErr.Error()

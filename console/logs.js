@@ -144,7 +144,6 @@ function choices(group,values,active,limit,run){
 export async function mount(root) {
   const {services}=await api('services');
   root.innerHTML=pageHead('日志','搜索消息和属性，打开任意一条日志查看详情。',`
-    <select id="views" class="select" aria-label="已保存视图"></select>
     <button id="save" class="btn btn--secondary">${ico('check')}保存视图</button>
     <button id="ask" class="btn btn--secondary">${ico('sparkle')}用自然语言提问</button>`)+
    `<section class="panel log-panel">
@@ -171,14 +170,14 @@ export async function mount(root) {
     <section id="results" aria-label="检索结果">${busy()}</section></section>`;
   const form=$('#query'),result=$('#results'),alert=$('[role=alert]',form);
   const stack=[];
-  let current,controller;
+  let current,controller,views;
   async function search(cursor='',reuse=false){
     controller?.abort();
     controller=new AbortController();
     const {signal}=controller;
     alert.hidden=true;
     try{
-      if(!reuse)current=request(readState());
+      if(!reuse){const state=readState();current=request(state);views.mark(state);}
       result.innerHTML=busy();result.setAttribute('aria-busy','true');
       const q={...current,cursor};
       const data=await api('logs/search','POST',q,signal);
@@ -239,7 +238,7 @@ export async function mount(root) {
   };
   $('#clear').onclick=()=>apply({range:'24h'});
   $('#ask').onclick=()=>natural(services,apply);
-  savedViews(readState,apply);
+  views=savedViews(readState,apply);
   const params=new URLSearchParams(location.search),filters=[];
   if(params.get('source'))filters.push({field:'attributes.cairn.source_id',op:'=',value:params.get('source')});
   if(params.get('parser'))filters.push({field:'attributes.cairn.parser_id',op:'=',value:params.get('parser')});

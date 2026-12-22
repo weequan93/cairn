@@ -216,7 +216,7 @@ func (s *store) rewriteLarge(ctx context.Context, files []part, groupLimit int64
 	stage := s.path(".stage-" + id)
 	p := part{Service: files[0].Service, Tenant: files[0].Tenant, ReceivedAt: files[0].ReceivedAt}
 	for _, input := range files {
-		if input.Service != p.Service || !input.Start.Truncate(time.Hour).Equal(files[0].Start.Truncate(time.Hour)) {
+		if tenantOrDefault(input.Tenant) != tenantOrDefault(p.Tenant) || input.Service != p.Service || !input.Start.Truncate(time.Hour).Equal(files[0].Start.Truncate(time.Hour)) {
 			return errors.New("mixed partition in archive merge")
 		}
 		p.ReceivedAt = min(p.ReceivedAt, input.ReceivedAt)
@@ -345,7 +345,7 @@ func (s *store) compactLarge(ctx context.Context, minimum int) (bool, error) {
 			p.Rows >= maxArchiveRows || len(s.hidden[p.Path]) != 0 || (minimum > 2 && !p.Start.Before(now)) {
 			continue
 		}
-		key := p.Service + "\x00" + p.Start.UTC().Format("2006010215")
+		key := tenantOrDefault(p.Tenant) + "\x00" + p.Service + "\x00" + p.Start.UTC().Format("2006010215")
 		group := current[key]
 		if group == nil || len(group.files) >= 64 || p.Rows+group.rows > maxArchiveRows ||
 			group.raw+p.RawBytes > maxArchiveRaw || group.stored >= targetArchiveBytes ||

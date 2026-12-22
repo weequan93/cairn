@@ -1,6 +1,7 @@
 /.tools/
 /cairn
 /data/
+/data-dev/
 __pycache__/
 *.py[cod]
 *.egg-info/

@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"embed"
+	"io/fs"
 	"mime"
 	"net/http"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -17,7 +19,16 @@ import (
 //go:embed site/assets/fonts site/assets/css/fonts.css
 var assets embed.FS
 
-var consolePages = []string{"index", "sources", "logs", "keys", "parsers", "storage", "compliance"}
+// consoleFiles is the embedded console, or the checkout named by CAIRN_CONSOLE_DEV
+// so that interface changes appear on refresh without rebuilding.
+func consoleFiles() fs.FS {
+	if dir := os.Getenv("CAIRN_CONSOLE_DEV"); dir != "" {
+		return os.DirFS(dir)
+	}
+	return assets
+}
+
+var consolePages = []string{"index", "sources", "logs", "keys", "parsers", "storage", "members", "compliance"}
 
 func serveConsole(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/console/")
@@ -33,7 +44,7 @@ func serveConsole(w http.ResponseWriter, r *http.Request) {
 	default:
 		name = "console/" + name
 	}
-	data, err := assets.ReadFile(name)
+	data, err := fs.ReadFile(consoleFiles(), name)
 	if err != nil {
 		http.NotFound(w, r)
 		return

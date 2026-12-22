@@ -9,7 +9,10 @@ import (
 func (a *application) controls(mux *http.ServeMux) {
 	a.api(mux, "POST /api/v1/login", false, a.login)
 	a.api(mux, "GET /api/v1/login/oidc", false, a.oidcStart)
-	a.api(mux, "GET /api/v1/login/oidc/callback", false, a.oidcCallback)
+	a.api(mux, "GET /api/v1/login/oidc/callback", false, a.oidcReturn)
+	a.api(mux, "GET /api/v1/login/options", false, func(http.ResponseWriter, *http.Request) (any, error) {
+		return map[string]bool{"sso": a.options.OIDC.Issuer != ""}, nil
+	})
 	a.api(mux, "POST /api/v1/logout", false, a.logout)
 	a.api(mux, "GET /api/v1/session", false, func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return a.sessionInfo(identity(r.Context())), nil
@@ -29,10 +32,10 @@ func (a *application) controls(mux *http.ServeMux) {
 	a.api(mux, "GET /api/v1/deletions/{id}", true, a.deletions)
 	a.api(mux, "GET /api/v1/usage", true, a.usageInfo)
 	a.api(mux, "GET /api/v1/quota", true, a.tenantQuota)
-	a.api(mux, "PUT /api/v1/quota", true, a.updateTenantQuota)
+	a.api(mux, "PUT /api/v1/quota", true, platformOnly(a.updateTenantQuota))
 	a.api(mux, "GET /api/v1/billing", true, a.billing)
 	a.api(mux, "GET /api/v1/billing/export", true, a.billingCSV)
-	a.api(mux, "PUT /api/v1/billing/prices", true, a.updateBillingPrice)
+	a.api(mux, "PUT /api/v1/billing/prices", true, platformOnly(a.updateBillingPrice))
 	a.api(mux, "GET /api/v1/members", true, a.members)
 	a.api(mux, "PUT /api/v1/members/{subject}", true, a.addMember)
 	a.api(mux, "DELETE /api/v1/members/{subject}", true, a.removeMember)
@@ -45,7 +48,7 @@ func (a *application) controls(mux *http.ServeMux) {
 	a.api(mux, "DELETE /api/v1/alerts/{id}", true, a.deleteAlertRule)
 	a.api(mux, "GET /api/v1/alerts/events", true, a.alertEvents)
 	a.api(mux, "POST /api/v1/alerts/{id}/evaluate", true, a.evaluateAlertHTTP)
-	a.api(mux, "GET /api/v1/storage", true, a.storageInfo)
+	a.api(mux, "GET /api/v1/storage", true, platformOnly(a.storageInfo))
 	a.api(mux, "POST /api/v1/parsers/detect", true, a.parserDetect)
 	a.api(mux, "POST /api/v1/parsers/preview", true, a.parserPreview)
 	a.api(mux, "GET /api/v1/parsers", true, a.parsers)
@@ -57,8 +60,8 @@ func (a *application) controls(mux *http.ServeMux) {
 	a.api(mux, "POST /api/v1/parsers/{id}/backtest", true, a.backtest)
 	a.api(mux, "POST /api/v1/parsers/{id}/reparse", true, a.reparse)
 	a.api(mux, "POST /api/v1/parsers/{id}/{action}", true, a.changeParser)
-	a.api(mux, "POST /api/v1/storage/test", true, a.testStorage)
-	a.api(mux, "PUT /api/v1/storage/price", true, a.updatePrice)
+	a.api(mux, "POST /api/v1/storage/test", true, platformOnly(a.testStorage))
+	a.api(mux, "PUT /api/v1/storage/price", true, platformOnly(a.updatePrice))
 	a.api(mux, "GET /api/v1/retention", true, a.getRetention)
 	a.api(mux, "PUT /api/v1/retention", true, a.putRetention)
 	a.api(mux, "GET /api/v1/sources", true, a.sources)
@@ -98,7 +101,7 @@ func (s *store) bindBatch(b *batch, p principal) error {
 	if err != nil {
 		return err
 	}
-	policy, err := s.retentionPolicy()
+	policy, _, err := s.retentionFor(p.TenantID)
 	if err != nil {
 		return err
 	}

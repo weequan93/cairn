@@ -1,0 +1,95 @@
+import { $, $$, api, ico, esc, stamp, pageHead, empty, table, busy, toast, session, dialog, confirmAction,
+  onForm, alertBox, task, options, info, loadError, roleName } from './ui.js';
+
+const roles=[
+  ['owner','所有者 — 全部管理权限'],
+  ['admin','管理员 — 全部管理权限'],
+  ['operator','操作员 — 目前与只读用户相同'],
+  ['viewer','只读用户 — 查看概览和检索日志']
+];
+const local={admin:'本地管理员账号',viewer:'本地只读账号'};
+
+export async function mount(root) {
+  // Only the platform administrator sees, and switches between, other tenants.
+  const platform=Boolean(session.platform_admin);
+  let tenants=platform?(await api('tenants')).items:[];
+  let tenant=session.tenant_id;
+  const query=()=>tenant===session.tenant_id?'':'?tenant='+encodeURIComponent(tenant);
+  const label=()=>tenants.find(t=>t.id===tenant)?.name||tenant;
+
+  root.innerHTML=pageHead('成员','通过单点登录进入控制台的人，以及他们的角色。',
+    (platform?'<button class="btn btn--secondary" id="new-tenant">新建组织</button>':'')+
+    `<button class="btn btn--primary" id="add-member">${ico('lock')}添加成员</button>`)+
+    info('账号 ID 是登录服务中的用户标识（OIDC 的 <code>sub</code>），不一定是邮箱。请向对方或登录服务管理员确认。角色变更和移除会立即结束对方的登录。')+
+    `<section class="panel">
+      <div class="panel__head"><div><h2>成员列表</h2><p>组织 ID：<code id="tenant-id"></code></p></div>
+      ${platform?'<select class="select" id="tenant" aria-label="组织"></select>':''}</div>
+      <div id="members">${busy()}</div></section>`;
+
+  const drawTenants=()=>{
+    $('#tenant-id').textContent=tenant;
+    if(platform)$('#tenant').innerHTML=options(tenants.map(t=>[t.id,t.name+(t.status==='active'?'':'（已暂停）')]),tenant);
+  };
+
+  async function load(){
+    const box=$('#members'),asked=tenant;
+    let items;
+    try{({items}=await api('members'+query()));}
+    catch(err){
+      // Changing your own role ends your session.
+      if(err.status===401){location.replace('/console/');return;}
+      loadError(box,err,load);return;
+    }
+    if(asked!==tenant)return;
+    if(!items.length){box.innerHTML=empty('还没有成员','添加第一位所有者后，对方才能通过单点登录进入。','','lock');return;}
+    box.replaceChildren();
+    box.innerHTML=table(['账号 ID','角色','加入时间','操作'],items.map((m,i)=>`<tr data-row="${i}">
+      <td><span class="cell-main mono">${esc(m.subject)}</span>${local[m.subject]?`<span class="cell-sub">${local[m.subject]}</span>`:''}</td>
+      <td>${esc(roleName(m.role))}</td><td class="mono">${stamp(m.created_at)}</td>
+      <td class="actions">${local[m.subject]?'<span class="muted">—</span>':'<button class="btn btn--link" data-edit>改角色</button><button class="btn btn--link is-danger" data-remove>移除</button>'}</td></tr>`).join(''));
+    $$('[data-row]',box).forEach(tr=>{
+      const m=items[Number(tr.dataset.row)];
+      const edit=$('[data-edit]',tr),remove=$('[data-remove]',tr);
+      if(edit)edit.onclick=()=>editor(m);
+      if(remove)remove.onclick=e=>task(e.currentTarget,null,async()=>{
+        if(!await confirmAction('移除成员？',`「${m.subject}」将无法再访问「${label()}」，当前登录立即结束。`,'移除成员'))return;
+        await api('members/'+encodeURIComponent(m.subject)+query(),'DELETE',{confirm:true});
+        toast('成员已移除');await load();
+      });
+    });
+  }
+
+  function editor(member){
+    const d=dialog({title:member?'修改角色':'添加成员',desc:'组织：'+label(),body:`<form autocomplete="off">
+      <label class="field">账号 ID<input class="input mono" name="subject" required maxlength="200" autocapitalize="none" value="${esc(member?.subject||'')}" ${member?'readonly':''}></label>
+      <label class="field">角色<select class="select" name="role">${options(roles,member?.role||(tenant===session.tenant_id?'viewer':'owner'))}</select></label>
+      ${alertBox}<div class="modal__foot"><button data-close type="button" class="btn btn--ghost">取消</button>
+      <button class="btn btn--primary" type="submit">保存</button></div></form>`});
+    onForm($('form',d),async data=>{
+      const subject=data.subject.trim();
+      if(local[subject])throw new Error('admin 和 viewer 是本地账号的名称，单点登录不接受。');
+      await api('members/'+encodeURIComponent(subject)+query(),'PUT',{subject,role:data.role});
+      d.finish();toast(member?'角色已更新':'成员已添加');await load();
+    });
+  }
+
+  $('#add-member').onclick=()=>editor();
+  if(platform){
+    $('#tenant').onchange=e=>{tenant=e.target.value;drawTenants();$('#members').innerHTML=busy();load();};
+    $('#new-tenant').onclick=()=>{
+      const d=dialog({title:'新建组织',desc:'创建后请添加它的第一位所有者。',body:`<form autocomplete="off">
+        <label class="field">组织 ID<input class="input mono" name="id" required maxlength="100" autocapitalize="none" pattern="[a-z0-9_\\-]+">
+        <span class="field__hint">小写字母、数字、下划线和连字符。登录时填写，创建后不能修改。</span></label>
+        <label class="field">名称<input class="input" name="name" required maxlength="200"></label>
+        ${alertBox}<div class="modal__foot"><button data-close type="button" class="btn btn--ghost">取消</button>
+        <button class="btn btn--primary" type="submit">创建组织</button></div></form>`});
+      onForm($('form',d),async data=>{
+        const created=await api('tenants','POST',{id:data.id,name:data.name.trim(),status:'active'});
+        tenants=(await api('tenants')).items;tenant=created.id;
+        d.finish();toast('组织已创建');drawTenants();await load();
+      });
+    };
+  }
+  drawTenants();
+  await load();
+}

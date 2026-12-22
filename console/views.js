@@ -43,15 +43,38 @@ export function natural(services,apply){
 
 export function savedViews(read,apply){
   const storageKey=JSON.stringify(['cairn.views.v1',session.project,session.environment,session.role]);
-  const select=$('#views');
   let saved=[];
   try{
     const value=JSON.parse(localStorage.getItem(storageKey)||'[]');
     if(Array.isArray(value))saved=value.filter(v=>v&&typeof v.name==='string'&&v.state&&Array.isArray(v.state.filters)).slice(0,50);
   }catch{}
+  const box=document.createElement('section');
+  box.className='side-views';box.setAttribute('aria-label','已保存视图');
+  $('.side-nav').after(box);
+  let shown='';
+  // What a view will search for, so it can be told apart without opening it.
+  const summary=s=>[
+    s.range==='custom'?'自定义时间':'最近 '+(ranges.find(r=>r[0]===s.range)||ranges[2])[1],
+    ...(s.levels||[s.level]),...(s.services||[s.service]),s.q?'“'+s.q+'”':'',
+    ...s.filters.map(f=>f.field.replace(/^attributes\./,'')+' '+f.op+' '+f.value)
+  ].filter(Boolean).join(' · ');
+  function mark(state){
+    if(state)shown=JSON.stringify(state);
+    $$('.side-view',box).forEach((button,i)=>{
+      if(JSON.stringify(saved[i].state)===shown)button.setAttribute('aria-current','true');
+      else button.removeAttribute('aria-current');
+    });
+  }
   function sync(){
-    select.innerHTML=options([['','已保存视图…'],...saved.map((v,i)=>[String(i),v.name])],'');
-    select.disabled=!saved.length;
+    box.innerHTML=`<div class="side-nav__label">已保存视图</div>`+(saved.length?`<ul>${saved.map(v=>{
+      const text=summary(v.state);
+      return `<li><button type="button" class="side-view" title="${esc(v.name+'\n'+text)}"><strong>${esc(v.name)}</strong><span>${esc(text)}</span></button></li>`;
+    }).join('')}</ul>`:'<p class="side-views__empty">还没有保存的视图</p>');
+    $$('.side-view',box).forEach((button,i)=>button.onclick=()=>{
+      if($('.app.is-side-open'))$('#hide-menu').click();
+      apply(saved[i].state);
+    });
+    mark();
   }
   function save(next){
     try{localStorage.setItem(storageKey,JSON.stringify(next));}
@@ -59,12 +82,6 @@ export function savedViews(read,apply){
     saved=next;sync();
   }
   sync();
-  select.onchange=()=>{
-    if(select.value==='')return;
-    const view=saved[Number(select.value)];
-    select.value='';
-    apply(view.state);
-  };
   $('#save').onclick=()=>{
     const d=dialog({title:'保存视图',desc:'搜索词与筛选条件会以明文保存在此浏览器，请勿包含密码、密钥或个人信息。',body:`<form autocomplete="off">
       <label class="field">视图名称<input name="name" required maxlength="64" class="input" placeholder="支付服务的错误"></label>
@@ -92,4 +109,5 @@ export function savedViews(read,apply){
       save(next);d.finish();toast('已保存视图');
     });
   };
+  return {mark};
 }

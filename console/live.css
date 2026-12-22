@@ -110,7 +110,8 @@ kbd { border: 1px solid var(--border); background: var(--surface-2); border-radi
 .login-symbol { width: 2.75rem; height: 2.75rem; margin-bottom: var(--space-3); font-size: 1.2rem; }
 .login-intro h1 { font-size: var(--fs-2xl); }
 .login-intro p, .login-help { font-size: var(--fs-sm); color: var(--text-muted); }
-.login-help { padding-top: var(--space-5); border-top: 1px solid var(--border); }
+.login-help, .login-sso { padding-top: var(--space-5); border-top: 1px solid var(--border); }
+.login-sso[hidden] { display: none; }
 .login-help p { font-size: var(--fs-xs); }
 .instance { display: flex; gap: var(--space-2); align-items: center; justify-content: center; margin-top: var(--space-6); color: var(--text-muted); }
 .onboard { display: grid; grid-template-columns: 1fr 1fr; align-items: center; overflow: hidden; }
@@ -170,7 +171,6 @@ button.switch { background: none; border: 0; padding: 0; border-radius: var(--ra
 button.switch[aria-checked=true] i { background: var(--accent); }
 button.switch[aria-checked=true] i::after { transform: translateX(1rem); }
 button.switch:focus-visible i { box-shadow: var(--focus-ring); }
-#format-tabs button { padding-inline: .7rem; }
 .log-row { grid-template-columns: 9rem 3.75rem minmax(5rem,9rem) minmax(0,1fr); padding-block: .7rem; }
 .log-row__msg { text-align: left; }
 .log-row__time { white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -312,3 +312,24 @@ button.switch:focus-visible i { box-shadow: var(--focus-ring); }
   .docs-layout .prose .code pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 @media (max-width: 24em) { .nav .brand__cn { display: none; } }
+/* Saved log views, listed under the navigation. */
+.side-views { display: flex; flex-direction: column; flex: 1 1 8rem; min-height: 8rem; margin-top: var(--space-3); }
+.side-views ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0,1fr); gap: var(--space-1); align-content: start; }
+.side-view { display: grid; grid-template-columns: minmax(0,1fr); width: 100%; border: 0; background: transparent; text-align: left; cursor: pointer; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); color: var(--text-muted); font: inherit; font-size: var(--fs-sm); }
+.side-view:hover { background: var(--surface-hover); color: var(--text); }
+.side-view[aria-current] { background: var(--accent-soft); color: var(--accent-text); }
+.side-view strong, .side-view span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-view strong { font-weight: var(--fw-medium); }
+.side-view span { font-size: var(--fs-xs); }
+.side-views__empty { margin: 0; padding: 0 var(--space-3); font-size: var(--fs-xs); color: var(--text-faint); }
+/* Parser page: what it is for, and the three steps. */
+.rule-guide > summary { padding: var(--space-4) var(--space-5); font-weight: var(--fw-semibold); }
+.rule-guide[open] > summary { margin-bottom: 0; }
+.rule-guide__body { display: grid; gap: var(--space-3); padding: 0 var(--space-5) var(--space-4); font-size: var(--fs-sm); }
+.rule-guide__body p { margin: 0; }
+.rule-guide__demo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: var(--space-4); background: var(--surface-2); border-radius: var(--radius-md); }
+.rule-guide__demo > div { display: grid; gap: var(--space-2); min-width: 0; }
+.rule-guide__demo code { overflow-wrap: anywhere; }
+.rule-guide__label { font-size: var(--fs-xs); color: var(--text-muted); }
+.step { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--fs-base); }
+.step > span:first-child { display: grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); font-size: var(--fs-xs); }

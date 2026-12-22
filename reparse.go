@@ -75,12 +75,11 @@ func (a *application) reparse(w http.ResponseWriter, r *http.Request) (any, erro
 		return nil, err
 	}
 	actor := identity(ctx)
-	select {
-	case a.queries <- struct{}{}:
-		defer func() { <-a.queries }()
-	default:
+	release, ok := a.acquireQuery(ctx, actor.TenantID)
+	if !ok {
 		return nil, limited()
 	}
+	defer release()
 	a.pins.RLock()
 	defer a.pins.RUnlock()
 	sc, issue := a.snapshot(selection{access: actor, window: &window{in.From, in.To}, service: service, sourceID: source})

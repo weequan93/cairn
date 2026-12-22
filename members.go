@@ -13,7 +13,11 @@ type tenantMember struct {
 }
 
 func (a *application) members(_ http.ResponseWriter, r *http.Request) (any, error) {
-	rows, err := a.catalog.Query("SELECT subject,role,created_at FROM tenant_memberships WHERE tenant_id=? ORDER BY subject", identity(r.Context()).TenantID)
+	tenant, err := a.managedTenant(r)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := a.catalog.Query("SELECT subject,role,created_at FROM tenant_memberships WHERE tenant_id=? ORDER BY subject", tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -32,7 +36,7 @@ func (a *application) members(_ http.ResponseWriter, r *http.Request) (any, erro
 }
 
 func (a *application) addMember(_ http.ResponseWriter, r *http.Request) (any, error) {
-	if p := identity(r.Context()); p.Type != "admin" && p.Type != "owner" {
+	if p := identity(r.Context()); !canManage(p.Type) {
 		return nil, forbidden()
 	}
 	var in tenantMember
@@ -42,9 +46,15 @@ func (a *application) addMember(_ http.ResponseWriter, r *http.Request) (any, er
 	if !validName(in.Subject, 200) || in.Role != "owner" && in.Role != "admin" && in.Role != "operator" && in.Role != "viewer" {
 		return nil, invalid("Invalid tenant member")
 	}
-	tenant := identity(r.Context()).TenantID
+	tenant, err := a.managedTenant(r)
+	if err != nil {
+		return nil, err
+	}
+	actor := identity(r.Context())
+	actor.TenantID = tenant // the record belongs to the tenant that changed
 	now := time.Now().UTC()
-	err := inTx(a.catalog, func(tx *sql.Tx) error {
+	var changed bool
+	err = inTx(a.catalog, func(tx *sql.Tx) error {
 		var oldRole string
 		if err := tx.QueryRow("SELECT role FROM tenant_memberships WHERE tenant_id=? AND subject=?", tenant, in.Subject).Scan(&oldRole); err != nil && err != sql.ErrNoRows {
 			return err
@@ -61,21 +71,30 @@ func (a *application) addMember(_ http.ResponseWriter, r *http.Request) (any, er
 		if err != nil {
 			return conflict(err, "Tenant member")
 		}
-		return logAction(tx, identity(r.Context()), "tenant_member_update", in.Subject, in.Role)
+		changed = oldRole != "" && oldRole != in.Role
+		return logAction(tx, actor, "tenant_member_update", in.Subject, in.Role)
 	})
+	if err == nil && changed {
+		a.endSessions(tenant, in.Subject)
+	}
 	in.CreatedAt = now
 	return in, err
 }
 
 func (a *application) removeMember(_ http.ResponseWriter, r *http.Request) (any, error) {
-	if p := identity(r.Context()); p.Type != "admin" && p.Type != "owner" {
+	if p := identity(r.Context()); !canManage(p.Type) {
 		return nil, forbidden()
 	}
 	if err := confirm(r); err != nil {
 		return nil, err
 	}
-	tenant, subject := identity(r.Context()).TenantID, r.PathValue("subject")
-	err := inTx(a.catalog, func(tx *sql.Tx) error {
+	tenant, err := a.managedTenant(r)
+	if err != nil {
+		return nil, err
+	}
+	actor, subject := identity(r.Context()), r.PathValue("subject")
+	actor.TenantID = tenant
+	err = inTx(a.catalog, func(tx *sql.Tx) error {
 		var role string
 		if err := tx.QueryRow("SELECT role FROM tenant_memberships WHERE tenant_id=? AND subject=?", tenant, subject).Scan(&role); err != nil {
 			if err == sql.ErrNoRows {
@@ -95,7 +114,10 @@ func (a *application) removeMember(_ http.ResponseWriter, r *http.Request) (any,
 		if _, err := tx.Exec("DELETE FROM tenant_memberships WHERE tenant_id=? AND subject=?", tenant, subject); err != nil {
 			return err
 		}
-		return logAction(tx, identity(r.Context()), "tenant_member_delete", subject, "Removed tenant member")
+		return logAction(tx, actor, "tenant_member_delete", subject, "Removed tenant member")
 	})
+	if err == nil {
+		a.endSessions(tenant, subject)
+	}
 	return map[string]bool{"deleted": true}, err
 }

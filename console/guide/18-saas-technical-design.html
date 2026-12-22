@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SaaS 版技术设计 · Cairn 文档</title>
+  <meta name="theme-color" content="#faf9f7"><link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <script src="../theme.js"></script>
+  <link rel="stylesheet" href="../css/fonts.css">
+  <link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="../docs.css"><link rel="stylesheet" href="../live.css">
+</head>
+<body class="guide-body">
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="nav"><div class="container nav__inner">
+  <a class="brand" href="/console/"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>Cairn<span class="brand__cn">使用指南</span></a>
+  <div class="nav__actions"><button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题"><svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg></button><a class="btn btn--secondary btn--sm" href="/console/">返回控制台</a></div>
+</div></header>
+<div class="container docs-layout">
+  <aside aria-label="使用指南"><nav class="toc"><div class="toc__title">使用指南</div><a href="09-operations.html">运行与恢复指南</a><a href="10-collectors.html">日志接入手册</a><a href="11-evaluation.html">验收记录与复现方法</a><a href="12-api.html">API 与 MCP 参考</a><a href="13-requirements-review.html">0.2.3 需求与设计复核</a><a href="14-scale-and-platform-roadmap.html">扩展平台设计与实施路线</a><a href="15-external-validation-runbook.html">外部环境验收 Runbook</a><a href="16-external-validation-checklist.html">外部验收清单与证据模板</a><a href="17-saas-requirements.html">SaaS 版需求</a><a href="18-saas-technical-design.html" aria-current="page">SaaS 版技术设计</a></nav></aside>
+  <main id="main" class="prose"><h1 id="saas-版技术设计">SaaS 版技术设计</h1>
+<p>对应需求见 <a href="17-saas-requirements.html">SaaS 版需求</a>。扩展控制面的已有实现见<a href="14-scale-and-platform-roadmap.html">扩展平台路线</a>。</p>
+<h2 id="现状">现状</h2>
+<p>已有:租户与成员数据、角色、OIDC 登录、按月额度、用量记录、价格版本、账单导出、租户告警、写入租约。</p>
+<p>缺少:公开注册、邀请、组织切换、客户与平台两套界面、支付、邮件、按组织的资源隔离、多节点部署。</p>
+<h2 id="阶段">阶段</h2>
+<div class="table-wrap"><table class="table"><thead><tr><th>阶段</th><th>内容</th><th>完成标准</th><th>状态</th></tr></thead><tbody><tr><td>1</td><td>租户隔离</td><td>需求验收 1、2 有自动测试</td><td>本文记录的问题已修复;全接口遍历测试未做</td></tr><tr><td>2</td><td>账号与组织:注册、邀请、切换、按角色的控制台</td><td>新用户可自助到第一条日志</td><td>未开始</td></tr><tr><td>3</td><td>套餐、额度执行、支付、运营后台</td><td>账单可从用量记录复算</td><td>未开始</td></tr><tr><td>4</td><td>资源隔离、备份与恢复演练、部署与监控</td><td>需求验收 5、6</td><td>未开始</td></tr></tbody></table></div>
+<p>先完成阶段 1,因为隔离错误在上线后无法补救。阶段 3 依赖价格和支付服务商的决定。</p>
+<h2 id="阶段-1-租户隔离">阶段 1:租户隔离</h2>
+<h3 id="已修复">已修复</h3>
+<div class="table-wrap"><table class="table"><thead><tr><th>问题</th><th>原因</th><th>处理</th></tr></thead><tbody><tr><td>并发的小请求可能记到别的租户名下</td><td>合批键只有数据源、服务和小时</td><td>合批键加入租户</td></tr><tr><td>别的租户用过的日志 ID 或请求键会让本租户事件被当作重复丢弃</td><td>去重指纹全局共用</td><td>指纹按租户区分;默认租户保持原指纹,升级无需迁移</td></tr><tr><td>非默认租户在概览页看到默认租户的审计记录</td><td>读取审计时未传入请求身份</td><td>按调用方租户读取</td></tr><tr><td>任一租户管理员修改留存会删除所有租户数据</td><td>留存策略只有一份</td><td>每租户一份,未设置时沿用平台策略;预估、确认、定时清理和审计都按租户</td></tr><tr><td>租户管理员可以修改自己的额度、账单单价和全局存储单价</td><td>只检查了管理员角色</td><td>仅平台管理员;用 <code>?tenant=</code> 指定目标组织</td></tr><tr><td>磁盘与对象存储信息对租户管理员可见</td><td>同上</td><td>仅平台管理员</td></tr></tbody></table></div>
+<p>测试见 <code>tenant_isolation_test.go</code> 和 <code>platform_access_test.go</code>。</p>
+<p>升级说明:非默认租户此前与默认租户共用留存策略,升级后在自行保存之前仍沿用它。非默认租户的去重指纹格式改变,升级瞬间重试的请求可能写入两次。</p>
+<h3 id="尚未核查">尚未核查</h3>
+<ul><li>用两个租户遍历全部 HTTP、MCP、OTLP、Loki、Bulk 和 Syslog 入口。</li><li><code>rebuild</code> 与 <code>recover-wal</code> 恢复后租户归属是否保留。</li><li><code>/metrics</code> 指标和系统日志是否含跨租户信息(只应平台可见)。</li><li>控制台 SQL、原文读取与缓存键的租户条件。</li><li>按租户留存时,服务级覆盖规则沿用平台策略是否符合预期。</li></ul>
+<h2 id="阶段-2-账号与组织">阶段 2:账号与组织</h2>
+<ul><li>身份:保留本地管理员作为离线恢复入口;客户账号使用托管身份服务(OIDC),由它处理密码、验证邮件和多因素认证,Cairn 不存储客户密码。</li><li>数据:在现有 <code>tenants</code>、<code>tenant_memberships</code> 上增加邀请表(组织、邮箱、角色、令牌摘要、过期时间)。</li><li>会话:保存当前组织;切换组织时重新签发。</li><li>控制台:按会话中的 <code>platform_admin</code> 与组织角色决定导航和卡片;接口同时做服务端检查,界面隐藏不作为权限控制。</li></ul>
+<h2 id="阶段-3-套餐与支付">阶段 3:套餐与支付</h2>
+<p>套餐表定义额度与最长留存;订阅状态由支付服务商的签名回调更新,回调按事件编号去重。额度在写入和查询路径检查,复用现有 <code>tenant_quotas</code>。</p>
+<h2 id="阶段-4-运行">阶段 4:运行</h2>
+<ul><li>每租户的写入速率、查询并发和查询内存上限。</li><li>目前只有一个写入节点。首发用单节点加第二磁盘 WAL 副本和对象存储,并演练恢复;容量不足时按租户分片到多个实例,再考虑共享租约的故障切换。</li><li>目录数据库是 SQLite。单写入节点下可用,分片后每个实例一份,平台后台需要汇总层。</li></ul></main>
+</div>
+<script src="../main.js"></script>
+<script type="module" src="../guide.js"></script>
+</body></html>

@@ -223,7 +223,7 @@ func (s *store) inspectPartWithIDs(ctx context.Context, rel string, fetch func(s
 	var hashes []string
 	pos := 0
 	remember := func(id string) error {
-		hash := "id:" + digest(id)
+		hash := idFingerprint(p.Tenant, id)
 		if err := recordID(hash); err != nil {
 			return err
 		}

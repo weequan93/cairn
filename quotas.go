@@ -97,7 +97,11 @@ func (s *store) recordQuotaSoftAlert(tenant, metric string, used, limit int64, m
 }
 
 func (a *application) tenantQuota(_ http.ResponseWriter, r *http.Request) (any, error) {
-	return a.quotaFor(identity(r.Context()).TenantID)
+	tenant, err := a.managedTenant(r)
+	if err != nil {
+		return nil, err
+	}
+	return a.quotaFor(tenant)
 }
 
 func (a *application) updateTenantQuota(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -120,9 +124,12 @@ func (a *application) updateTenantQuota(_ http.ResponseWriter, r *http.Request) 
 	if in.EventsSoftPercent < 1 || in.EventsSoftPercent > 99 || in.BytesSoftPercent < 1 || in.BytesSoftPercent > 99 || in.QueriesSoftPercent < 1 || in.QueriesSoftPercent > 99 {
 		return nil, invalid("Soft quota percentages must be between 1 and 99")
 	}
-	tenant := identity(r.Context()).TenantID
+	tenant, err := a.managedTenant(r)
+	if err != nil {
+		return nil, err
+	}
 	now := time.Now().UTC()
-	err := inTx(a.catalog, func(tx *sql.Tx) error {
+	err = inTx(a.catalog, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO tenant_quotas(tenant_id,events_monthly,bytes_monthly,queries_monthly,events_soft_percent,bytes_soft_percent,queries_soft_percent,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(tenant_id) DO UPDATE SET events_monthly=excluded.events_monthly,bytes_monthly=excluded.bytes_monthly,queries_monthly=excluded.queries_monthly,events_soft_percent=excluded.events_soft_percent,bytes_soft_percent=excluded.bytes_soft_percent,queries_soft_percent=excluded.queries_soft_percent,updated_at=excluded.updated_at`, tenant, in.EventsMonthly, in.BytesMonthly, in.QueriesMonthly, in.EventsSoftPercent, in.BytesSoftPercent, in.QueriesSoftPercent, now.UnixMilli())
 		if err != nil {
 			return err

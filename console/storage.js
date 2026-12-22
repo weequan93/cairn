@@ -1,5 +1,5 @@
 import { $, $$, api, esc, ico, num, stamp, bytes, dollars, pageHead, metric, plot, pairList, info, options, toast, task, onForm,
-  confirmAction, alertBox, loadError } from './ui.js';
+  confirmAction, alertBox, loadError, session } from './ui.js';
 
 const daysInput=days=>`<input class="input" type="number" required value="${days}" min="0" max="36500" aria-label="保留天数">`;
 function overrideRow(service='',days=30){
@@ -45,7 +45,9 @@ function policyEditor(policy,reload){
 }
 
 export async function mount(root){
-  const [storage,usage,policy,{services}]=await Promise.all(['storage','usage','retention','services'].map(path=>api(path)));
+  // Disk and archive details describe the host, so only the platform administrator loads them.
+  const platform=Boolean(session.platform_admin);
+  const [usage,policy,{services},storage={}]=await Promise.all(['usage','retention','services',...(platform?['storage']:[])].map(path=>api(path)));
   const local=storage.type==='local';
   const reload=()=>mount(root).catch(e=>loadError(root,e,reload));
   const connected=ok=>`<span class="status status--${ok?'ok':'warn'}">${ok?(local?'可写入':'已连接'):'请检查连接'}</span>`;
@@ -66,11 +68,11 @@ export async function mount(root){
      ${metric('layers','压缩比',ratio,'原始大小 ÷ 压缩后大小')}
      ${metric('cloud','每月存储估算',usage.price_per_gb?esc(dollars(usage.estimated_monthly)):'—',usage.price_per_gb?'按当前存量估算':'请先设置单价')}
    </div>
-   <div class="cols-2">
+   <div class="${platform?'cols-2':'flow'}">
     <section class="panel"><div class="panel__head"><div><h2>近 30 天的写入量</h2><p>按 24 小时汇总，含已过期和已删除的记录。</p></div>
      <select id="trend-type" aria-label="用量指标" class="select">${options([['compressed_bytes','压缩后大小'],['raw_bytes','原始大小'],['rows','日志条数']])}</select></div>
      <div class="panel__body" id="trend"></div></section>
-    <section class="panel"><div class="panel__head"><h2>本地热存储</h2><span class="status status--${backlog||lowSpace||mirrorError?'warn':'ok'}">${mirrorError?'镜像不可用':lowSpace?'空间不足':backlog?'存在积压':'运行正常'}</span></div>
+    ${platform?`<section class="panel"><div class="panel__head"><h2>本地热存储</h2><span class="status status--${backlog||lowSpace||mirrorError?'warn':'ok'}">${mirrorError?'镜像不可用':lowSpace?'空间不足':backlog?'存在积压':'运行正常'}</span></div>
      <div class="panel__body">
      ${diskMeter}
      ${pairList([['实例目录',bytes(storage.disk_bytes)],['本地数据文件',bytes(storage.hot_bytes)],['WAL 积压',`${num(storage.wal_count)} 个批次 · ${bytes(storage.wal_bytes)}`],
@@ -80,23 +82,23 @@ export async function mount(root){
       ${mirrorError?info('无法确认镜像磁盘，新的写入暂时不能完成。请将原磁盘挂载回配置的目录。',true):''}
       ${lowSpace?info('可用空间不足 10%，请及时释放磁盘空间或扩容。',true):''}
      </div>
-    </section>
+    </section>`:''}
    </div>
-   <div class="cols-even">
-    <section class="panel"><div class="panel__head"><h2>存储连接</h2><div id="connection">${connected(storage.connected)}</div></div>
+   <div class="${platform?'cols-even':'flow'}">
+    ${platform?`<section class="panel"><div class="panel__head"><h2>存储连接</h2><div id="connection">${connected(storage.connected)}</div></div>
      <div class="panel__body">
       ${pairList([['类型',labels[storage.type]||storage.type],...(local?[['数据目录','实例本地目录']]:[['端点',storage.endpoint],['存储桶',storage.bucket],['前缀',storage.prefix],['区域',storage.region||'自动']])])}
       <p class="muted">对象存储通过实例配置启用。凭证由环境变量或文件注入，控制台不会保存凭证。</p>
       <div class="actions-row"><button id="test-storage" class="btn btn--secondary">${ico('bolt')}测试连接</button><span id="verified" role="status"></span></div>${alertBox}
      </div>
-    </section>
-    <section class="panel"><div class="panel__head"><h2>成本估算</h2></div>
+    </section>`:''}
+    ${platform?`<section class="panel"><div class="panel__head"><h2>成本估算</h2></div>
      <form id="price" class="panel__body">
       <label class="field">存储单价（美元 / GB / 月）<input class="input" name="price" value="${usage.price_per_gb}" type="number" min="0" max="10000" step="any" required></label>
       <small class="muted">估算不含请求与流量费用。单价设为 0 时不显示估算金额。</small>
       ${alertBox}<div><button type="submit" class="btn btn--secondary">保存单价</button></div>
      </form>
-    </section>
+    </section>`:''}
    </div>
    <section class="panel">
     <div class="panel__head"><div><h2>留存策略</h2><p>0 天表示永久保留。按服务指定的规则优先，以完整的 UTC 小时分区为清理单位。</p></div>
@@ -112,7 +114,7 @@ export async function mount(root){
   const trend=$('#trend-type');
   trend.onchange=()=>plot($('#trend'),usage.trend,trend.value,trend.value==='rows'?n=>num(Math.round(n))+' 条':bytes,true);
   trend.onchange();
-  $('#test-storage').onclick=e=>task(e.currentTarget,$('[role=alert]',e.currentTarget.closest('.panel')),async()=>{
+  if(platform)$('#test-storage').onclick=e=>task(e.currentTarget,$('[role=alert]',e.currentTarget.closest('.panel')),async()=>{
     $('#verified').textContent='正在验证…';
     try{
       await api('storage/test','POST',{});
@@ -124,7 +126,7 @@ export async function mount(root){
       throw err;
     }
   });
-  onForm($('#price'),async data=>{
+  if(platform)onForm($('#price'),async data=>{
     await api('storage/price','PUT',{price_per_gb:Number(data.price)});toast('存储单价已更新');
     await reload();
   });

@@ -2,9 +2,11 @@ package main
 
 import (
 	"crypto/rsa"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -14,7 +16,7 @@ import (
 const oidcStateCookie = "cairn_oidc_state"
 
 func (a *application) oidcHTTPClient() *http.Client {
-	return &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return &http.Client{Transport: a.oidcTransport, Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
 func (a *application) oidcDiscovery() (oidcDiscovery, error) {
@@ -41,6 +43,14 @@ func (a *application) oidcDiscovery() (oidcDiscovery, error) {
 }
 
 func (a *application) oidcStart(w http.ResponseWriter, r *http.Request) (any, error) {
+	if err := a.limiters.check("login:"+ipOf(r.RemoteAddr), 12); err != nil {
+		return nil, err
+	}
+	// Which tenant to sign in to, when the provider does not say.
+	hint := r.URL.Query().Get("tenant")
+	if hint != "" && !validName(hint, 100) {
+		return nil, invalid("Invalid tenant")
+	}
 	d, err := a.oidcDiscovery()
 	if err != nil {
 		return nil, failure(503, "OIDC_UNAVAILABLE", "OIDC provider discovery failed", "Check the configured issuer and network access.")
@@ -48,7 +58,7 @@ func (a *application) oidcStart(w http.ResponseWriter, r *http.Request) (any, er
 	nonce := randomText(24)
 	stateValue := randomText(24)
 	state := signOIDCState(a.confirmKey, stateValue, time.Now().UTC())
-	http.SetCookie(w, &http.Cookie{Name: oidcStateCookie, Value: state + "|" + stateValue + "|" + nonce, Path: "/api/v1/login/oidc", HttpOnly: true, Secure: a.options.SecureCookies, SameSite: http.SameSiteLaxMode, MaxAge: 600})
+	http.SetCookie(w, &http.Cookie{Name: oidcStateCookie, Value: state + "|" + stateValue + "|" + nonce + "|" + base64.RawURLEncoding.EncodeToString([]byte(hint)), Path: "/api/v1/login/oidc", HttpOnly: true, Secure: a.options.SecureCookies, SameSite: http.SameSiteLaxMode, MaxAge: 600})
 	url, err := buildOIDCAuthorizeURL(d.AuthorizationEndpoint, a.options.OIDC.ClientID, a.options.OIDC.RedirectURL, state, nonce)
 	if err != nil {
 		return nil, err
@@ -62,7 +72,7 @@ func (a *application) oidcCallback(w http.ResponseWriter, r *http.Request) (any,
 		return nil, failure(400, "OIDC_STATE", "Missing OIDC state", "Restart the sign-in flow.")
 	}
 	parts := strings.Split(cookie.Value, "|")
-	if len(parts) != 3 || !verifyOIDCState(a.confirmKey, parts[0], parts[1], time.Now().UTC()) {
+	if len(parts) < 3 || len(parts) > 4 || !verifyOIDCState(a.confirmKey, parts[0], parts[1], time.Now().UTC()) {
 		return nil, failure(400, "OIDC_STATE", "Invalid OIDC state", "Restart the sign-in flow.")
 	}
 	if r.URL.Query().Get("state") != parts[0] {
@@ -104,23 +114,82 @@ func (a *application) oidcCallback(w http.ResponseWriter, r *http.Request) (any,
 	if err != nil {
 		return nil, failure(401, "OIDC_TOKEN", "OIDC token validation failed", "Restart the sign-in flow.")
 	}
-	tenant := claims.Tenant
-	if tenant == "" {
-		tenant = "tenant_default"
+	// "admin" and "viewer" are the local accounts, and hold memberships of
+	// their own. A provider account of the same name must not inherit them.
+	if claims.Subject == "admin" || claims.Subject == "viewer" {
+		return nil, forbidden()
+	}
+	var hint []byte
+	if len(parts) == 4 {
+		hint, _ = base64.RawURLEncoding.DecodeString(parts[3])
+	}
+	tenant, err := a.oidcTenant(claims.Subject, claims.Tenant, string(hint))
+	if err != nil {
+		return nil, err
 	}
 	role, err := a.oidcMembershipRole(tenant, claims.Subject)
 	if err != nil {
 		return nil, err
 	}
 	p := principal{ID: claims.Subject, Type: role, TenantID: tenant, IP: ipOf(r.RemoteAddr), CSRF: randomText(32)}
-	sid := randomText(32)
-	now := time.Now()
-	a.sessionMu.Lock()
-	a.sessions[digest(sid)] = &session{role: role, tenant: tenant, csrf: p.CSRF, issued: now, used: now}
-	a.sessionMu.Unlock()
-	http.SetCookie(w, a.cookie(r, sid, int(sessionLifetime.Seconds())))
+	if err := a.openSession(w, r, randomText(32), p, time.Now()); err != nil {
+		return nil, err
+	}
 	_ = logAction(a.catalog, p, "oidc_login", claims.Subject, "OIDC sign-in")
 	return a.sessionInfo(p), nil
+}
+
+// oidcReturn ends the browser's round trip to the provider back in the console,
+// which explains a refusal from its code.
+func (a *application) oidcReturn(w http.ResponseWriter, r *http.Request) (any, error) {
+	target := "/console/"
+	err := a.limiters.check("login-return:"+ipOf(r.RemoteAddr), 24)
+	if err == nil {
+		_, err = a.oidcCallback(w, r)
+	}
+	if err != nil {
+		code := "FAILED"
+		var known *apiError
+		if errors.As(err, &known) {
+			code = known.body.Code
+		} else {
+			slog.Warn("single sign-on failed", "error", err)
+		}
+		target += "?sso_error=" + url.QueryEscape(code)
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
+	return nil, nil
+}
+
+// oidcTenant picks the tenant to sign in to: the provider's claim, else the one
+// the person named, else their only membership. Membership is checked after.
+func (a *application) oidcTenant(subject, claim, hint string) (string, error) {
+	if claim != "" {
+		return claim, nil
+	}
+	if hint != "" {
+		return hint, nil
+	}
+	rows, err := a.catalog.Query("SELECT m.tenant_id FROM tenant_memberships m JOIN tenants t ON t.id=m.tenant_id AND t.status='active' WHERE m.subject=? LIMIT 2", subject)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	found := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return "", err
+		}
+		found = append(found, id)
+	}
+	switch len(found) {
+	case 1:
+		return found[0], rows.Err()
+	case 0:
+		return "tenant_default", rows.Err()
+	}
+	return "", failure(409, "OIDC_TENANT", "Choose an organisation", "Enter the organisation ID and sign in again.")
 }
 
 // oidcMembershipRole authorizes an OIDC subject only when its tenant is

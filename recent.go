@@ -122,3 +122,14 @@ func upgradeRecent(tx *sql.Tx) error {
 	}
 	return appendRecent(tx, keys)
 }
+
+// dedupeScope separates tenants' retry windows. It is empty for the default
+// tenant so that fingerprints recorded by single-project versions still match.
+func dedupeScope(tenant string) string {
+	if tenantOrDefault(tenant) == "tenant_default" {
+		return ""
+	}
+	return tenant + "\x00"
+}
+
+func idFingerprint(tenant, id string) string { return "id:" + digest(dedupeScope(tenant)+id) }

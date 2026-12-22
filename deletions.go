@@ -99,7 +99,7 @@ func (s *store) estimateRemoval(ctx context.Context, p predicate) (removalEstima
 		return result, nil, invalid("Supply an exact non-empty field value and the = operator")
 	}
 	w := window{p.From, p.To}
-	sel := selection{window: &w, service: p.Service}
+	sel := selection{window: &w, service: p.Service, tenant: tenantOrDefault(identity(ctx).TenantID)}
 	switch p.Field {
 	case "service":
 		if sel.service != "" && sel.service != p.Value {

@@ -188,14 +188,17 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `POST /parsers/{id}/activate`、`deactivate`、`rollback` | 指定 `version` 启用、停用或回到通过回测的旧版本 |
 | `DELETE /parsers/{id}`、`POST /assist/parser` | 确认移除规则，或在启用模型后按 `lines` 建议规则 |
 | `GET /storage`、`GET /usage`、`POST /storage/test` | 读取状态、用量或测试连接。先检查本地目录及已启用的 WAL 副本，失败返回 `503 DISK` 并保留上次远端状态。远端测试会上传、读取、校验及删除临时对象，按原因返回 `ACCESS_DENIED`、`NO_SUCH_BUCKET`、`CLOCK_SKEW`、`OBJECT_MISSING` 或 `NETWORK` |
-| `PUT /storage/price` | 设定 `price_per_gb`，仅供估算 |
-| `GET /retention`、`PUT /retention` | 获取或提交 `default_days` 与按服务设置的 `overrides`。先传 `dry_run:true` 预估 |
+| `PUT /storage/price` | 设定 `price_per_gb`，仅供估算。仅平台管理员 |
+| `GET /retention`、`PUT /retention` | 获取或提交 `default_days` 与按服务设置的 `overrides`。策略按租户保存，未保存时沿用平台策略。先传 `dry_run:true` 预估 |
 | `POST /deletions/estimate`、`POST /deletions` | 预估后确认删除，详见下文 |
 | `GET /deletions`、`GET /deletions/{id}` | 查询请求及其处理进度 |
 | `GET /audit` | 支持 `type`、`actor`、`from`、`to`、`limit`、`cursor` 及 `format=csv` |
-| `GET /alerts`、`POST /alerts` | 按当前租户列出或创建指标告警。创建时可传 `webhook_url` 与 `webhook_secret`，密钥只写入服务端，不会出现在响应中 |
+| `GET /alerts`、`POST /alerts` | 按当前租户列出或创建指标告警。创建时可传 `webhook_url` 与 `webhook_secret`，密钥只写入服务端，不会出现在响应中。默认租户（运营方）可用 HTTPS 或本机 HTTP 地址；其他租户只能用公网 HTTPS，连接时还会校验解析出的地址，且不经过代理 |
 | `PUT /alerts/{id}` | 更新规则名称、指标、窗口、阈值、恢复值、冷却、级别、`enabled` 和 Webhook。省略 Webhook 字段时保留原配置，传 `clear_webhook:true` 可显式清除地址和密钥。省略 `webhook_secret` 且地址不变时保留原密钥 |
 | `DELETE /alerts/{id}` | 提交 `{"confirm":true}` 删除当前租户的规则并写入审计 |
+| `GET /login/options` | 免登录。返回是否启用了单点登录 |
+| `GET /login/oidc`、`GET /login/oidc/callback` | 单点登录。`tenant` 参数指定组织，身份提供方的 `tenant_id` 声明优先；两者都没有时使用账号唯一的成员关系。回调完成后跳转到 `/console/`，失败时带 `sso_error` 代码。名为 `admin`、`viewer` 的账号不接受 |
+| `GET /members`、`PUT /members/{subject}`、`DELETE /members/{subject}` | 管理当前租户成员，`subject` 是身份提供方的 `sub`。平台管理员可用 `?tenant=` 为任意租户添加第一个所有者 |
 | `GET /alerts/events`、`POST /alerts/{id}/evaluate` | 查看当前租户的 firing、resolved、ok 事件，或手动评估一条启用规则。Webhook 使用 HMAC-SHA256 签名并在失败时重试，服务端不跟随重定向 |
 
 `type` 可用 `write`、`human_read` 或 `ai_read`。`services` 为空表示所有服务。只读密钥可指定固定起始时刻 `since` 或滚动天数 `since_days`，可设 `expires_at` 到期。浏览器专用写入令牌必须限定一个服务、1 到 10 个精确 `origins`，每分钟不超过 120 次。删除资源时提交 `{"confirm":true}`。
@@ -236,5 +239,7 @@ JSON 错误包含 `code`、`message` 和 `hint`。MCP 工具错误在 `isError` 
 ### 账单导出
 
 租户管理员可以使用 `GET /api/v1/billing?month=YYYY-MM` 获取 JSON 账单，也可以使用 `GET /api/v1/billing/export?month=YYYY-MM` 下载 CSV。两种响应都只包含当前会话租户的不可变用量事件，按该月的租户价格版本计算金额。CSV 含有 `tenant_id`、月份、指标、数量、单价和金额列，并附带 `TOTAL` 行。
+
+`/storage`、`/storage/test`、`PUT /storage/price`、`PUT /quota` 和 `PUT /billing/prices` 仅限平台管理员。平台管理员可在配额和账单单价请求上加 `?tenant=<租户 ID>` 指定目标组织。
 
 租户配额通过 `GET /api/v1/quota` 查看，`PUT /api/v1/quota` 更新。`events_monthly`、`bytes_monthly` 和 `queries_monthly` 为零表示不设限。`events_soft_percent`、`bytes_soft_percent` 和 `queries_soft_percent` 默认为 80，达到相应比例时生成租户范围的 `quota_soft_limit` 告警事件，每个 UTC 月份和指标只生成一次。查询达到 `queries_monthly` 后返回 `429` 和 `QUOTA_QUERIES`，写入达到事件或字节硬限额后分别返回 `QUOTA_EVENTS` 或 `QUOTA_BYTES`。

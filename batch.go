@@ -29,7 +29,7 @@ type batchBuffer struct {
 	open map[string]*batchGroup
 }
 
-// Only coalesce requests with identical source and service/hour routing.
+// Only coalesce requests with identical tenant, source and service/hour routing.
 // Each caller waits for its own receipt and the same durable WAL commit.
 // There is no background queue to lose on graceful shutdown or cancellation.
 func (s *store) bufferedIngest(b batch, key string) (receipt, error) {
@@ -43,7 +43,7 @@ func (s *store) bufferedIngest(b batch, key string) (receipt, error) {
 			return s.ingest(b, key)
 		}
 	}
-	name := b.sourceID + "\x00" + partition(base)
+	name := tenantOrDefault(b.tenantID) + "\x00" + b.sourceID + "\x00" + partition(base)
 	request := &writeRequest{b, key}
 	q := &s.batches
 	q.mu.Lock()
@@ -123,7 +123,7 @@ func (s *store) commitRequests(requests []*writeRequest) error {
 		b := &request.batch
 		key := request.key
 		if key != "" {
-			key = "key:" + digest(key)
+			key = "key:" + digest(dedupeScope(b.tenantID)+key)
 			if keys[key] || s.recent[key] != 0 {
 				b.Duplicates = len(b.events)
 				continue
@@ -136,7 +136,7 @@ func (s *store) commitRequests(requests []*writeRequest) error {
 				e.ID = fmt.Sprintf("%s-%04d", seg.ID, ordinal)
 			}
 			ordinal++
-			if seen[e.ID] || s.recent["id:"+digest(e.ID)] != 0 {
+			if seen[e.ID] || s.recent[idFingerprint(b.tenantID, e.ID)] != 0 {
 				b.Duplicates++
 				continue
 			}

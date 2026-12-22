@@ -208,12 +208,11 @@ func (s *store) run(ctx context.Context, caller string, input any) (data any, is
 		}
 		w = &window{From: eventTime, To: t.Add(time.Microsecond).Format(time.RFC3339Nano)}
 	}
-	select {
-	case s.queries <- struct{}{}:
-		defer func() { <-s.queries }()
-	default:
+	release, ok := s.acquireQuery(ctx, actor.TenantID)
+	if !ok {
 		return nil, &problem{"BUSY", "Query concurrency limit reached", "Retry shortly"}
 	}
+	defer release()
 	sel := q.filter.sel
 	sel.window, sel.access = w, actor
 	sel.tenant = actor.TenantID

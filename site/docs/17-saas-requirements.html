@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SaaS 版需求 · Cairn 文档</title>
+  <meta name="theme-color" content="#faf9f7"><link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/css/fonts.css">
+  <script>(function(){var t;try{t=localStorage.getItem('cairn-theme')}catch(e){}if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)})();</script>
+  <link rel="stylesheet" href="../assets/css/tokens.css"><link rel="stylesheet" href="../assets/css/styles.css"><link rel="stylesheet" href="../assets/css/docs.css">
+<style>.prose { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.flow-scroll { max-width: 100%; overflow-x: auto; background: var(--surface); border-radius: var(--radius-md); }
+.flow-scroll svg { display: block; max-width: none; margin-inline: auto; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="nav"><div class="container nav__inner">
+  <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>Cairn<span class="brand__cn">文档</span></a>
+  <nav class="nav__links" aria-label="主导航"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html" aria-current="page">文档</a></nav>
+  <div class="nav__actions"><button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题"><svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg></button><button class="icon-btn nav__toggle" type="button" data-nav-toggle aria-label="打开菜单" aria-expanded="false" aria-controls="nav-menu"></button></div>
+</div></header>
+<div class="nav__menu" id="nav-menu"><a class="nav__link" href="../index.html">官网</a><a class="nav__link" href="../product.html">产品</a><a class="nav__link" href="../app/index.html">控制台演示</a><a class="nav__link" href="index.html">文档</a></div>
+<div class="container docs-layout">
+  <aside aria-label="文档目录"><nav class="toc"><div class="toc__title">文档</div><a href="index.html">Cairn(寻迹)</a><a href="01-background-and-requirements.html">Cairn · 背景、目标与需求</a><a href="02-architecture-and-storage.html">Cairn · 总体架构与存储</a><a href="03-query-and-ai-gateway.html">Cairn · 查询与 AI 网关</a><a href="04-reliability-security-ops.html">Cairn · 可靠性、安全与运维</a><a href="05-ingestion.html">Cairn · 接入与采集</a><a href="06-review-and-roadmap.html">Cairn · 问题评审与 MVP 路线图</a><a href="07-console-requirements.html">10. 自助控制台需求</a><a href="08-console-technical-design.html">11. 自助控制台技术设计</a><a href="09-operations.html">运行与恢复指南</a><a href="10-collectors.html">日志接入手册</a><a href="11-evaluation.html">验收记录与复现方法</a><a href="12-api.html">API 与 MCP 参考</a><a href="13-requirements-review.html">0.2.3 需求与设计复核</a><a href="14-scale-and-platform-roadmap.html">扩展平台设计与实施路线</a><a href="15-external-validation-runbook.html">外部环境验收 Runbook</a><a href="16-external-validation-checklist.html">外部验收清单与证据模板</a><a href="17-saas-requirements.html" aria-current="page">SaaS 版需求</a><a href="18-saas-technical-design.html">SaaS 版技术设计</a></nav></aside>
+  <main id="main" class="prose"><h1 id="saas-版需求">SaaS 版需求</h1>
+<p>状态:草案。产品形态已定为<strong>共用一套实例的多租户 SaaS</strong>;价格、支付渠道、域名和数据区域尚未决定,见本文末尾。自部署版继续保留,两者共用同一份代码。</p>
+<h2 id="目标与范围">目标与范围</h2>
+<p>让一个不想自己运维的团队,注册后在 10 分钟内把第一条日志送进 Cairn,并且看不到也影响不到其他客户。</p>
+<p>首版包含:注册与登录、组织与成员、接入向导、检索与 AI 查询、用量与额度、订阅与账单、平台运营后台、账号注销与数据删除。</p>
+<p>首版不包含:多区域部署、按客户独立加密密钥、自定义域名、私有网络接入、移动端应用。</p>
+<h2 id="角色">角色</h2>
+<div class="table-wrap"><table class="table"><thead><tr><th>角色</th><th>是谁</th><th>能做什么</th></tr></thead><tbody><tr><td>平台管理员</td><td>运营 Cairn SaaS 的我们</td><td>管理所有组织、套餐、额度、价格;查看基础设施状态</td></tr><tr><td>所有者</td><td>客户组织的创建者</td><td>订阅与账单、成员、注销组织,以及管理员的全部权限</td></tr><tr><td>管理员</td><td>客户团队</td><td>数据源、密钥、解析规则、留存、删除、审计</td></tr><tr><td>成员</td><td>客户团队</td><td>检索日志、保存视图</td></tr></tbody></table></div>
+<p>"组织"即代码中的租户(tenant)。</p>
+<h2 id="功能需求">功能需求</h2>
+<h3 id="注册与开通">注册与开通</h3>
+<ol><li>用邮箱或第三方账号注册;邮箱验证后才能创建组织。</li><li>创建组织时自动分配免费套餐的额度和默认留存期,无需人工操作。</li><li>首次进入直接打开接入向导;收到第一条日志时页面自动提示。</li><li>注册接口限速,并可关闭公开注册改为邀请制。</li></ol>
+<h3 id="成员">成员</h3>
+<ol><li>所有者和管理员通过邮件邀请成员,邀请有有效期,可撤销。</li><li>移除成员后其会话立即失效。</li><li>一个账号可以属于多个组织,并在控制台内切换。</li></ol>
+<h3 id="隔离-发布门槛">隔离(发布门槛)</h3>
+<ol><li>任何查询、接口、MCP 工具、导出和审计记录只返回当前组织的数据。</li><li>一个组织的设置(留存、解析规则、密钥、删除)不影响其他组织的数据。</li><li>一个组织的写入量或查询量不能让其他组织无法使用:按组织限速、限并发、限额度。</li><li>组织编号只从会话或密钥得出,不接受客户端自报;平台管理员指定其他组织的操作记入审计。</li></ol>
+<h3 id="客户控制台">客户控制台</h3>
+<ol><li>不显示服务器磁盘、WAL、对象存储连接、存储桶和单价。</li><li>显示本组织的日志量、存储量、查询次数、额度余量和本期预计费用。</li><li>接近额度时提醒;超出后的行为(拒绝写入或按量计费)在套餐页写明。</li></ol>
+<h3 id="订阅与账单">订阅与账单</h3>
+<ol><li>套餐至少包含免费版和付费版;套餐决定额度和最长留存期。</li><li>通过支付服务商的托管页面收款,Cairn 不接触银行卡号。</li><li>账单数字可以从用量记录重新算出;价格变更只影响之后的月份。</li><li>欠费后先提醒,再暂停写入,保留期内仍可读取和导出。</li></ol>
+<h3 id="平台运营后台">平台运营后台</h3>
+<p>组织列表、用量与费用、调整额度、暂停与恢复、基础设施健康、积压与失败告警、平台审计。</p>
+<h3 id="注销与数据删除">注销与数据删除</h3>
+<p>所有者可以导出数据并注销组织。注销后立即停止访问,在承诺时限内清除数据与备份,并给出完成记录。</p>
+<h2 id="非功能需求">非功能需求</h2>
+<div class="table-wrap"><table class="table"><thead><tr><th>项目</th><th>首版目标(上线前需实测确认)</th></tr></thead><tbody><tr><td>写入到可查</td><td>多组织并发下不超过 5 秒</td></tr><tr><td>可用性</td><td>月 99.5%;单写入节点故障按恢复演练结果给出承诺</td></tr><tr><td>数据持久性</td><td>已确认的写入在磁盘损坏后可恢复,需启用第二副本和对象存储</td></tr><tr><td>安全</td><td>全程 TLS;密钥只显示一次;默认写入前脱敏可配置</td></tr><tr><td>合规</td><td>隐私政策、服务条款、数据处理协议在收费前发布</td></tr></tbody></table></div>
+<h2 id="验收标准">验收标准</h2>
+<ol><li>两个组织使用相同的服务名、日志 ID 和请求键并发写入,双方数据完整且互不可见。</li><li>一个组织缩短留存期,另一个组织的数据不变。</li><li>用组织 A 的账号或密钥遍历全部接口,拿不到组织 B 的任何标识或内容。</li><li>新用户不经人工帮助完成注册到第一条日志。</li><li>一个组织超额或压测时,另一个组织的写入与查询仍满足目标。</li><li>注销组织后,按承诺时限核对目录、对象存储和备份。</li></ol>
+<h2 id="待决定">待决定</h2>
+<div class="table-wrap"><table class="table"><thead><tr><th>问题</th><th>影响</th></tr></thead><tbody><tr><td>套餐价格与免费额度</td><td>账单和注册页;需先用真实负载测出成本</td></tr><tr><td>支付服务商</td><td>取决于收款主体所在国家</td></tr><tr><td>数据存放区域</td><td>对象存储与服务器位置、隐私条款</td></tr><tr><td>域名与商标</td><td>"Cairn" 名称可用性尚未核查</td></tr><tr><td>邮件服务商</td><td>注册验证与邀请</td></tr><tr><td>超额策略</td><td>拒绝写入还是按量计费</td></tr></tbody></table></div><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/17-saas-requirements.md</code> 生成。</p></main>
+</div>
+<script src="../assets/js/main.js"></script>
+</body></html>

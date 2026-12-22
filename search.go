@@ -445,12 +445,11 @@ func (s *store) search(ctx context.Context, in searchRequest) (out searchResult,
 	if err != nil {
 		return out, err
 	}
-	select {
-	case s.queries <- struct{}{}:
-		defer func() { <-s.queries }()
-	default:
+	release, ok := s.acquireQuery(ctx, identity(ctx).TenantID)
+	if !ok {
 		return out, limited()
 	}
+	defer release()
 	s.pins.RLock()
 	defer s.pins.RUnlock()
 	sc, issue := s.snapshot(p.sel)

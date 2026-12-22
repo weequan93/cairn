@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -57,13 +58,17 @@ type application struct {
 	smallWrites chan struct{}
 	alertMu     sync.Mutex
 	alertClient *http.Client
+	// oidcTransport replaces the default connection to the identity provider.
+	oidcTransport http.RoundTripper
+	// publicAlertClient serves tenants other than the operator's own.
+	publicAlertClient *http.Client
 }
 
 func newApplication(s *store, o appOptions) *application {
 	// Alert destinations are configured by a tenant administrator and receive
 	// signed tenant data. Do not follow redirects because a redirect can move a
 	// signed request to an unreviewed host or downgrade its transport.
-	a := &application{modelTransport: &http.Transport{DisableKeepAlives: true}, alertClient: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}, inference: make(chan struct{}, 1), confirmKey: []byte(randomText(32)), store: s, passwords: map[string]string{}, bootstrap: map[string]principal{}, sessions: map[string]*session{}, writing: make(chan struct{}, 2)}
+	a := &application{modelTransport: &http.Transport{DisableKeepAlives: true}, alertClient: &http.Client{Timeout: 5 * time.Second, CheckRedirect: noRedirect}, publicAlertClient: publicClient(), inference: make(chan struct{}, 1), confirmKey: []byte(randomText(32)), store: s, passwords: map[string]string{}, bootstrap: map[string]principal{}, sessions: map[string]*session{}, writing: make(chan struct{}, 2)}
 	if o.Project == "" {
 		o.Project = "Cairn"
 	}
@@ -103,6 +108,7 @@ func (p principal) allows(service string) bool {
 type session struct {
 	role, csrf   string
 	tenant       string
+	subject      string
 	platform     bool
 	issued, used time.Time
 }
@@ -274,12 +280,26 @@ func decodeRequest(body io.Reader, dest any) error {
 	return nil
 }
 
+// endSessions signs a member out, so a changed or removed role takes effect at once.
+func (a *application) endSessions(tenant, subject string) {
+	a.sessionMu.Lock()
+	defer a.sessionMu.Unlock()
+	for key, s := range a.sessions {
+		if s.subject == subject && tenantOrDefault(s.tenant) == tenantOrDefault(tenant) {
+			delete(a.sessions, key)
+		}
+	}
+}
+
+// canManage reports whether a console role may change a tenant and see its audit log.
+func canManage(role string) bool { return role == "owner" || role == "admin" }
+
 func (a *application) sessionInfo(p principal) map[string]any {
 	tenant := p.TenantID
 	if tenant == "" {
 		tenant = "tenant_default"
 	}
-	return map[string]any{"role": p.Type, "tenant_id": tenant, "csrf": p.CSRF, "project": a.options.Project, "environment": a.options.Environment, "public_url": a.options.PublicURL, "local_model": a.options.Assistant.Model != ""}
+	return map[string]any{"role": p.Type, "tenant_id": tenant, "csrf": p.CSRF, "project": a.options.Project, "environment": a.options.Environment, "public_url": a.options.PublicURL, "local_model": a.options.Assistant.Model != "", "platform_admin": p.PlatformAdmin}
 }
 func (a *application) cookie(r *http.Request, id string, maxAge int) *http.Cookie {
 	return &http.Cookie{Name: sessionCookie, Value: id, Path: "/api/v1/", HttpOnly: true, Secure: a.options.SecureCookies || r.TLS != nil, SameSite: http.SameSiteLaxMode, MaxAge: maxAge}
@@ -307,6 +327,13 @@ func (a *application) login(w http.ResponseWriter, r *http.Request) (any, error)
 	if err := logAction(a.catalog, p, "login", p.ID, "Signed in"); err != nil {
 		return nil, err
 	}
+	if err := a.openSession(w, r, sid, p, now); err != nil {
+		return nil, err
+	}
+	return a.sessionInfo(p), nil
+}
+
+func (a *application) openSession(w http.ResponseWriter, r *http.Request, sid string, p principal, now time.Time) error {
 	a.sessionMu.Lock()
 	defer a.sessionMu.Unlock()
 	for key, s := range a.sessions {
@@ -315,14 +342,14 @@ func (a *application) login(w http.ResponseWriter, r *http.Request) (any, error)
 		}
 	}
 	if len(a.sessions) >= 2048 {
-		return nil, limited()
+		return limited()
 	}
 	if previous, err := r.Cookie(sessionCookie); err == nil {
 		delete(a.sessions, digest(previous.Value))
 	}
-	a.sessions[digest(sid)] = &session{role: p.Type, tenant: p.TenantID, platform: p.PlatformAdmin, csrf: p.CSRF, issued: now, used: now}
+	a.sessions[digest(sid)] = &session{subject: p.ID, role: p.Type, tenant: p.TenantID, platform: p.PlatformAdmin, csrf: p.CSRF, issued: now, used: now}
 	http.SetCookie(w, a.cookie(r, sid, int(sessionLifetime.Seconds())))
-	return a.sessionInfo(p), nil
+	return nil
 }
 
 func (a *application) logout(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -349,7 +376,7 @@ func (a *application) checkSession(r *http.Request, admin bool) (principal, erro
 		delete(a.sessions, key)
 		return principal{}, errLogin
 	}
-	if admin && sess.role != "admin" && sess.role != "owner" {
+	if admin && !canManage(sess.role) {
 		return principal{}, forbidden()
 	}
 	if r.Method != "GET" && r.Method != "HEAD" && subtle.ConstantTimeCompare([]byte(sess.csrf), []byte(r.Header.Get("X-Cairn-CSRF"))) != 1 {
@@ -363,7 +390,7 @@ func (a *application) checkSession(r *http.Request, admin bool) (principal, erro
 	if tenant == "" {
 		tenant = "tenant_default"
 	}
-	p := principal{ID: sess.role, Type: sess.role, TenantID: tenant, IP: ipOf(r.RemoteAddr), CSRF: sess.csrf, PlatformAdmin: sess.platform}
+	p := principal{ID: cmp.Or(sess.subject, sess.role), Type: sess.role, TenantID: tenant, IP: ipOf(r.RemoteAddr), CSRF: sess.csrf, PlatformAdmin: sess.platform}
 	if err := a.requireActiveTenant(p); err != nil {
 		return principal{}, err
 	}
@@ -376,7 +403,7 @@ func (a *application) api(mux *http.ServeMux, pattern string, admin bool, handle
 	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-		if pattern != "POST /api/v1/login" && pattern != "GET /api/v1/login/oidc" && pattern != "GET /api/v1/login/oidc/callback" {
+		if pattern != "POST /api/v1/login" && pattern != "GET /api/v1/login/oidc" && pattern != "GET /api/v1/login/oidc/callback" && pattern != "GET /api/v1/login/options" {
 			p, err := a.checkSession(r, admin)
 			if err != nil {
 				writeFailure(w, err)
@@ -527,4 +554,33 @@ func logAction(db executor, p principal, action, obj, detail string) error {
 		return fmt.Errorf("audit %s: %w", action, err)
 	}
 	return nil
+}
+
+// platformOnly limits an endpoint to the operator of this instance, not tenant administrators.
+func platformOnly(next endpoint) endpoint {
+	return func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if !identity(r.Context()).PlatformAdmin {
+			return nil, failure(403, "FORBIDDEN", "Platform administrator required", "Ask the operator of this Cairn instance.")
+		}
+		return next(w, r)
+	}
+}
+
+// managedTenant is the tenant a request is about: the caller's own, or, for the
+// platform administrator only, the one named by the tenant query parameter.
+func (a *application) managedTenant(r *http.Request) (string, error) {
+	p := identity(r.Context())
+	name := r.URL.Query().Get("tenant")
+	if name == "" || name == tenantOrDefault(p.TenantID) {
+		return tenantOrDefault(p.TenantID), nil
+	}
+	if !p.PlatformAdmin {
+		return "", failure(403, "FORBIDDEN", "Platform administrator required", "Ask the operator of this Cairn instance.")
+	}
+	var id string
+	err := a.catalog.QueryRow("SELECT id FROM tenants WHERE id=?", name).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", failure(404, "TENANT_NOT_FOUND", "Tenant not found", "Check the tenant ID.")
+	}
+	return id, err
 }

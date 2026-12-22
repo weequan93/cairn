@@ -172,7 +172,8 @@ async function suite(){
     await text('.query-stats','匹配 14 条');
     await click('#ranges [value="15m"]');await text('.query-stats','匹配 14 条');
     await click('#save');await fill('dialog [name=name]','多选');await click('dialog [type=submit]');await closed();
-    await click('#clear');await visible('.log-row');await $('#views').selectOption('0');await text('.query-stats','匹配 14 条');
+    await click('#clear');await visible('.log-row');await click('.side-view >> nth=0');await text('.query-stats','匹配 14 条');
+    await visible('.side-view[aria-current]');
     assert.equal(await $('#levels [aria-pressed=true]').count(),2);
     await click('#clear');await visible('.log-row');
     console.log('PASS source time zone, scoped links, exact 64-bit values, multiple filters and saved views');
@@ -217,7 +218,7 @@ async function suite(){
     console.log('PASS AI trace command, safe quoting, stages, local guide and clipboard');
     await page.keyboard.press('Escape');await closed();
     await click('#save');await fill('dialog [name=name]','超时');await click('dialog [type=submit]');await closed();
-    await click('#clear');await visible('.log-row');await $('#views').selectOption('0');await visible('.log-row mark');
+    await click('#clear');await visible('.log-row');await click('.side-view >> nth=0');await visible('.log-row mark');
     await click('#ask');await fill('dialog textarea','过去 24 小时 payments 错误 "timeout"');await click('dialog [type=submit]');await closed();await visible('.log-row mark');
     assert.equal(await $('#levels [aria-pressed=true]').getAttribute('value'),'ERROR');
     await click('#sql');await text('dialog pre','ORDER BY');await page.keyboard.press('Escape');await closed();
@@ -294,7 +295,7 @@ async function suite(){
     }finally{await other.close();sample.close();}
     await goto('parsers','#samples');
     await fill('#samples','{"level":"INFO","amount":90}');await text('#summary','成功 1 / 1');
-    await click('#format-tabs [value=regex]');assert.equal(await $('#kind').inputValue(),'regex');
+    await $('#kind').selectOption('regex');await visible('#custom-pattern');
     await fill('#pattern','^(?P<body>.+)$');await fill('#rule-name','保留原文');
     await $('#binding').selectOption({label:'数据源 · 支付服务'});
     await click('[value=test]');await visible('#enable');await click('#enable');await closed();await text('#rules .badge','v1');

@@ -7,7 +7,7 @@ export const num = n => Number(n).toLocaleString('zh-CN');
 export const dollars = v => v > 0 && v < .01 ? '< $0.01' : '$' + v.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
 export const pad = n => String(n).padStart(2, '0');
 export const session = {};
-export const isAdmin = () => session.role === 'admin';
+export const isAdmin = () => session.role === 'admin' || session.role === 'owner';
 export const toast = (title, type = 'success', message = '') => Cairn.toast({title, type, message});
 export const bytes = n => {
   const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
@@ -26,7 +26,7 @@ export const ago = v => {
   const sec = Math.max(0, (Date.now() - new Date(v)) / 1000);
   return sec < 60 ? '刚刚' : sec < 3600 ? `${Math.floor(sec / 60)} 分钟前` : sec < 86400 ? `${Math.floor(sec / 3600)} 小时前` : stamp(v);
 };
-export const roleName = role => role === 'admin' ? '管理员' : '只读用户';
+export const roleName = role => ({owner:'所有者',admin:'管理员',operator:'操作员'})[role] || '只读用户';
 export const pageHead = (title, desc, actions = '') => `<div class="page-head"><div><h1>${esc(title)}</h1><p>${esc(desc)}</p></div><div class="page-head__actions">${actions}</div></div>`;
 export const busy = () => '<div class="loading" role="status" aria-label="正在加载"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>';
 export const empty = (title, note, action='', icon='database') => `<div class="empty"><span class="icon-box">${ico(icon)}</span><h3>${esc(title)}</h3><p>${esc(note)}</p>${action}</div>`;

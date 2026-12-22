@@ -414,18 +414,18 @@ func (a *application) recentSamples(parent context.Context, service, source, par
 	defer a.maintenanceMu.Unlock()
 	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
 	defer cancel()
-	select {
-	case a.queries <- struct{}{}:
-		defer func() { <-a.queries }()
-	default:
+	release, ok := a.acquireQuery(ctx, identity(parent).TenantID)
+	if !ok {
 		return nil, limited()
 	}
+	defer release()
+	tenant := tenantOrDefault(identity(parent).TenantID)
 	a.mu.RLock()
 	// Schedule row groups newest first across all overlapping parts. This
 	// keeps a backtest of 200 rows within budget even in a 128 MiB archive.
 	var files []part
 	for _, f := range a.files {
-		if f.Service != service || !f.Summary.maySample(source, parser, rule != nil) {
+		if tenantOrDefault(f.Tenant) != tenant || f.Service != service || !f.Summary.maySample(source, parser, rule != nil) {
 			continue
 		}
 		if len(f.Groups) == 0 {

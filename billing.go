@@ -97,8 +97,11 @@ func (a *application) updateBillingPrice(_ http.ResponseWriter, r *http.Request)
 		return nil, invalid("Invalid billing price")
 	}
 	now := time.Now().UTC()
-	tenant := identity(r.Context()).TenantID
-	err := inTx(a.catalog, func(tx *sql.Tx) error {
+	tenant, err := a.managedTenant(r)
+	if err != nil {
+		return nil, err
+	}
+	err = inTx(a.catalog, func(tx *sql.Tx) error {
 		created := now.UnixMilli()
 		if _, err := tx.Exec(`INSERT INTO billing_price_versions(tenant_id,month,metric,unit_price,created_at) VALUES(?,?,?,?,?)`, tenant, in.Month, in.Metric, in.UnitPrice, created); err != nil {
 			return err

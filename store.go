@@ -84,6 +84,7 @@ type store struct {
 	lateWindow     time.Duration
 	backfill       chan struct{}
 	results        resultCache
+	querySlots     tenantSlots
 	redact         redactor
 	redactOnIngest bool
 	stats          counters
@@ -430,7 +431,7 @@ func (s *store) stage(seg segment) (manifest, error) {
 		dir := partition(e)
 		groups[dir] = append(groups[dir], e)
 		if !seg.Rewriting {
-			m.Keys = append(m.Keys, "id:"+digest(e.ID))
+			m.Keys = append(m.Keys, idFingerprint(seg.Tenant, e.ID))
 			m.Count++
 			if e.Level == "ERROR" || e.Level == "FATAL" {
 				m.Errors++

@@ -150,6 +150,13 @@ func (s *store) walkGroup(ctx context.Context, p part, includePayload, newestFir
 }
 
 func (s *store) rewrite(ctx context.Context, files []part) error {
+	// One output file belongs to one tenant; merging across them would hand
+	// one tenant's events to another.
+	for _, p := range files {
+		if tenantOrDefault(p.Tenant) != tenantOrDefault(files[0].Tenant) {
+			return errors.New("mixed tenants in rewrite")
+		}
+	}
 	if len(files) == 1 && (len(files[0].Groups) > 0 || files[0].RawBytes > maxRewriteBytes || files[0].Rows > maxRewriteRows) {
 		return s.rewriteLarge(ctx, files, archiveGroupBytes)
 	}
@@ -201,7 +208,7 @@ func (s *store) rewrite(ctx context.Context, files []part) error {
 	if len(events) == 0 {
 		return s.install("", manifest{}, files)
 	}
-	seg := segment{ID: newID("rewrite"), Rewriting: true, Events: events, ReceivedAt: files[0].ReceivedAt}
+	seg := segment{ID: newID("rewrite"), Rewriting: true, Events: events, Tenant: files[0].Tenant, ReceivedAt: files[0].ReceivedAt}
 	for _, p := range files {
 		seg.ReceivedAt = min(seg.ReceivedAt, p.ReceivedAt)
 		seg.ReceivedTo = max(seg.ReceivedTo, p.ReceivedAt, p.ReceivedTo)
@@ -241,7 +248,7 @@ func (s *store) compact(ctx context.Context, minimum int) (bool, error) {
 		if p.RawBytes == 0 || p.RawBytes > maxRewriteBytes/2 || len(p.Groups) > 0 || len(s.hidden[p.Path]) != 0 || s.disk.remote != nil && p.UploadedAt == 0 && strings.HasPrefix(p.segmentID(), "rewrite_") || minimum >= 16 && (p.Rows > 4096 || strings.HasPrefix(p.segmentID(), "rewrite_")) {
 			continue
 		}
-		key := p.Service + "\x00" + p.Start.UTC().Format("2006010215")
+		key := tenantOrDefault(p.Tenant) + "\x00" + p.Service + "\x00" + p.Start.UTC().Format("2006010215")
 		group := groups[key]
 		if group == nil || group.size+p.RawBytes > maxRewriteBytes || group.rows+p.Rows > maxRewriteRows || len(group.files) >= 64 {
 			group = &candidate{}

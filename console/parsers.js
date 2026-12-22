@@ -31,6 +31,20 @@ function suggest(line){
   }
   return '^\\s*'+out.join('\\s+')+'\\s*$';
 }
+const example=[
+  'time=2026-12-22T17:07:48+08:00 level=error order=1234 duration_ms=5012 msg="charge timeout"',
+  'time=2026-12-22T17:07:49+08:00 level=info order=1235 duration_ms=87 msg="charge ok"'
+].join('\n');
+const guide=open=>`<details class="panel rule-guide" ${open?'open':''}><summary>这个页面做什么？</summary>
+  <div class="rule-guide__body">
+    <p>把一整行文本日志拆成可以单独搜索和筛选的字段。</p>
+    <div class="rule-guide__demo">
+      <div><span class="rule-guide__label">拆分前：一行文本</span><code>level=error order=1234 duration_ms=5012</code></div>
+      <span aria-hidden="true">→</span>
+      <div><span class="rule-guide__label">拆分后：字段</span><span class="actions-row"><span class="badge">level = error</span><span class="badge">order = 1234</span><span class="badge">duration_ms = 5012</span></span></div>
+    </div>
+    <p class="muted">应用已经发送 JSON 日志时，通常不需要规则。规则启用后只影响新写入的日志；解析失败时保留原文并标记 parse_error。</p>
+  </div></details>`;
 function getLines(){
   const lines=$('#samples').value.split(/\r?\n/).filter(s=>s.trim());
   if(lines.length>20)throw new Error('样本最多 20 行，请减少行数。');
@@ -83,19 +97,19 @@ async function versions(item,reload){
 
 export async function mount(root){
   const [{services},sources]=await Promise.all([api('services'),listAll('sources')]);
-  root.innerHTML=pageHead('解析规则','从日志原文提取结构化字段。解析失败会保留原文并标记 parse_error。',
+  root.innerHTML=pageHead('解析规则','把文本日志拆成字段，方便搜索和筛选。',
     '<a class="btn btn--secondary" href="logs.html?range=24h&parse_error=true">查看失败日志</a>')+
-  `<section class="panel">
+  `<div id="guide"></div>
+   <section class="panel">
     <div class="panel__head"><div><h2>已有规则</h2><p>数据源专属规则优先于同一服务的通用规则。</p></div><button class="btn btn--secondary btn--sm" id="new">新建规则</button></div>
     <div id="rules">${busy()}</div></section>
-   <section class="panel" id="editor"><div class="panel__head"><div><h2 id="editor-title">新建规则</h2><p>粘贴 1 到 20 行样本，实时预览解析结果。</p></div>
-   <div class="actions-row">
-     <div class="segmented" id="format-tabs" role="group" aria-label="常用格式">${['json','logfmt','nginx','regex'].map(k=>`<button type="button" value="${k}">${formatName(k)}</button>`).join('')}</div>
-     <select class="select" id="kind" aria-label="全部解析格式">${options(formats)}</select></div></div>
+   <section class="panel" id="editor"><div class="panel__head"><div><h2 id="editor-title">新建规则</h2><p>按三步完成：粘贴样本、检查结果、命名保存。</p></div>
+   <div class="actions-row"><label for="kind" class="muted">日志格式</label><select class="select" id="kind">${options(formats)}</select></div></div>
    <form class="panel__body" autocomplete="off" id="rule-form">
     <div class="parser-grid">
       <div class="flow">
-       <label class="field">样本日志<textarea class="textarea sample-input" id="samples" spellcheck="false" placeholder="粘贴日志，每行一条。"></textarea><span class="field__hint" id="detected" aria-live="polite"></span></label>
+       <div class="list-line"><h3 class="step"><span>1</span>粘贴样本</h3><button type="button" class="btn btn--link" id="example">填入示例</button></div>
+       <label class="field">样本日志（1 到 20 行）<textarea class="textarea sample-input" id="samples" spellcheck="false" placeholder="粘贴日志，每行一条。"></textarea><span class="field__hint" id="detected" aria-live="polite"></span></label>
        <label class="field" id="custom-pattern" hidden><span>匹配表达式</span><textarea class="textarea mono" id="pattern" spellcheck="false"></textarea><small id="syntax" class="muted"></small></label>
        <div><button type="button" class="btn btn--secondary btn--sm" id="suggest">${ico('sparkle')}根据样本生成正则</button>
        ${session.local_model?`<button type="button" class="btn btn--secondary btn--sm" id="model-rule">请本地模型生成</button>`:''}
@@ -106,12 +120,13 @@ export async function mount(root){
         <label class="field">没有时区时使用<input class="input" id="timezone" placeholder="跟随数据源（默认 UTC）"><small class="field__hint">留空使用数据源时区，指定时区会覆盖该设置。</small></label>
        </div></details>
       </div>
-      <div class="flow compact"><h4 id="summary" aria-live="polite">预览结果</h4><div class="panel preview-table" id="preview"></div></div>
+      <div class="flow compact"><h3 class="step"><span>2</span><span id="summary" aria-live="polite">预览结果</span></h3><div class="panel preview-table" id="preview"></div></div>
     </div>
+    <h3 class="step"><span>3</span>命名并保存</h3>
     <div class="form-strip">
       <label class="field">规则名称<input class="input" required id="rule-name" maxlength="100" placeholder="支付服务日志"></label>
-      <label class="field">绑定到<select class="select" id="binding">${options([['','指定 Service'],...sources.map(s=>[s.id,'数据源 · '+s.name])])}</select></label>
-      <label class="field" id="service-label">Service<input class="input" id="bind-service" list="services" maxlength="128" required placeholder="payments"></label>
+      <label class="field">绑定到<select class="select" id="binding">${options([['','指定服务名'],...sources.map(s=>[s.id,'数据源 · '+s.name])])}</select></label>
+      <label class="field" id="service-label">服务名<input class="input" id="bind-service" list="services" maxlength="128" required placeholder="payments"></label>
       <datalist id="services">${options(services)}</datalist>
     </div>
     ${alertBox}<div class="actions-row end"><small class="muted">成功率达到 95% 后可启用</small><button type="submit" class="btn btn--secondary" value="save">保存草稿</button>
@@ -130,7 +145,6 @@ export async function mount(root){
   };
   function schedule(){
     pending?.abort();clearTimeout(timeout);
-    for(const b of $$('#format-tabs button'))b.setAttribute('aria-pressed',String(b.value===kind.value));
     $('#detected').textContent='';$('#summary').textContent='预览结果';
     const custom=['regex','grok'].includes(kind.value);
     $('#custom-pattern').hidden=!custom;
@@ -175,8 +189,11 @@ export async function mount(root){
     updateBinding();schedule();sample.focus();
   }
   $('#new').onclick=()=>edit(null);
+  $('#example').onclick=()=>{
+    if(sample.value.trim()&&sample.value!==example){sample.focus();$('#detected').textContent='请先清空样本框，再填入示例。';return;}
+    sample.value=example;kind.value='auto';schedule();sample.focus();
+  };
   binding.onchange=updateBinding;
-  for(const b of $$('#format-tabs button'))b.onclick=()=>{kind.value=b.value;schedule();};
   for(const input of [kind,sample,$('#pattern'),$('#mapping'),$('#timezone')])input.oninput=schedule;
   if(session.local_model)$('#model-rule').onclick=e=>task(e.currentTarget,$('[role=alert]',form),async()=>{
     const text=sample.value;
@@ -192,7 +209,9 @@ export async function mount(root){
   };
   const reload=pages($('#rules'),async cursor=>{
     const {items,next_cursor}=await api('parsers?cursor='+encodeURIComponent(cursor));
-    return {next_cursor,html:!items.length?empty('暂无解析规则','在下方粘贴样本并保存规则，回测通过后即可启用。','','filter'):
+    // Explain the page while there is nothing on it yet; afterwards keep it folded.
+    if(!$('#guide').firstChild)$('#guide').innerHTML=guide(!items.length);
+    return {next_cursor,html:!items.length?'<p class="panel__body muted">暂无解析规则。在下方保存第一条，回测通过后即可启用。</p>':
       table(['名称 / 格式','绑定','生效版本','24h 失败','最新回测','操作'],items.map((p,i)=>`<tr data-row="${i}">
        <td><span class="cell-main">${esc(p.name)}</span><span class="cell-sub">v${p.version} · ${formatName(p.rule.kind)}</span></td>
        <td>${esc(p.source_id?(sources.find(s=>s.id===p.source_id)?.name||'数据源已删除'):p.service)}</td>
