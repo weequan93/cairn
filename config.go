@@ -111,7 +111,7 @@ func parseConfig(command string, args []string) (configuration, error) {
 		"DATA": &cfg.Data, "LISTEN": &cfg.Host, "PROJECT": &cfg.Project, "ENV": &cfg.Environment,
 		"TLS_CERT": &cfg.Cert, "TLS_KEY": &cfg.Key, "PUBLIC_URL": &cfg.PublicURL,
 		"S3_TYPE": &cfg.Archive.Type, "S3_BUCKET": &cfg.Archive.Bucket, "S3_ENDPOINT": &cfg.Archive.Endpoint,
-		"S3_REGION": &cfg.Archive.Region, "S3_PREFIX": &cfg.Archive.Prefix,
+		"S3_REGION": &cfg.Archive.Region, "S3_PREFIX": &cfg.Archive.Prefix, "S3_CREDENTIALS": &cfg.Archive.Credentials,
 	} {
 		*to = env(name, *to)
 	}

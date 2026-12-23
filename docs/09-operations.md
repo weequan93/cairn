@@ -73,6 +73,7 @@ docker compose up --build
 | `CAIRN_METRICS_TOKEN` | 设置后 `/metrics` 要求匹配的 Bearer 令牌。未设置时只有回环监听可访问；前面有反向代理时务必设置 |
 | `CAIRN_STRIPE_SECRET_KEY`、`CAIRN_STRIPE_WEBHOOK_SECRET` | 在线支付的接口密钥和回调签名密钥，见「套餐与支付」 |
 | `CAIRN_S3_ACCESS_KEY`、`CAIRN_S3_SECRET_KEY`、`CAIRN_S3_SESSION_TOKEN` | 对象存储访问密钥、秘密和可选的临时会话令牌 |
+| `CAIRN_S3_CREDENTIALS` | 设为 `role` 时使用 AWS 实例角色的临时凭证，不再设置访问密钥 |
 
 控制台密钥独立于引导令牌。使用控制台可配置服务、时间窗、有效期和每分钟速率，轮换、吊销与限额修改即时生效。引导令牌不会出现在管理列表中，变更需更新部署配置并重启。控制台会话空闲 30 分钟或累计 12 小时后过期，重启会使现有会话失效。变更部署密码后要重启进程。
 
@@ -153,6 +154,11 @@ docker compose up --build
 ```
 
 将示例另存为 `archive.local.json`。先注入访问密钥文件，运行 `./cairn serve -config archive.local.json`。S3 用 `s3` 和实际区域，R2 用 `r2` 及账号的 HTTPS 端点，默认区域为 `auto`。MinIO 与 R2 使用路径式访问。对应变量为 `CAIRN_S3_TYPE`、`CAIRN_S3_ENDPOINT`、`CAIRN_S3_BUCKET`、`CAIRN_S3_PREFIX`、`CAIRN_S3_REGION`。非回环对象存储默认要求 HTTPS。`storage.allow_http` 或 `CAIRN_S3_ALLOW_HTTP` 仅供受控测试。
+
+在 AWS 上运行时用实例角色，不必保存访问密钥：设置 `storage.credentials` 为 `role`（或 `CAIRN_S3_CREDENTIALS=role`）。凭证取自 EC2 实例元数据、ECS 任务角色或 EKS 服务账号，到期前自动续期。只支持 `s3` 类型和 `amazonaws.com` 端点，同时设置访问密钥会拒绝启动。
+
+- 角色权限：桶上的 `s3:ListBucket`，对象上的 `s3:GetObject`、`s3:PutObject`、`s3:DeleteObject`、`s3:AbortMultipartUpload`。
+- 在 EC2 上用容器运行时，实例元数据的 `HttpPutResponseHopLimit` 要设为 2，否则容器取不到凭证。
 
 - 首次绑定前检查已有的 `_cairn/catalog.sqlite`，以条件写入建立 `_cairn/owner`。新的空目录不能接管已经使用的前缀。已经绑定的目录要求原配置，重启遇到临时网络故障仍能使用本地数据。前缀标记无法协调两份从同一个备份恢复出来的目录。切换机器前务必停掉旧实例。
 - **测试连接** 会写入、回读、校验并删除专用测试对象。失败时根据权限、桶名、时钟或网络提示排查。请勿对正在使用的对象设置早于 Cairn 留存期的外部生命周期清理。

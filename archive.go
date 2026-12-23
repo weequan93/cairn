@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"path"
@@ -34,6 +35,9 @@ type archiveConfig struct {
 	HotMinutes int    `json:"hot_minutes"`
 	CacheMB    int    `json:"cache_mb"`
 	AllowHTTP  bool   `json:"allow_http,omitempty"`
+	// Credentials is empty for access keys, or "role" for the temporary
+	// credentials AWS gives the instance, task or pod.
+	Credentials string `json:"credentials,omitempty"`
 }
 
 type archive interface {
@@ -51,8 +55,8 @@ type s3Bucket struct {
 }
 
 func newBucket(cfg archiveConfig, access, secret, session string) (*s3Bucket, error) {
-	if cfg.Bucket == "" || access == "" || secret == "" {
-		return nil, errors.New("S3 bucket, access key and secret key are required")
+	if cfg.Bucket == "" {
+		return nil, errors.New("S3 bucket is required")
 	}
 	if cfg.Type == "" {
 		cfg.Type = "s3"
@@ -83,17 +87,56 @@ func newBucket(cfg archiveConfig, access, secret, session string) (*s3Bucket, er
 	if cfg.HotMinutes < 0 || cfg.CacheMB < 0 {
 		return nil, errors.New("cache and hot storage sizes must be nonnegative")
 	}
+	creds, err := bucketCredentials(cfg, endpoint.Hostname(), access, secret, session)
+	if err != nil {
+		return nil, err
+	}
 	lookup := minio.BucketLookupAuto
 	if cfg.Type != "s3" {
 		lookup = minio.BucketLookupPath
 	}
 	client, err := minio.New(endpoint.Host, &minio.Options{
-		Creds: credentials.NewStaticV4(access, secret, session), Region: cfg.Region, Secure: endpoint.Scheme == "https", BucketLookup: lookup, MaxRetries: 2,
+		Creds: creds, Region: cfg.Region, Secure: endpoint.Scheme == "https", BucketLookup: lookup, MaxRetries: 2,
 	})
 	if err != nil {
 		return nil, err
 	}
 	return &s3Bucket{client: client, config: cfg}, nil
+}
+
+func bucketCredentials(cfg archiveConfig, host, access, secret, session string) (*credentials.Credentials, error) {
+	switch cfg.Credentials {
+	case "":
+		if access == "" || secret == "" {
+			return nil, errors.New("S3 access key and secret key are required, or set the credentials to role")
+		}
+		return credentials.NewStaticV4(access, secret, session), nil
+	case "role":
+		if access != "" || secret != "" || session != "" {
+			return nil, errors.New("role credentials cannot be combined with S3 access keys")
+		}
+		// A role's session token travels with every request, so it only goes to AWS.
+		if cfg.Type != "s3" || !strings.HasSuffix(host, ".amazonaws.com") && !strings.HasSuffix(host, ".amazonaws.com.cn") {
+			return nil, errors.New("role credentials require type s3 and an amazonaws.com endpoint")
+		}
+		return roleCredentials(""), nil
+	}
+	return nil, errors.New("S3 credentials must be empty or role")
+}
+
+// roleCredentials reads and renews the role's temporary keys from the source
+// AWS announces to the process: web identity, container or instance metadata.
+// An empty endpoint means the standard one.
+func roleCredentials(endpoint string) *credentials.Credentials {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = func(r *http.Request) (*url.URL, error) {
+		// Metadata addresses are only reachable from this host.
+		if ip := net.ParseIP(r.URL.Hostname()); ip != nil && (ip.IsLoopback() || ip.IsLinkLocalUnicast()) {
+			return nil, nil
+		}
+		return http.ProxyFromEnvironment(r)
+	}
+	return credentials.New(&credentials.IAM{Endpoint: endpoint, Client: &http.Client{Transport: transport, Timeout: 10 * time.Second}})
 }
 
 func (b *s3Bucket) key(key string) string {
@@ -150,7 +193,7 @@ func archiveProblem(err error) *problem {
 		response = *ptr
 	}
 	switch response.Code {
-	case "AccessDenied", "InvalidAccessKeyId", "SignatureDoesNotMatch":
+	case "AccessDenied", "InvalidAccessKeyId", "SignatureDoesNotMatch", "ExpiredToken", "InvalidToken":
 		return &problem{"ACCESS_DENIED", "Object storage denied access", "Check the bucket policy and credentials."}
 	case "NoSuchBucket":
 		return &problem{"NO_SUCH_BUCKET", "The configured bucket is missing", "Check the bucket name and region."}
