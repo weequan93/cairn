@@ -69,13 +69,17 @@ func recoveryPath(key string, remote bool) (string, error) {
 	}
 	if remote {
 		match := archivedName.FindStringSubmatch(filepath.Base(key))
-		if match == nil || !strings.HasPrefix(key, "service=") {
+		_, rest, err := splitTenant(key)
+		if err != nil || match == nil || !strings.HasPrefix(rest, "service=") {
 			return "", errors.New("unexpected archive filename")
 		}
 		return filepath.Join("segments", match[1], key), nil
 	}
 	path := strings.SplitN(key, "/", 3)
-	if len(path) != 3 || path[0] != "segments" || !strings.HasPrefix(path[2], "service=") {
+	if len(path) != 3 || path[0] != "segments" {
+		return "", errors.New("expected a Cairn partition path")
+	}
+	if _, rest, err := splitTenant(path[2]); err != nil || !strings.HasPrefix(rest, "service=") {
 		return "", errors.New("expected a Cairn partition path")
 	}
 	return key, nil
@@ -187,6 +191,12 @@ func (s *store) recoveryGroups(ctx context.Context, path string) ([]int, error) 
 // values. Validate all referenced pack frames before admitting any rows.
 func (s *store) inspectPartWithIDs(ctx context.Context, rel string, fetch func(string, string) error, recordID func(string) error) (part, []string, error) {
 	p := part{Path: rel}
+	if parts := strings.SplitN(filepath.ToSlash(rel), "/", 3); len(parts) == 3 {
+		var err error
+		if p.Tenant, _, err = splitTenant(parts[2]); err != nil {
+			return p, nil, err
+		}
+	}
 	path := s.path(rel)
 	info, err := os.Stat(path)
 	if err != nil {
@@ -467,6 +477,15 @@ func rebuild(ctx context.Context, c configuration, b *s3Bucket, out io.Writer) e
 			})
 			if err != nil {
 				return fmt.Errorf("%s: %w", key, err)
+			}
+			// The organisation comes back without members, keys or a plan.
+			if p.Tenant != "" {
+				if _, err = tx.Exec("INSERT OR IGNORE INTO tenants(id,name,created_at) VALUES(?,?,?)", p.Tenant, p.Tenant, p.ReceivedAt); err != nil {
+					return err
+				}
+				if _, err = tx.Exec("INSERT OR IGNORE INTO tenant_quotas(tenant_id,updated_at) VALUES(?,?)", p.Tenant, p.ReceivedAt); err != nil {
+					return err
+				}
 			}
 			if _, err = tx.Exec("INSERT OR IGNORE INTO segments(id,tenant_id,received_at) VALUES(?,?,?)", p.segmentID(), tenantOrDefault(p.Tenant), p.ReceivedAt); err != nil {
 				return err

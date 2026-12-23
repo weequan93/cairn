@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRebuildAndLegacy(t *testing.T) {
@@ -92,5 +93,59 @@ func assertRecoveredPayload(t *testing.T, s *store, e event) {
 	data, issue := s.run(t.Context(), "test", payloadInput{ID: e.ID})
 	if issue != nil || data.(map[string]string)["message"] != e.Message {
 		t.Fatal("missing restored payload", issue)
+	}
+}
+
+func TestRebuildKeepsTenants(t *testing.T) {
+	src := t.TempDir()
+	s := testStore(t, src)
+	// An operator-chosen ID need not be a safe file name.
+	tenants := []string{"", "org_a", "团队/../b", strings.Repeat("长", 33)}
+	now := time.Date(2026, 1, 3, 5, 0, 0, 0, time.UTC)
+	for _, tenant := range tenants {
+		if tenant != "" {
+			if _, err := s.catalog.Exec("INSERT INTO tenants(id,name,created_at) VALUES(?,?,1); INSERT INTO tenant_quotas(tenant_id,updated_at) VALUES(?,1)", tenant, tenant, tenant); err != nil {
+				t.Fatal(err)
+			}
+		}
+		events := []event{{ID: "same-id", Service: "api", Message: "from " + tenant, Attributes: "{}", Timestamp: now}}
+		if _, err := s.ingest(batch{events: events, tenantID: tenant}, "batch"+tenant); err != nil {
+			t.Fatal(tenant, err)
+		}
+	}
+	s.close()
+	c := configuration{Data: src}
+	var list bytes.Buffer
+	if err := rebuild(t.Context(), c, nil, &list); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Fields(list.String()) {
+		// The archive uses the part after the segment as its object key.
+		key := strings.SplitN(line, "/", 3)[2]
+		if _, err := recoveryPath(key, true); err != nil {
+			t.Fatal("not recoverable from the archive:", key, err)
+		}
+	}
+	c.Selection = filepath.Join(t.TempDir(), "reviewed.txt")
+	if err := persist(c.Selection, list.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	c.Output = t.TempDir()
+	if err := rebuild(t.Context(), c, nil, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	recovered := testStore(t, c.Output)
+	got := map[string]int{}
+	for _, p := range recovered.files {
+		got[tenantOrDefault(p.Tenant)]++
+	}
+	for _, tenant := range tenants {
+		if got[tenantOrDefault(tenant)] != 1 {
+			t.Fatal("files changed owner:", got)
+		}
+		var n int
+		if err := recovered.catalog.QueryRow("SELECT count(*) FROM tenants WHERE id=?", tenantOrDefault(tenant)).Scan(&n); err != nil || n != 1 {
+			t.Fatal("organisation not restored", tenant, n, err)
+		}
 	}
 }

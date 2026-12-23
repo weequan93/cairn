@@ -70,7 +70,7 @@ docker compose up --build
 | `CAIRN_VIEWER_PASSWORD` | 设置后开启 `viewer` 账号，可查全部服务和原文 |
 | `CAIRN_WRITE_TOKEN`、`CAIRN_READ_TOKEN` | 可选的全局引导令牌，分别只写和 AI 只读，实例重启时加载 |
 | `CAIRN_SYSLOG_TOKEN` | Syslog 接收端代表设备使用的服务端写入令牌。未设置时尝试全局写入令牌 |
-| `CAIRN_METRICS_TOKEN` | 设置后 `/metrics` 要求匹配的 Bearer 令牌，未设置时该路径公开 |
+| `CAIRN_METRICS_TOKEN` | 设置后 `/metrics` 要求匹配的 Bearer 令牌。未设置时只有回环监听可访问；前面有反向代理时务必设置 |
 | `CAIRN_STRIPE_SECRET_KEY`、`CAIRN_STRIPE_WEBHOOK_SECRET` | 在线支付的接口密钥和回调签名密钥，见「套餐与支付」 |
 | `CAIRN_S3_ACCESS_KEY`、`CAIRN_S3_SECRET_KEY`、`CAIRN_S3_SESSION_TOKEN` | 对象存储访问密钥、秘密和可选的临时会话令牌 |
 
@@ -251,7 +251,7 @@ Parquet 中的 `blob_ref` 使用 `分段/文件名#起始字节:压缩字节数:
 ./cairn verify -data ./rebuilt-local
 ```
 
-重建会下载选中的分区和原文到新本地目录，不会复原原目录中的账号范围、留存、删除遮罩、审计、解析版本或请求幂等键。恢复这些控制项并核验删除记录之前应限制访问。切勿直接将未经审核的文件列表公开。
+重建会下载选中的分区和原文到新本地目录，文件路径里的 `tenant=` 目录决定归属，对应组织会以 ID 为名重新建立，成员、密钥和订阅需要重新配置，恢复前核对各组织的限额。不会复原原目录中的账号范围、留存、删除遮罩、审计、解析版本或请求幂等键。恢复这些控制项并核验删除记录之前应限制访问。切勿直接将未经审核的文件列表公开。
 
 ### 从 0.2.1 或 0.2.2 升级到 0.2.3
 

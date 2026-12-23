@@ -358,6 +358,8 @@ func (c configuration) accounts() (appOptions, string, error) {
 	}
 	if metrics != "" {
 		opts.MetricsHash = digest("Bearer " + metrics)
+	} else if !net.ParseIP(c.Host).IsLoopback() {
+		opts.MetricsHash = "closed" // matches no request
 	}
 	seen := map[string]bool{}
 	for _, value := range []string{opts.AdminPassword, opts.ViewerPassword, opts.WriteToken, opts.ReadToken, metrics} {

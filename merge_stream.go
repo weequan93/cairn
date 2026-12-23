@@ -222,7 +222,7 @@ func (s *store) rewriteLarge(ctx context.Context, files []part, groupLimit int64
 		p.ReceivedAt = min(p.ReceivedAt, input.ReceivedAt)
 		p.ReceivedTo = max(p.ReceivedTo, input.ReceivedAt, input.ReceivedTo)
 	}
-	rel := filepath.Join(partition(event{Service: p.Service, Timestamp: files[0].Start}), id+"-"+digest(p.Service)[:16]+".parquet")
+	rel := filepath.Join(tenantPartition(p.Tenant, event{Service: p.Service, Timestamp: files[0].Start}), id+"-"+digest(p.Service)[:16]+".parquet")
 	p.Path = filepath.Join("segments", id, rel)
 	path := filepath.Join(stage, rel)
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {

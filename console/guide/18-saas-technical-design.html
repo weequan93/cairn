@@ -20,12 +20,13 @@
   <main id="main" class="prose"><h1 id="saas-版技术设计">SaaS 版技术设计</h1>
 <p>对应需求见 <a href="17-saas-requirements.html">SaaS 版需求</a>。扩展控制面的已有实现见<a href="14-scale-and-platform-roadmap.html">扩展平台路线</a>。</p>
 <h2 id="阶段">阶段</h2>
-<div class="table-wrap"><table class="table"><thead><tr><th>阶段</th><th>内容</th><th>状态(2026-12-23)</th></tr></thead><tbody><tr><td>1</td><td>租户隔离</td><td>主要问题已修复;离线 <code>rebuild</code> 和全入口遍历未完成</td></tr><tr><td>2</td><td>权限、账号与组织</td><td>Cairn 侧已完成;Cognito 尚未开通和联调</td></tr><tr><td>3</td><td>套餐、Stripe、运营后台</td><td>套餐与支付已实现,尚未对接真实 Stripe;运营后台未做</td></tr><tr><td>4</td><td>AWS 部署、备份恢复演练、监控</td><td>未开始</td></tr></tbody></table></div>
+<div class="table-wrap"><table class="table"><thead><tr><th>阶段</th><th>内容</th><th>状态(2026-12-23)</th></tr></thead><tbody><tr><td>1</td><td>租户隔离</td><td>已完成</td></tr><tr><td>2</td><td>权限、账号与组织</td><td>Cairn 侧已完成;Cognito 尚未开通和联调</td></tr><tr><td>3</td><td>套餐、Stripe、运营后台</td><td>套餐与支付已实现,尚未对接真实 Stripe;运营后台未做</td></tr><tr><td>4</td><td>AWS 部署、备份恢复演练、监控</td><td>未开始</td></tr></tbody></table></div>
 <p>建设顺序:阶段 1 收尾 → 权限 → 登录与注册 → 套餐与支付 → 部署。每一步单独提交、单独通过测试。</p>
 <h2 id="阶段-1-租户隔离">阶段 1:租户隔离</h2>
 <p>已修复:合批与去重、留存、审计、额度与单价权限、删除、查询缓存、解析样本、合并与重写文件、会话撤销、告警地址、查询槽位。测试见 <code>tenant_*_test.go</code>、<code>webhook_test.go</code>、<code>slots_test.go</code>。</p>
-<p>未完成:</p>
-<ul><li><strong>对象路径按租户区分</strong>:新文件写到 <code>tenants/&lt;租户&gt;/segments/...</code>,默认租户和已有文件路径不变。<code>rebuild</code> 从路径得出租户,路径里没有租户的文件归默认租户。同时方便按组织删除和核对对象。</li><li>用两个租户遍历全部 HTTP、MCP、OTLP、Loki、Bulk 和 Syslog 入口。</li><li><code>/metrics</code> 在对外监听时强制令牌;查询快照在租户为空时默认拒绝。</li></ul>
+<p>随后补齐:</p>
+<ul><li><strong>对象路径按租户区分</strong>:非默认租户的文件写到 <code>segments/&lt;批次&gt;/tenant=&lt;租户&gt;/service=...</code>,归档对象键为 <code>tenant=&lt;租户&gt;/service=...</code>;默认租户和已有文件路径不变。<code>rebuild</code> 从路径得出租户并重建组织记录,路径里没有租户的文件归默认租户。</li><li>两个租户遍历 NDJSON、文本、OTLP(HTTP 与 gRPC)、Bulk、Loki、Syslog 写入,以及 HTTP 查询和全部 MCP 工具(<code>tenant_entries_test.go</code>)。</li><li><code>/metrics</code> 对外监听且未配置令牌时关闭;查询的租户为空时只看默认租户。</li></ul>
+<p>限制:在本次改动之前写入的非默认租户文件,路径里没有租户,<code>rebuild</code> 会把它们归入默认租户。正式开放前不应存在这样的数据。重建不恢复成员、密钥和订阅。</p>
 <h2 id="阶段-2a-权限">阶段 2a:权限</h2>
 <p>已实现:能力表在 <code>permissions.go</code>,逐角色逐接口测试在 <code>permissions_test.go</code>,新增接口未声明角色会使测试失败。<code>billing</code> 和 <code>org_close</code> 两项已定义,对应接口在阶段 3 和账号注销时加入。</p>
 <p>按能力判断,一处定义:</p>

@@ -57,6 +57,8 @@ func (s *store) snapshot(sel selection) (scan, *problem) {
 	if sel.tenant == "" {
 		sel.tenant = sel.access.TenantID
 	}
+	// An unnamed tenant means the default one, never all of them.
+	sel.tenant = tenantOrDefault(sel.tenant)
 	if sel.window != nil {
 		var issue *problem
 		sc.from, sc.to, issue = parseWindow(sel.window)
@@ -75,7 +77,7 @@ func (s *store) snapshot(sel selection) (scan, *problem) {
 	}
 	received := idMillis(sel.logID)
 	for _, p := range s.files {
-		if sel.tenant != "" && tenantOrDefault(p.Tenant) != sel.tenant || !sel.access.allows(p.Service) || p.End.Before(sc.from) || !sc.to.IsZero() && !p.Start.Before(sc.to) || !p.Summary.maySample(sel.sourceID, "", true) {
+		if tenantOrDefault(p.Tenant) != sel.tenant || !sel.access.allows(p.Service) || p.End.Before(sc.from) || !sc.to.IsZero() && !p.Start.Before(sc.to) || !p.Summary.maySample(sel.sourceID, "", true) {
 			continue
 		}
 		ids := s.hidden[p.Path]

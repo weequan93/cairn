@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -345,6 +346,38 @@ func (s *store) recoverWAL() error {
 	return s.publish(seg)
 }
 
+// Files of every tenant but the default one carry the tenant in their path, so
+// that a rebuild without a catalog can still tell whose they are.
+func tenantPartition(tenant string, e event) string {
+	if tenantOrDefault(tenant) == "tenant_default" {
+		return partition(e)
+	}
+	dir := "tenant=" + url.QueryEscape(tenant)
+	if len(dir) > 240 {
+		dir = "tenant64=" + base64.RawURLEncoding.EncodeToString([]byte(tenant))
+	}
+	return filepath.Join(dir, partition(e))
+}
+
+// splitTenant separates the tenant directory, if any, from the rest of a path
+// inside a segment.
+func splitTenant(key string) (tenant, rest string, err error) {
+	first, tail, _ := strings.Cut(key, "/")
+	if value, ok := strings.CutPrefix(first, "tenant="); ok {
+		tenant, err = url.QueryUnescape(value)
+	} else if value, ok := strings.CutPrefix(first, "tenant64="); ok {
+		var raw []byte
+		raw, err = base64.RawURLEncoding.DecodeString(value)
+		tenant = string(raw)
+	} else {
+		return "", key, nil
+	}
+	if err == nil && !validName(tenant, 100) {
+		err = errors.New("invalid tenant in path")
+	}
+	return tenant, tail, err
+}
+
 func partition(e event) string {
 	service := url.QueryEscape(e.Service)
 	// Leave space for the Hive prefix on filesystems with a 255-byte limit.
@@ -428,7 +461,7 @@ func (s *store) stage(seg segment) (manifest, error) {
 	}
 	m.Keys = append(m.Keys, seg.Keys...)
 	for _, e := range seg.Events {
-		dir := partition(e)
+		dir := tenantPartition(seg.Tenant, e)
 		groups[dir] = append(groups[dir], e)
 		if !seg.Rewriting {
 			m.Keys = append(m.Keys, idFingerprint(seg.Tenant, e.ID))
