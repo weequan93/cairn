@@ -200,6 +200,9 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `POST /billing/checkout` | 仅所有者。提交 `{"plan":"team","interval":"monthly"}`，返回 Stripe 付款页 `url`。已有订阅时返回 409 `ALREADY_SUBSCRIBED` |
 | `POST /billing/portal` | 仅所有者。返回 Stripe 客户门户 `url`，用于变更套餐、付款方式和取消 |
 | `POST /billing/stripe` | Stripe 回调，免登录，校验 `Stripe-Signature`，同一事件只处理一次 |
+| `GET /organization/export` | 仅所有者。以 NDJSON 下载本组织全部可见日志，每分钟最多 2 次。下载中断时连接直接断开 |
+| `POST /organization/close` | 仅所有者。提交 `{"confirm":"<组织名称>"}`，立即停用组织，7 天后删除数据 |
+| `POST /organizations/{id}/restore` | 该组织的所有者在删除开始前撤销注销 |
 | `GET /login/options` | 免登录。返回是否启用单点登录、可选的 `providers` 和注册方式 `signup` |
 | `GET /organizations`、`POST /organizations` | 任何已登录账号。列出自己的组织;`signup` 为 `open` 时可创建组织(每个账号最多拥有 3 个),并切换到新组织 |
 | `POST /organizations/{id}/session` | 切换到自己所属的另一个组织,返回新会话 |

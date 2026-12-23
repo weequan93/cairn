@@ -65,6 +65,9 @@ org_close                             ✓</pre></div>
 <p>价格 ID 在配置文件 <code>stripe.prices</code> 中。已知缺口:降级前只有门户自身的确认,Cairn 在降级生效后提示留存宽限;欠费提醒邮件依赖 Stripe。</p>
 <p>密钥通过 <code>CAIRN_STRIPE_SECRET_KEY</code>、<code>CAIRN_STRIPE_WEBHOOK_SECRET</code>(或 <code>_FILE</code>)提供,不写入配置文件和日志。先全部在测试模式开发。</p>
 <p>现有的按单价计费页面(<code>billing.go</code>)保留给运营方做成本核算,不向客户显示。</p>
+<h2 id="组织注销">组织注销</h2>
+<p>已实现(<code>closure.go</code>,测试 <code>closure_test.go</code>):组织状态 <code>active → closing → closed</code>,记录在 <code>closures</code> 表。注销立即停用并撤销邀请,订阅设为到期不续;7 天后立即取消订阅、让文件退役、由现有回收流程删除本地文件和归档对象,全部删完后清目录记录并写完成记录。任一步失败下一分钟重试;开始删除后不能撤销。</p>
+<p>缺口:备份和对象旧版本靠部署配置在 30 天内过期;注销前已打开的 Stripe 付款页若之后付款,会扣一次款,订阅在清除时取消;完成记录只在控制台显示,不发邮件。</p>
 <h2 id="阶段-4-aws-部署">阶段 4:AWS 部署</h2>
 <p>首发单节点,区域 <code>ap-southeast-1</code>。</p>
 <div class="table-wrap"><table class="table"><thead><tr><th>组件</th><th>做法</th></tr></thead><tbody><tr><td>计算</td><td>一台 EC2,容器运行 Cairn;前面用 ALB 终止 TLS</td></tr><tr><td>本地数据</td><td>独立 EBS 卷;另一块卷放 WAL 副本;定时快照</td></tr><tr><td>归档</td><td>S3 桶:禁止公开访问、默认加密、只允许该实例访问</td></tr><tr><td>凭证</td><td>现在只支持静态访问密钥;增加从实例角色取临时凭证</td></tr><tr><td>邮件</td><td>Amazon SES</td></tr><tr><td>监控</td><td><code>/metrics</code> 仅内网抓取;积压、写入失败、磁盘、5xx 告警</td></tr><tr><td>备份</td><td>目录库和归档定期备份,按月做一次恢复演练</td></tr><tr><td>出网</td><td>安全组限制出网,作为告警 Webhook 地址检查之外的第二道防线</td></tr></tbody></table></div>

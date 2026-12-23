@@ -79,8 +79,12 @@ func (a *application) updateTenant(_ http.ResponseWriter, r *http.Request) (any,
 	var out tenantRecord
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
 		var ms int64
-		if err := tx.QueryRow("SELECT name,created_at FROM tenants WHERE id=?", id).Scan(&out.Name, &ms); err != nil {
+		var status string
+		if err := tx.QueryRow("SELECT name,created_at,status FROM tenants WHERE id=?", id).Scan(&out.Name, &ms, &status); err != nil {
 			return err
+		}
+		if status == "closing" || status == "closed" {
+			return failure(409, "ORGANISATION_CLOSED", "A closed organisation cannot be changed here", "Its owner can undo the closure within the grace period.")
 		}
 		if _, err := tx.Exec("UPDATE tenants SET status=? WHERE id=?", in.Status, id); err != nil {
 			return err

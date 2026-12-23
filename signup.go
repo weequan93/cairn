@@ -64,13 +64,19 @@ type organisation struct {
 	Role    string `json:"role"`
 	Status  string `json:"status"`
 	Current bool   `json:"current"`
+	// Set while the organisation is closing or closed.
+	PurgeAfter *time.Time `json:"purge_after,omitempty"`
+	PurgedAt   *time.Time `json:"purged_at,omitempty"`
+	Files      int        `json:"removed_files,omitempty"`
+	Bytes      int64      `json:"removed_bytes,omitempty"`
 }
 
 func (a *application) organisations(_ http.ResponseWriter, r *http.Request) (any, error) {
 	p := identity(r.Context())
 	items := []organisation{}
 	if !localAccount(p) {
-		rows, err := a.catalog.Query(`SELECT t.id,t.name,m.role,t.status FROM tenant_memberships m JOIN tenants t ON t.id=m.tenant_id
+		rows, err := a.catalog.Query(`SELECT t.id,t.name,m.role,t.status,COALESCE(c.purge_after,0),COALESCE(c.completed_at,0),COALESCE(c.files,0),COALESCE(c.bytes,0)
+ FROM tenant_memberships m JOIN tenants t ON t.id=m.tenant_id LEFT JOIN closures c ON c.tenant_id=t.id
  WHERE m.subject=? ORDER BY t.name,t.id`, p.ID)
 		if err != nil {
 			return nil, err
@@ -78,8 +84,17 @@ func (a *application) organisations(_ http.ResponseWriter, r *http.Request) (any
 		defer rows.Close()
 		for rows.Next() {
 			var o organisation
-			if err := rows.Scan(&o.ID, &o.Name, &o.Role, &o.Status); err != nil {
+			var after, done int64
+			if err := rows.Scan(&o.ID, &o.Name, &o.Role, &o.Status, &after, &done, &o.Files, &o.Bytes); err != nil {
 				return nil, err
+			}
+			if after != 0 {
+				t := time.UnixMilli(after).UTC()
+				o.PurgeAfter = &t
+			}
+			if done != 0 {
+				t := time.UnixMilli(done).UTC()
+				o.PurgedAt = &t
 			}
 			o.Current = o.ID == p.TenantID
 			items = append(items, o)
@@ -119,7 +134,7 @@ func (a *application) createOrganisation(w http.ResponseWriter, r *http.Request)
 	id, now := newID("org"), time.Now().UnixMilli()
 	err = inTx(a.catalog, func(tx *sql.Tx) error {
 		var owned, taken int
-		if err := tx.QueryRow("SELECT count(*) FROM tenant_memberships WHERE subject=? AND role='owner'", p.ID).Scan(&owned); err != nil {
+		if err := tx.QueryRow("SELECT count(*) FROM tenant_memberships m JOIN tenants t ON t.id=m.tenant_id AND t.status<>'closed' WHERE m.subject=? AND m.role='owner'", p.ID).Scan(&owned); err != nil {
 			return err
 		}
 		if owned >= maxOwnedOrganisations {

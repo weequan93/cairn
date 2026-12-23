@@ -153,9 +153,10 @@ async function shell(){
     const choose=$('#organisation');
     if(!choose||!items.length||items.length<2&&!can_create)return;
     choose.hidden=false;
-    choose.innerHTML=options([...items.map(o=>[o.id,o.name+(o.status==='active'?'':'（已暂停）')]),...(can_create?[['','＋ 新建组织']]:[])],session.tenant_id);
+    choose.innerHTML=options([...items.filter(o=>o.status!=='closed').map(o=>[o.id,o.name+(o.status==='closing'?'（注销中）':o.status==='active'?'':'（已暂停）')]),...(can_create?[['','＋ 新建组织']]:[])],session.tenant_id);
     choose.onchange=()=>task(choose,null,async()=>{
-      if(!choose.value){choose.value=session.tenant_id;await onboarding(root,brand,theme);return;}
+      // Creating one, or undoing a closure, happens on the same screen.
+      if(!choose.value||items.find(o=>o.id===choose.value)?.status==='closing'){choose.value=session.tenant_id;await onboarding(root,brand,theme);return;}
       await api('organizations/'+encodeURIComponent(choose.value)+'/session','POST',{});
       location.replace('/console/');
     });

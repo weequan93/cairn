@@ -475,6 +475,9 @@ CREATE TABLE IF NOT EXISTS subscriptions(tenant_id TEXT PRIMARY KEY REFERENCES t
  stripe_customer_id TEXT NOT NULL DEFAULT '', stripe_subscription_id TEXT NOT NULL DEFAULT '', period_end INTEGER NOT NULL DEFAULT 0,
  past_due_since INTEGER NOT NULL DEFAULT 0, cancelling INTEGER NOT NULL DEFAULT 0, keep_days INTEGER NOT NULL DEFAULT 0,
  keep_until INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS closures(tenant_id TEXT PRIMARY KEY REFERENCES tenants(id), requested_by TEXT NOT NULL,
+ requested_at INTEGER NOT NULL, purge_after INTEGER NOT NULL, purging_at INTEGER NOT NULL DEFAULT 0, completed_at INTEGER NOT NULL DEFAULT 0,
+ files INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS stripe_events(id TEXT PRIMARY KEY, type TEXT NOT NULL, received_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS invitations_by_tenant ON invitations(tenant_id,expires_at);
 CREATE TABLE IF NOT EXISTS console_sessions(hash TEXT PRIMARY KEY, subject TEXT NOT NULL, role TEXT NOT NULL, tenant_id TEXT NOT NULL,

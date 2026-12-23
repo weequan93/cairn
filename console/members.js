@@ -20,6 +20,8 @@ export async function mount(root) {
   const other=()=>tenant!==session.tenant_id;
   const changeable=m=>!local[m.subject]&&!other()&&(m.role!=='owner'||can('owners'));
 
+  // The operator's own organisation cannot be closed.
+  const closable=can('org_close')&&tenant!=='tenant_default';
   root.innerHTML=pageHead('成员','通过单点登录进入控制台的人，以及他们的角色。',
     (platform?'<button class="btn btn--secondary" id="new-tenant">新建组织</button>':'')+
     `<button class="btn btn--primary" id="add-member">${ico('lock')}添加成员</button>`)+
@@ -29,7 +31,11 @@ export async function mount(root) {
       ${platform?'<select class="select" id="tenant" aria-label="组织"></select>':''}</div>
       <div id="members">${busy()}</div></section>
       <section class="panel" id="invite-panel" hidden><div class="panel__head"><div><h2>待接受的邀请</h2><p>链接 7 天内有效，只能由受邀邮箱使用。</p></div>
-      <button type="button" class="btn btn--secondary btn--sm" id="invite">按邮箱邀请</button></div><div id="invitations"></div></section>`;
+      <button type="button" class="btn btn--secondary btn--sm" id="invite">按邮箱邀请</button></div><div id="invitations"></div></section>`+
+    (closable?`<section class="panel"><div class="panel__head"><div><h2>导出与注销</h2><p>注销后本组织立即停用，7 天内所有者可以撤销，之后数据会被删除。</p></div></div>
+      <div class="panel__body"><p class="muted">注销前请先导出需要保留的日志。导出文件为 NDJSON，一行一条。</p>
+      <div class="actions-row"><a class="btn btn--secondary btn--sm" href="/api/v1/organization/export" download>导出全部日志</a>
+      <button type="button" class="btn btn--danger btn--sm" id="close-org">注销组织</button></div></div></section>`:'');
   const invitations=(await api('login/options')).signup!=='';
 
   const drawTenants=()=>{
@@ -118,6 +124,19 @@ export async function mount(root) {
   };
 
   $('#add-member').onclick=()=>editor();
+  if(closable)$('#close-org').onclick=e=>task(e.currentTarget,null,async()=>{
+    const {items}=await api('organizations');
+    const name=items.find(o=>o.current)?.name||'';
+    const d=dialog({title:'注销组织？',desc:'组织：'+name,body:`<form autocomplete="off">
+      <p class="muted">所有成员立即退出，写入密钥和查询密钥立即失效，订阅不再续费。7 天内可以撤销；之后日志、设置和成员会被删除，无法找回。</p>
+      <label class="field">输入组织名称确认<input class="input" name="confirm" required autocapitalize="none"></label>
+      ${alertBox}<div class="modal__foot"><button data-close type="button" class="btn btn--ghost">取消</button>
+      <button class="btn btn--danger" type="submit">注销组织</button></div></form>`});
+    onForm($('form',d),async data=>{
+      await api('organization/close','POST',{confirm:data.confirm});
+      location.replace('/console/');
+    });
+  });
   if(platform){
     $('#tenant').onchange=e=>{tenant=e.target.value;drawTenants();$('#members').innerHTML=busy();load();loadInvitations();};
     $('#new-tenant').onclick=()=>{

@@ -170,6 +170,8 @@ func (s *store) serve(parent context.Context, c configuration) error {
 	go func() { defer close(workerDone); s.worker(ctx) }()
 	alertDone := make(chan struct{})
 	go func() { defer close(alertDone); app.alertWorker(ctx) }()
+	closureDone := make(chan struct{})
+	go func() { defer close(closureDone); app.closureWorker(ctx) }()
 	done := make(chan error, 1)
 	go func() {
 		if tlsConfig != nil {
@@ -192,6 +194,7 @@ func (s *store) serve(parent context.Context, c configuration) error {
 	stopListeners()
 	<-workerDone
 	<-alertDone
+	<-closureDone
 	if err == nil && s.disk.remote != nil {
 		finish, stop := context.WithTimeout(context.Background(), 10*time.Second)
 		defer stop()

@@ -147,6 +147,9 @@ func (a *application) requireActiveTenant(p principal) error {
 		}
 		return err
 	}
+	if status == "closing" || status == "closed" {
+		return failure(403, "ORGANISATION_CLOSED", "This organisation has been closed", "An owner can undo this within the grace period.")
+	}
 	if status != "active" {
 		return failure(403, "TENANT_SUSPENDED", "Tenant is suspended", "Contact a tenant administrator.")
 	}
