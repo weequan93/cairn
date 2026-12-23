@@ -98,7 +98,7 @@ function help(){
    <section><h4>搜索与追踪</h4><p>按 <kbd>/</kbd> 聚焦搜索，点击直方图缩小时间范围。打开日志即可查看原文、字段和同一条 Trace 的事件。</p></section>
    <section><h4>连接 AI 助手</h4><p>${can('read_keys')?'在密钥页面创建 AI 只读密钥。':'请向管理员申请范围合适的 AI 只读密钥。'}选择 Streamable HTTP，使用下方地址，并将密钥填入客户端的 Bearer 认证设置。</p>
     <div class="secret-box"><span>${esc(origin)}/mcp</span><button class="btn btn--secondary btn--sm">复制</button></div></section>
-   <div class="actions-row"><a class="btn btn--secondary btn--sm" href="/console/guide/09-operations.html" target="_blank" rel="noopener">运行指南 ${ico('external')}</a><a class="btn btn--secondary btn--sm" href="/console/guide/10-collectors.html" target="_blank" rel="noopener">接入手册 ${ico('external')}</a><a class="btn btn--secondary btn--sm" href="/console/guide/12-api.html" target="_blank" rel="noopener">API 与 MCP ${ico('external')}</a></div>
+   <div class="actions-row"><a class="btn btn--secondary btn--sm" href="/console/guide/10-collectors.html" target="_blank" rel="noopener">接入手册 ${ico('external')}</a><a class="btn btn--secondary btn--sm" href="/console/guide/12-api.html" target="_blank" rel="noopener">API 与 MCP ${ico('external')}</a></div>
    <p class="muted">使用 <kbd>Esc</kbd> 关闭弹窗或详情。所有日期按浏览器的本地时区显示。</p></div>`});
   $('.secret-box button',d).onclick=e=>copyText(origin+'/mcp',e.currentTarget);
 }

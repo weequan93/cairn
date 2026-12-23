@@ -16,7 +16,7 @@
   <div class="nav__actions"><button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题"><svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg></button><a class="btn btn--secondary btn--sm" href="/console/">返回控制台</a></div>
 </div></header>
 <div class="container docs-layout">
-  <aside aria-label="使用指南"><nav class="toc"><div class="toc__title">使用指南</div><a href="09-operations.html">运行与恢复指南</a><a href="10-collectors.html">日志接入手册</a><a href="connect-loki.html" aria-current="page">Loki 与 Fluent Bit 转发</a><a href="11-evaluation.html">验收记录与复现方法</a><a href="12-api.html">API 与 MCP 参考</a><a href="13-requirements-review.html">0.2.3 需求与设计复核</a><a href="14-scale-and-platform-roadmap.html">扩展平台设计与实施路线</a><a href="15-external-validation-runbook.html">外部环境验收 Runbook</a><a href="16-external-validation-checklist.html">外部验收清单与证据模板</a><a href="17-saas-requirements.html">SaaS 版需求</a><a href="18-saas-technical-design.html">SaaS 版技术设计</a></nav></aside>
+  <aside aria-label="使用指南"><nav class="toc"><div class="toc__title">使用指南</div><a href="10-collectors.html">日志接入手册</a><a href="connect-loki.html" aria-current="page">Loki 与 Fluent Bit 转发</a><a href="12-api.html">API 与 MCP 参考</a></nav></aside>
   <main id="main" class="prose"><h1 id="loki-与-fluent-bit-转发">Loki 与 Fluent Bit 转发</h1>
 <p>适合已有日志流水线的迁移。准备能发送 Loki Push 或 HTTP JSON Lines 的采集端、可达的 Cairn 地址和专用写入令牌。保留原有输出和回放数据，先用少量流量验证映射。</p>
 <h2 id="连接输出">连接输出</h2>
@@ -33,7 +33,7 @@ print(json.dumps({&quot;streams&quot;: [{
 PY</pre></div>
 <h2 id="排查">排查</h2>
 <ul><li>400 时确认 Loki JSON 每条时间戳使用纳秒数字字符串，检查压缩和实际请求格式是否相符。</li><li>服务名按 <code>service</code>、<code>service_name</code>、<code>service.name</code>、<code>app</code>、<code>job</code> 依次查找。检查已有标签是否和令牌冲突。</li><li>JSON Lines 使用 NDJSON 路径，每行放一个对象。核对回执的 <code>accepted</code>、<code>duplicates</code> 和 <code>rejected</code>。</li></ul>
-<p><a href="10-collectors.html">全部接入方式</a> · <a href="09-operations.html">运行与恢复</a> · <a href="12-api.html">接口与错误处理</a></p></main>
+<p><a href="10-collectors.html">全部接入方式</a> · 运行与恢复 · <a href="12-api.html">接口与错误处理</a></p></main>
 </div>
 <script src="../main.js"></script>
 <script type="module" src="../guide.js"></script>

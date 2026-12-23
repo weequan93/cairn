@@ -16,7 +16,7 @@
   <div class="nav__actions"><button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题"><svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg></button><a class="btn btn--secondary btn--sm" href="/console/">返回控制台</a></div>
 </div></header>
 <div class="container docs-layout">
-  <aside aria-label="使用指南"><nav class="toc"><div class="toc__title">使用指南</div><a href="09-operations.html">运行与恢复指南</a><a href="10-collectors.html">日志接入手册</a><a href="connect-file.html" aria-current="page">上传文件与历史回填</a><a href="11-evaluation.html">验收记录与复现方法</a><a href="12-api.html">API 与 MCP 参考</a><a href="13-requirements-review.html">0.2.3 需求与设计复核</a><a href="14-scale-and-platform-roadmap.html">扩展平台设计与实施路线</a><a href="15-external-validation-runbook.html">外部环境验收 Runbook</a><a href="16-external-validation-checklist.html">外部验收清单与证据模板</a><a href="17-saas-requirements.html">SaaS 版需求</a><a href="18-saas-technical-design.html">SaaS 版技术设计</a></nav></aside>
+  <aside aria-label="使用指南"><nav class="toc"><div class="toc__title">使用指南</div><a href="10-collectors.html">日志接入手册</a><a href="connect-file.html" aria-current="page">上传文件与历史回填</a><a href="12-api.html">API 与 MCP 参考</a></nav></aside>
   <main id="main" class="prose"><h1 id="上传文件与历史回填">上传文件与历史回填</h1>
 <p>浏览器可上传 32 MiB 以内的 UTF-8 文本、NDJSON 或 JSON Lines 文件。更大的文件、gzip、Zstd、Parquet 和 S3 输入前缀可用 CLI。导入前请确认事件日期、服务范围、留存期和可用空间。</p>
 <h2 id="导入小文件">导入小文件</h2>
@@ -27,8 +27,8 @@
 <h2 id="验证">验证</h2>
 <p>确认新增两条、拒绝零条。在 <strong>日志</strong> 按服务搜索 <code>checkout import check</code>，进入详情查看同一 Trace。实际回填时按文件中事件的原始时间选择查询范围。</p>
 <h2 id="排查">排查</h2>
-<ul><li>解析失败时核对编码和格式。普通逐行文本请选 <strong>原始文本</strong>，CLI 用 <code>-format text</code>。</li><li>导入可能只完成部分批次。核对已写入和重复条数。重试相同批次时保持内容、顺序和导入 ID 一致。大批量回填要分段记录进度。</li><li>S3 前缀先用 <code>-dry-run</code> 检查对象数量和体积。请使用独立输入前缀，已有 Cairn 归档请按<a href="09-operations.html#备份-验证与恢复">恢复流程</a>处理。</li></ul>
-<p><a href="10-collectors.html">全部接入方式</a> · <a href="09-operations.html">运行与恢复</a> · <a href="12-api.html">接口与错误处理</a></p></main>
+<ul><li>解析失败时核对编码和格式。普通逐行文本请选 <strong>原始文本</strong>，CLI 用 <code>-format text</code>。</li><li>导入可能只完成部分批次。核对已写入和重复条数。重试相同批次时保持内容、顺序和导入 ID 一致。大批量回填要分段记录进度。</li><li>S3 前缀先用 <code>-dry-run</code> 检查对象数量和体积。请使用独立输入前缀，已有 Cairn 归档请按恢复流程处理。</li></ul>
+<p><a href="10-collectors.html">全部接入方式</a> · 运行与恢复 · <a href="12-api.html">接口与错误处理</a></p></main>
 </div>
 <script src="../main.js"></script>
 <script type="module" src="../guide.js"></script>

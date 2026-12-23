@@ -505,7 +505,7 @@ def main():
     check_site_examples()
     check_measurements()
     sources = {p.stem if p.stem != "README" else "index" for p in (ROOT / "docs").glob("*.md")}
-    manual = {name for name in sources if name[:2].isdigit() and int(name[:2]) >= 9}
+    manual = {"10-collectors", "12-api"}  # what customers may read
     wizard = (ROOT / "console/sources.js").read_text().split('const scenarios=[', 1)[1].split('];', 1)[0]
     scenarios = {"connect-" + id for id in re.findall(r"^\s*\['([a-z0-9]+)'", wizard, re.M)}
     diff = scenarios ^ {name for name in sources if name.startswith("connect-")}

@@ -186,8 +186,17 @@ TPL = HEAD + '''  <link rel="stylesheet" href="../assets/css/fonts.css">
 # and omits the static demo. No unauthenticated state is embedded.
 GUIDE = os.path.join(ROOT, 'console', 'guide')
 os.makedirs(GUIDE, exist_ok=True)
-manual = [doc for doc in docs if doc[1].startswith('connect-') or
-          (doc[1][:2].isdigit() and int(doc[1][:2]) >= 9)]
+# Customers can read everything in the embedded manual, so it is an allow list:
+# design, operations and review documents stay out unless named here.
+CUSTOMER = {'10-collectors', '12-api'}
+manual = [doc for doc in docs if doc[1] in CUSTOMER or doc[1].startswith('connect-')]
+
+
+def without_internal_links(body):
+    """Keep the words of a link that points at a document customers do not get."""
+    names = {doc[1] for doc in manual}
+    return re.sub(r'<a href="([\w\-]+)\.html(?:#[^"]*)?">(.*?)</a>',
+                  lambda m: m.group(0) if m.group(1) in names else m.group(2), body)
 
 
 def navigation(items, current):
@@ -225,11 +234,12 @@ OFFLINE = OFFLINE.replace('../assets/img/favicon.svg', '../favicon.svg')
 
 for f, name, title, md in docs:
     body, toc = convert(md)
-    note = '' if name == 'index' or name in [d[1] for d in manual] else '原始方案中的目标和假设请对照<a href="09-operations.html">运行指南</a>与<a href="11-evaluation.html">验收记录</a>。'
+    current = name.startswith('connect-') or (name[:2].isdigit() and int(name[:2]) >= 9)
+    note = '' if name == 'index' or current else '原始方案中的目标和假设请对照<a href="09-operations.html">运行指南</a>与<a href="11-evaluation.html">验收记录</a>。'
     side = navigation(docs, name)
     open(os.path.join(OUT, name + '.html'), 'w', encoding='utf-8').write(TPL % dict(title=html.escape(title), side=side, body=body, src=f, note=note))
     if name in [d[1] for d in manual]:
         links = navigation(manual, name)
         with open(os.path.join(GUIDE, name + '.html'), 'w', encoding='utf-8') as output:
-            output.write(OFFLINE % dict(title=html.escape(title), side=links, body=body))
+            output.write(OFFLINE % dict(title=html.escape(title), side=links, body=without_internal_links(body)))
     print('built', name + '.html')

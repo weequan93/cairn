@@ -16,7 +16,7 @@
   <div class="nav__actions"><button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题"><svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg></button><a class="btn btn--secondary btn--sm" href="/console/">返回控制台</a></div>
 </div></header>
 <div class="container docs-layout">
-  <aside aria-label="使用指南"><nav class="toc"><div class="toc__title">使用指南</div><a href="09-operations.html">运行与恢复指南</a><a href="10-collectors.html" aria-current="page">日志接入手册</a><a href="11-evaluation.html">验收记录与复现方法</a><a href="12-api.html">API 与 MCP 参考</a><a href="13-requirements-review.html">0.2.3 需求与设计复核</a><a href="14-scale-and-platform-roadmap.html">扩展平台设计与实施路线</a><a href="15-external-validation-runbook.html">外部环境验收 Runbook</a><a href="16-external-validation-checklist.html">外部验收清单与证据模板</a><a href="17-saas-requirements.html">SaaS 版需求</a><a href="18-saas-technical-design.html">SaaS 版技术设计</a></nav></aside>
+  <aside aria-label="使用指南"><nav class="toc"><div class="toc__title">使用指南</div><a href="10-collectors.html" aria-current="page">日志接入手册</a><a href="12-api.html">API 与 MCP 参考</a></nav></aside>
   <main id="main" class="prose"><h1 id="日志接入手册">日志接入手册</h1>
 <h2 id="按场景开始">按场景开始</h2>
 <p>选择与日志来源相符的指南。每一页都包含准备工作、配置步骤、从真实发送端验证的方法与常见问题。</p>
@@ -45,7 +45,7 @@ sudo --preserve-env=CAIRN_URL,CAIRN_SERVICE,CAIRN_WRITE_TOKEN,CAIRN_LOG_PATH \
 <p>安装脚本支持 Linux AMD64 和 ARM64，会检查写入权限、下载固定版本、校验 SHA-256、创建专用系统账号并启用 <code>cairn-vector.service</code>。确保该账号有日志文件的读取权和父目录的遍历权。令牌文件位于 <code>/etc/cairn-vector/secrets/cairn_token</code>。轮换后更新文件并重启采集器。单独渲染的配置不包含密钥。参阅 <a href="https://vector.dev/docs/reference/configuration/sources/file/">Vector 文件输入</a>、<a href="https://vector.dev/docs/reference/configuration/sinks/http/">HTTP 输出</a>和<a href="https://vector.dev/docs/reference/configuration/secrets/">密钥目录</a>。</p>
 <p><strong>交付与重放</strong>　<a href="https://vector.dev/docs/reference/configuration/sources/file/">文件输入</a>开启下游确认，检查点在本机持久化。保留源文件及检查点，连接恢复或进程重启后即可重读未确认部分。文件事件按服务、主机、路径、行起始偏移和消息内容计算 SHA-256 标识。相同内容出现在不同偏移时仍是不同记录。同一主机在同一路径截断重写相同内容，若偏移也相同，可能在去重窗口内被当成重试。请使用带时间或序号的唯一文件名，保留尚未确认的文件，避免就地截断。</p>
 <p><a href="https://vector.dev/docs/reference/configuration/sources/docker_logs/">Docker logs</a> 和 <a href="https://vector.dev/docs/reference/configuration/sources/kubernetes_logs/">Kubernetes logs</a> 采用尽力交付，源端不支持端到端确认。每个事件生成随机 ID，HTTP 重试沿用。容器停机、日志轮转、磁盘故障或进程被杀都可能丢失或重复记录。需要逐批核对回执时，使用受控文件导入或直接接入，并保留可重放的上游副本。</p>
-<p><strong>缓冲选择</strong>　默认 HTTP 输出使用 256 条事件的内存队列，队列满时等待，网络错误自动重试。进程退出后内存内容会丢失。需要独立的<a href="https://vector.dev/docs/architecture/buffering-model/">磁盘队列</a>时，在运行安装脚本或 Compose 前设置 <code>CAIRN_VECTOR_BUFFER=disk</code>，使用 sudo 时将此变量加入保留列表。Helm 使用 <code>--set bufferType=disk</code>。队列默认 512 MiB，需使用持久卷并监控剩余空间。在本机 Docker Desktop 的低流量测试中，曾观察到单条记录在 Vector 磁盘队列中等待超过 25 秒。请先测试现场流量，低频接入建议使用默认模式。切换缓冲类型前停写并排空队列。详见<a href="11-evaluation.html">验收记录</a>。</p>
+<p><strong>缓冲选择</strong>　默认 HTTP 输出使用 256 条事件的内存队列，队列满时等待，网络错误自动重试。进程退出后内存内容会丢失。需要独立的<a href="https://vector.dev/docs/architecture/buffering-model/">磁盘队列</a>时，在运行安装脚本或 Compose 前设置 <code>CAIRN_VECTOR_BUFFER=disk</code>，使用 sudo 时将此变量加入保留列表。Helm 使用 <code>--set bufferType=disk</code>。队列默认 512 MiB，需使用持久卷并监控剩余空间。在本机 Docker Desktop 的低流量测试中，曾观察到单条记录在 Vector 磁盘队列中等待超过 25 秒。请先测试现场流量，低频接入建议使用默认模式。切换缓冲类型前停写并排空队列。详见验收记录。</p>
 <p>容器采集只接收带 <code>cairn.collect=true</code> 标签的容器。先给应用容器加该标签，再把 <code>CAIRN_URL</code> 设置为采集容器可达的 HTTPS 源地址。容器中的回环地址指向容器自己。</p>
 <div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">docker compose -f deploy/vector/compose.yaml up -d
 docker compose -f deploy/vector/compose.yaml logs --tail 30</pre></div>
@@ -154,7 +154,7 @@ await log.flush();</pre></div>
 ./cairn upload -service payments ./source.parquet
 ./cairn upload -dry-run -service payments s3://example-logs/imports/payments/
 ./cairn upload -service payments s3://example-logs/imports/payments/</pre></div>
-<p><code>s3://</code> 需要专用输入前缀、读取与列举凭证。可指定 <code>-s3-type</code>、<code>-s3-endpoint</code> 和 <code>-s3-region</code>。每个前缀最多 10,000 个符合条件的文件，每个最多 1 GiB，必须有 ETag。一次只下载一个临时文件。<code>-dry-run</code> 只列举并统计对象，不解析每条日志。禁止用正在使用的 Cairn 归档作为导入源，遇到关联大字段的 Parquet 应使用<a href="09-operations.html">恢复工具</a>。</p>
+<p><code>s3://</code> 需要专用输入前缀、读取与列举凭证。可指定 <code>-s3-type</code>、<code>-s3-endpoint</code> 和 <code>-s3-region</code>。每个前缀最多 10,000 个符合条件的文件，每个最多 1 GiB，必须有 ETag。一次只下载一个临时文件。<code>-dry-run</code> 只列举并统计对象，不解析每条日志。禁止用正在使用的 Cairn 归档作为导入源，遇到关联大字段的 Parquet 应使用恢复工具。</p>
 <p>请保存导入 ID 和进度。浏览器和 CLI 会自动拆分收到 HTTP 413 的多行批次。遇到暂时性错误时，每批最多尝试五次，单次重试等待最多 30 秒。相同批次重试要保持文件内容、顺序与 ID 不变。去重窗口有上限，大规模任务建议先按小时拆分并记录成功的文件。回填使用事件时间，请先核对目标服务的留存期。</p>
 <p>需要按新规则分析旧日志时，在 <strong>解析规则 → 版本历史</strong> 选择版本和时间窗，先预览，再按需导出 NDJSON。导出使用已保存的消息，遵守已登记的删除范围。它保留原日志和当前启用的规则版本。管理员应按原始日志的权限保管导出文件。</p>
 <h2 id="云日志转发">云日志转发</h2>

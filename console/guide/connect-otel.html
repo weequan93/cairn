@@ -16,7 +16,7 @@
   <div class="nav__actions"><button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题"><svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg></button><a class="btn btn--secondary btn--sm" href="/console/">返回控制台</a></div>
 </div></header>
 <div class="container docs-layout">
-  <aside aria-label="使用指南"><nav class="toc"><div class="toc__title">使用指南</div><a href="09-operations.html">运行与恢复指南</a><a href="10-collectors.html">日志接入手册</a><a href="connect-otel.html" aria-current="page">OpenTelemetry 日志</a><a href="11-evaluation.html">验收记录与复现方法</a><a href="12-api.html">API 与 MCP 参考</a><a href="13-requirements-review.html">0.2.3 需求与设计复核</a><a href="14-scale-and-platform-roadmap.html">扩展平台设计与实施路线</a><a href="15-external-validation-runbook.html">外部环境验收 Runbook</a><a href="16-external-validation-checklist.html">外部验收清单与证据模板</a><a href="17-saas-requirements.html">SaaS 版需求</a><a href="18-saas-technical-design.html">SaaS 版技术设计</a></nav></aside>
+  <aside aria-label="使用指南"><nav class="toc"><div class="toc__title">使用指南</div><a href="10-collectors.html">日志接入手册</a><a href="connect-otel.html" aria-current="page">OpenTelemetry 日志</a><a href="12-api.html">API 与 MCP 参考</a></nav></aside>
   <main id="main" class="prose"><h1 id="opentelemetry-日志">OpenTelemetry 日志</h1>
 <p>使用已启用日志导出器的 OpenTelemetry SDK 或 Collector。Cairn 接收 OTLP 日志，可按日志中的 Trace ID 关联事件。独立的指标和 span 导出需使用对应的其他接收端。</p>
 <h2 id="配置应用">配置应用</h2>
@@ -30,7 +30,7 @@ export OTEL_EXPORTER_OTLP_LOGS_HEADERS=&quot;Authorization=Bearer%20$CAIRN_WRITE
 <p>让应用的一个请求输出 <code>checkout otel check</code>，等候导出器刷新队列。在 <strong>日志</strong> 中按服务搜索，核对时间、级别和资源属性。若请求带有效的 Trace 上下文，打开详情并选择 <strong>查看同一 Trace</strong>。</p>
 <h2 id="排查">排查</h2>
 <ul><li>404 或 415 时核对路径 <code>/v1/logs</code>、传输协议和内容类型。HTTP 端口默认 4318。gRPC 需要在服务端单独启用 <code>grpc_port</code>。</li><li>401 时核对 SDK 是否按预期解码 <code>%20</code>。直接设置元数据时使用 <code>authorization: Bearer &lt;token&gt;</code>。</li><li>检查应用是否把日志框架连接到导出器，短生命周期进程须在退出前刷新。查看响应中是否有部分拒收信息。</li></ul>
-<p><a href="10-collectors.html">全部接入方式</a> · <a href="09-operations.html">运行与恢复</a> · <a href="12-api.html">接口与错误处理</a></p></main>
+<p><a href="10-collectors.html">全部接入方式</a> · 运行与恢复 · <a href="12-api.html">接口与错误处理</a></p></main>
 </div>
 <script src="../main.js"></script>
 <script type="module" src="../guide.js"></script>

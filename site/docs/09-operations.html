@@ -36,7 +36,7 @@ curl -fsS http://127.0.0.1:4318/readyz
 ./cairn version
 ./cairn help
 ./cairn help upload</pre></div>
-<p>首次运行不需要模型、数据库服务器或云账号。控制台的字体、脚本和本指南都随可执行文件提供。更多步骤见<a href="10-collectors.html">接入手册</a>和<a href="12-api.html">API 与 MCP</a>。</p>
+<p>首次运行不需要模型、数据库服务器或云账号。控制台的字体、脚本和接入手册都随可执行文件提供；本指南只在代码库和 <code>site/docs</code> 中。更多步骤见<a href="10-collectors.html">接入手册</a>和<a href="12-api.html">API 与 MCP</a>。</p>
 <h2 id="容器">容器</h2>
 <p>从仓库根目录运行。请在同一个终端会话中保存管理员密码，长期部署改用密钥管理工具。</p>
 <div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">export CAIRN_ADMIN_PASSWORD=&quot;$(openssl rand -hex 24)&quot;
