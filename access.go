@@ -420,6 +420,9 @@ func (a *application) openSession(w http.ResponseWriter, r *http.Request, sid st
 	}
 	// One account must not fill the table and lock everyone else out.
 	if !localAccount(p) {
+		if err := a.refuseBanned(p.ID); err != nil {
+			return err
+		}
 		a.trimSessions(p.ID, maxSessionsPerAccount-1)
 	}
 	if len(a.sessions) >= 2048 {

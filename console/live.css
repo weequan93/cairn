@@ -269,6 +269,7 @@ button.switch:focus-visible i { box-shadow: var(--focus-ring); }
 .meter progress { display: block; appearance: none; width: 100%; height: .5rem; border: none; accent-color: var(--tone); background: var(--surface-2); }
 .meter--ok { --tone: var(--success); }
 .meter--warn { --tone: var(--warning); }
+.meter--bad { --tone: var(--danger); }
 .meter progress::-webkit-progress-bar { background: var(--surface-2); }
 .meter progress::-webkit-progress-value { background: var(--tone); border-radius: var(--radius-full); }
 .meter progress::-moz-progress-bar { background: var(--tone); border-radius: var(--radius-full); }

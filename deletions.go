@@ -39,6 +39,7 @@ type deletion struct {
 	Predicate predicate  `json:"predicate"`
 	Status    string     `json:"status"`
 	Actor     string     `json:"created_by"`
+	ActorName string     `json:"created_by_email,omitempty"`
 	Created   time.Time  `json:"created_at"`
 	Hidden    *time.Time `json:"hidden_at"`
 	Completed *time.Time `json:"completed_at"`
@@ -274,7 +275,8 @@ func (a *application) deletions(_ http.ResponseWriter, r *http.Request) (any, er
 		return nil, err
 	}
 	id := r.PathValue("id")
-	rows, err := a.catalog.Query(`SELECT id,predicate,status,created_by,created_at,hidden_at,completed_at,matched_files,matched_bytes,matched_rows
+	rows, err := a.catalog.Query(`SELECT id,predicate,status,created_by,created_at,hidden_at,completed_at,matched_files,matched_bytes,matched_rows,
+ COALESCE((SELECT email FROM users WHERE subject=created_by),'')
  FROM deletions WHERE tenant_id=? AND (?='' OR id=?) ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`, identity(r.Context()).TenantID, id, id, limit+1, offset)
 	if err != nil {
 		return nil, err
@@ -285,7 +287,7 @@ func (a *application) deletions(_ http.ResponseWriter, r *http.Request) (any, er
 		var d deletion
 		var created, hidden, completed int64
 		var raw string
-		if err = rows.Scan(&d.ID, &raw, &d.Status, &d.Actor, &created, &hidden, &completed, &d.Files, &d.Bytes, &d.Rows); err != nil {
+		if err = rows.Scan(&d.ID, &raw, &d.Status, &d.Actor, &created, &hidden, &completed, &d.Files, &d.Bytes, &d.Rows, &d.ActorName); err != nil {
 			return nil, err
 		}
 		d.Created = time.UnixMilli(created).UTC()

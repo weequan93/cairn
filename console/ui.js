@@ -27,6 +27,34 @@ export const ago = v => {
   const sec = Math.max(0, (Date.now() - new Date(v)) / 1000);
   return sec < 60 ? '刚刚' : sec < 3600 ? `${Math.floor(sec / 60)} 分钟前` : sec < 86400 ? `${Math.floor(sec / 3600)} 小时前` : stamp(v);
 };
+// What the audit log calls things. Some actions share a prefix with others.
+export const actionNames={
+  ai_query:'AI 查询',human_query:'人工 API 查询',console_query:'控制台查询',model_assist:'本地模型建议',
+  login:'密码登录',login_code_refused:'动态验证码错误',oidc_login:'单点登录',logout:'退出',
+  key_create:'创建密钥',key_rotate:'轮换密钥',key_revoke:'吊销密钥',key_limit:'修改密钥限额',
+  source_create:'新建数据源',source_delete:'删除数据源',source_timezone:'修改数据源时区',
+  parser_save:'保存解析规则',parser_activate:'启用解析规则',parser_deactivate:'停用解析规则',parser_rollback:'回退解析规则',parser_backtest:'测试解析规则',parser_delete:'删除解析规则',
+  alert_rule_create:'新建告警规则',alert_rule_update:'修改告警规则',alert_rule_delete:'删除告警规则',
+  alert_firing:'告警触发',alert_resolved:'告警恢复',alert_ok:'告警恢复',alert_delivery_succeeded:'告警通知成功',alert_delivery_failed:'告警通知失败',quota_soft_limit:'用量提醒',
+  tenant_create:'创建组织',tenant_status_update:'修改组织状态',tenant_quota_update:'修改额度',
+  tenant_invite:'邀请成员',tenant_invite_accept:'接受邀请',tenant_invite_revoke:'撤销邀请',
+  tenant_member_update:'修改成员角色',tenant_member_delete:'移除成员',tenant_member_leave:'成员退出',
+  organisation_export:'导出组织日志',organisation_close:'注销组织',organisation_restore:'撤销注销',organisation_purged:'组织数据已删除',
+  account_deleted:'账号已注销',account_ban:'封禁账号',account_unban:'解除封禁',
+  billing_checkout:'打开付款页',subscription_update:'订阅变更',billing_price_update:'修改计费单价',storage_price:'修改存储单价',storage_test:'测试存储连接',
+  retention_update:'修改留存策略',retention_expire:'清理过期日志',deletion_register:'登记删除请求',deletion_hide:'隐藏待删日志',deletion_complete:'完成删除',
+  audit_export:'导出审计',mirror_recovery:'从 WAL 副本恢复',rebuild:'重建目录'
+};
+export const actionName=type=>actionNames[type]||type;
+const systemActors={'':'系统',system:'系统',stripe:'Stripe',admin:'运营账号 admin',env_write:'配置中的写入令牌',env_ai_read:'配置中的查询令牌'};
+export const actorName=row=>row.actor_name||systemActors[row.actor]||row.actor;
+// Objects that are not an ID carry no information beyond the action.
+const plainObjects=['session','csv','retention','files','wal','usage'];
+export const objectName=row=>row.object_name||(plainObjects.includes(row.object)?'—':row.object);
+const details={'Signed in':'已登录','Signed out':'已退出','OIDC sign-in':'通过单点登录','Data removed':'数据已删除',
+  'Remove this user from the identity provider':'请在身份服务中删除这个用户',suspended:'已暂停',active:'已恢复','quota updated':'额度已更新',
+  Revoked:'已吊销','Source removed':'数据源已删除','Account deleted':'账号已注销','Hidden from new queries':'新的查询不再显示'};
+export const detailText=text=>details[text]||text;
 export const roleName = role => ({owner:'所有者',admin:'管理员',operator:'操作员'})[role] || '只读用户';
 export const pageHead = (title, desc, actions = '') => `<div class="page-head"><div><h1>${esc(title)}</h1><p>${esc(desc)}</p></div><div class="page-head__actions">${actions}</div></div>`;
 export const busy = () => '<div class="loading" role="status" aria-label="正在加载"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>';

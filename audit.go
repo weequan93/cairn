@@ -9,13 +9,25 @@ import (
 )
 
 type auditRecord struct {
-	ID     int64     `json:"id"`
-	TS     time.Time `json:"ts"`
-	Actor  string    `json:"actor"`
-	Type   string    `json:"type"`
-	Object string    `json:"object"`
-	Detail string    `json:"detail"`
-	IP     string    `json:"source_ip"`
+	ID    int64     `json:"id"`
+	TS    time.Time `json:"ts"`
+	Actor string    `json:"actor"`
+	// Who or which key the IDs stand for, when still known.
+	ActorName  string `json:"actor_name,omitempty"`
+	ObjectName string `json:"object_name,omitempty"`
+	Type       string `json:"type"`
+	Object     string `json:"object"`
+	Detail     string `json:"detail"`
+	IP         string `json:"source_ip"`
+}
+
+// auditName resolves the ID in a column of audit_log to an email address or, for
+// the organisation's own keys, sources and alert rules, to a name.
+func auditName(column string) string {
+	return `COALESCE((SELECT NULLIF(email,'') FROM users WHERE subject=audit_log.` + column + `),
+ (SELECT name FROM api_keys WHERE id=audit_log.` + column + ` AND tenant_id=audit_log.tenant_id),
+ (SELECT name FROM sources WHERE id=audit_log.` + column + ` AND tenant_id=audit_log.tenant_id),
+ (SELECT name FROM alert_rules WHERE id=audit_log.` + column + ` AND tenant_id=audit_log.tenant_id),'')`
 }
 
 func (s *store) auditPage(r *http.Request, limit int, before int64) ([]auditRecord, error) {
@@ -44,8 +56,8 @@ func (s *store) auditPage(r *http.Request, limit int, before int64) ([]auditReco
 			args = append(args, t.UnixMilli())
 		}
 		if actor := q.Get("actor"); actor != "" {
-			clauses = append(clauses, "instr(lower(actor),lower(?))>0")
-			args = append(args, actor)
+			clauses = append(clauses, "(instr(lower(actor),lower(?))>0 OR actor IN (SELECT subject FROM users WHERE instr(lower(email),lower(?))>0))")
+			args = append(args, actor, actor)
 		}
 		if kind := q.Get("type"); kind != "" {
 			clauses = append(clauses, "(action=? OR instr(action,? || '_')=1)")
@@ -53,7 +65,7 @@ func (s *store) auditPage(r *http.Request, limit int, before int64) ([]auditReco
 		}
 	}
 	args = append(args, limit)
-	rows, err := s.catalog.Query("SELECT id,ts,actor,action,object,detail,source_ip FROM audit_log WHERE "+strings.Join(clauses, " AND ")+" ORDER BY id DESC LIMIT ?", args...)
+	rows, err := s.catalog.Query("SELECT id,ts,actor,action,object,detail,source_ip,"+auditName("actor")+","+auditName("object")+" FROM audit_log WHERE "+strings.Join(clauses, " AND ")+" ORDER BY id DESC LIMIT ?", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +74,7 @@ func (s *store) auditPage(r *http.Request, limit int, before int64) ([]auditReco
 	for rows.Next() {
 		var row auditRecord
 		var ms int64
-		if err = rows.Scan(&row.ID, &ms, &row.Actor, &row.Type, &row.Object, &row.Detail, &row.IP); err != nil {
+		if err = rows.Scan(&row.ID, &ms, &row.Actor, &row.Type, &row.Object, &row.Detail, &row.IP, &row.ActorName, &row.ObjectName); err != nil {
 			return nil, err
 		}
 		row.TS = time.UnixMilli(ms).UTC()
@@ -108,10 +120,10 @@ func (a *application) auditRecords(w http.ResponseWriter, r *http.Request) (any,
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="cairn-audit.csv"`)
 		writer := csv.NewWriter(w)
-		writer.Write([]string{"id", "timestamp", "actor", "action", "object", "detail", "source_ip"})
+		writer.Write([]string{"id", "timestamp", "actor", "action", "object", "detail", "source_ip", "actor_name", "object_name"})
 		for {
 			for _, e := range records {
-				if err = writer.Write([]string{strconv.FormatInt(e.ID, 10), e.TS.Format(time.RFC3339Nano), csvValue(e.Actor), csvValue(e.Type), csvValue(e.Object), csvValue(e.Detail), csvValue(e.IP)}); err != nil {
+				if err = writer.Write([]string{strconv.FormatInt(e.ID, 10), e.TS.Format(time.RFC3339Nano), csvValue(e.Actor), csvValue(e.Type), csvValue(e.Object), csvValue(e.Detail), csvValue(e.IP), csvValue(e.ActorName), csvValue(e.ObjectName)}); err != nil {
 					return nil, nil
 				}
 				before = e.ID

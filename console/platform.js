@@ -1,5 +1,5 @@
-import { $, $$, api, esc, num, bytes, stamp, ago, pageHead, empty, table, busy, toast, dialog, confirmAction,
-  onForm, alertBox, task, info, loadError, pairList } from './ui.js';
+import { $, $$, api, ico, esc, num, bytes, stamp, ago, pageHead, empty, table, busy, toast, dialog, confirmAction,
+  onForm, alertBox, task, info, loadError, pairList, pages, actionName, objectName, detailText } from './ui.js';
 
 const statusNames={active:'正常',suspended:'已暂停',closing:'注销中',closed:'已删除'};
 const subscriptionNames={free:'免费',active:'生效中',trialing:'试用中',past_due:'扣款失败',unpaid:'未付款',paused:'已暂停',canceled:'已取消',incomplete:'等待付款',incomplete_expired:'付款未完成'};
@@ -35,6 +35,9 @@ export async function mount(root) {
     '<button class="btn btn--secondary" id="refresh">刷新</button>')+
     `<section class="panel"><div class="panel__head"><h2>运行状态</h2></div><div class="panel__body" id="health">${busy()}</div></section>
      <section class="panel"><div class="panel__head"><div><h2>组织</h2><p>本月用量按自然月（UTC）计算。</p></div></div><div id="organisations">${busy()}</div></section>
+     <section class="panel"><div class="panel__head"><div><h2>账号</h2><p>封禁后立即退出登录，也不能再登录。只列出通过单点登录进入的账号。</p></div></div>
+     <form class="log-toolbar" id="find-account"><div class="log-toolbar__row"><div class="search-box">${ico('search')}<input type="search" class="input" name="q" aria-label="搜索账号" placeholder="按邮箱或账号 ID 搜索"></div>
+     <button type="submit" class="btn btn--primary">搜索</button></div>${alertBox}</form><div id="accounts">${busy()}</div></section>
      <section class="panel"><div class="panel__head"><div><h2>平台审计</h2><p>运营账号做过的操作和系统执行的删除。</p></div></div><div id="platform-audit">${busy()}</div>
      <div class="panel__body"><button type="button" class="btn btn--secondary btn--sm" id="older" hidden>更早的记录</button></div></section>`;
 
@@ -99,6 +102,41 @@ export async function mount(root) {
     });
   }
 
+  let search='';
+  const loadAccounts=pages($('#accounts'),async cursor=>{
+    const {items,next_cursor}=await api('platform/accounts?q='+encodeURIComponent(search)+'&cursor='+encodeURIComponent(cursor));
+    return {html:items.length?table(['账号','组织','最近登录','状态','操作'],items.map((p,i)=>`<tr>
+      <td><strong>${esc(p.email||'没有邮箱')}</strong><br><span class="cell-sub mono">${esc(p.subject)}</span></td>
+      <td>${esc(p.organisations||'—')}</td><td>${p.last_login_at?esc(ago(p.last_login_at)):'—'}</td>
+      <td>${p.banned_at?`<span class="badge badge--danger">已封禁</span><span class="cell-sub">${esc(stamp(p.banned_at))}${p.reason?' · '+esc(p.reason):''}</span>`:'<span class="badge badge--success">正常</span>'}</td>
+      <td><button type="button" class="btn btn--${p.banned_at?'secondary':'danger'} btn--sm" data-ban="${i}">${p.banned_at?'解除封禁':'封禁'}</button></td></tr>`).join('')):
+      empty(search?'没有找到账号':'还没有账号',search?'请检查邮箱，或换一部分关键词。':'','','search'),next_cursor,
+      bind:target=>$$('[data-ban]',target).forEach(b=>b.onclick=()=>{
+        const p=items[Number(b.dataset.ban)];
+        if(p.banned_at)lift(b,p);else ban(p);
+      })};
+  });
+  onForm($('#find-account'),async data=>{search=data.q.trim();await loadAccounts(true);});
+
+  function ban(p){
+    const d=dialog({title:'封禁这个账号？',desc:p.email||p.subject,body:`<form autocomplete="off">
+      <p class="muted">对方会立即退出所有组织，发出的邀请失效，同一邮箱也不能再登录。</p>
+      ${p.organisations?`<p class="muted">所在组织不受影响：${esc(p.organisations)}。组织里的密钥仍然有效；需要一并停用时，请暂停对应的组织。</p>`:''}
+      <label class="field">原因（可选，只有运营方能看到）<input class="input" name="reason" maxlength="100"></label>
+      ${alertBox}<div class="modal__foot"><button data-close type="button" class="btn btn--ghost">取消</button><button class="btn btn--danger" type="submit">封禁账号</button></div></form>`});
+    onForm($('form',d),async data=>{
+      await api('platform/accounts','PUT',{subject:p.subject,banned:true,reason:data.reason.trim()});
+      d.finish();toast('账号已封禁');await Promise.all([loadAccounts(true),loadAudit()]);
+    });
+  }
+  async function lift(button,p){
+    if(!await confirmAction('解除封禁？',`「${p.email||p.subject}」可以重新登录，原来的组织和角色不变。`,'解除封禁',false))return;
+    await task(button,null,async()=>{
+      await api('platform/accounts','PUT',{subject:p.subject,banned:false,reason:''});
+      toast('已解除封禁');await Promise.all([loadAccounts(true),loadAudit()]);
+    });
+  }
+
   let cursor='',records=[];
   async function loadAudit(more=false){
     const box=$('#platform-audit');
@@ -110,10 +148,10 @@ export async function mount(root) {
     $('#older').hidden=!cursor;
     if(!records.length){box.innerHTML=empty('还没有记录','','','shield');return;}
     box.innerHTML=table(['时间','组织','操作','对象','说明'],records.map(r=>`<tr><td>${esc(stamp(r.timestamp))}</td><td>${esc(r.organisation)}</td>
-      <td><code>${esc(r.action)}</code></td><td>${esc(r.object)}</td><td>${esc(r.detail)}</td></tr>`).join(''));
+      <td>${esc(actionName(r.action))}</td><td>${esc(objectName(r))}</td><td>${esc(detailText(r.detail))}</td></tr>`).join(''));
   }
 
-  const all=()=>Promise.all([loadHealth(),loadOrganisations(),loadAudit()]);
+  const all=()=>Promise.all([loadHealth(),loadOrganisations(),loadAccounts(true),loadAudit()]);
   $('#refresh').onclick=e=>task(e.currentTarget,null,all);
   $('#older').onclick=e=>task(e.currentTarget,null,()=>loadAudit(true));
   await all();

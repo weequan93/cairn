@@ -192,7 +192,9 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `GET /retention`、`PUT /retention` | 获取或提交 `default_days` 与按服务设置的 `overrides`。策略按租户保存，未保存时沿用平台策略。先传 `dry_run:true` 预估 |
 | `POST /deletions/estimate`、`POST /deletions` | 预估后确认删除，详见下文 |
 | `GET /deletions`、`GET /deletions/{id}` | 查询请求及其处理进度 |
-| `GET /audit` | 支持 `type`、`actor`、`from`、`to`、`limit`、`cursor` 及 `format=csv` |
+| `GET /audit` | 支持 `type`、`actor`、`from`、`to`、`limit`、`cursor` 及 `format=csv`。`actor` 按 ID 或邮箱匹配；`actor_name`、`object_name` 给出 ID 对应的邮箱或名称 |
+| `GET /platform/accounts` | 仅平台管理员。用 `q` 按邮箱搜索，或填完整账号 ID |
+| `PUT /platform/accounts` | 仅平台管理员。提交 `{"subject":"…","banned":true,"reason":"…"}` 封禁，`banned` 为 `false` 时解除 |
 | `GET /alerts`、`POST /alerts` | 按当前租户列出或创建指标告警，每个组织最多 50 条。`metric` 为 `error_logs`（ERROR 和 FATAL 日志条数，按收到的分钟统计）、`ingest_events`、`ingest_bytes` 或 `query_calls`。列表只返回 Webhook 的主机名 `webhook_host`。创建时可传 `webhook_url` 与 `webhook_secret`，密钥只写入服务端，不会出现在响应中。默认租户（运营方）可用 HTTPS 或本机 HTTP 地址；其他租户只能用公网 HTTPS，连接时还会校验解析出的地址，且不经过代理 |
 | `PUT /alerts/{id}` | 更新规则名称、指标、窗口、阈值、恢复值、冷却、级别、`enabled` 和 Webhook。省略 Webhook 字段时保留原配置，传 `clear_webhook:true` 可显式清除地址和密钥。省略 `webhook_secret` 且地址不变时保留原密钥 |
 | `DELETE /alerts/{id}` | 提交 `{"confirm":true}` 删除当前租户的规则及其告警记录，并写入审计 |

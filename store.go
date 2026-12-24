@@ -97,6 +97,8 @@ type store struct {
 	maintenanceMu  sync.Mutex
 	root           string
 	lock, audit    *os.File
+	auditMu        sync.Mutex // replaces or writes audit.ndjson
+	auditDays      int        // age at which audit records go; 0 keeps them
 	writerLease    leaseToken
 	lease          leaseStore
 	writer, reader *sql.DB
@@ -690,6 +692,8 @@ func (s *store) auditQuery(actor principal, entry map[string]any) error {
 	if err = logAction(s.catalog, actor, action, fmt.Sprint(entry["tool"]), string(data)); err != nil {
 		return err
 	}
+	s.auditMu.Lock()
+	defer s.auditMu.Unlock()
 	_, err = s.audit.Write(append(data, '\n'))
 	if err != nil {
 		slog.Error("audit write failed", "error", err)

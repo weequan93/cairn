@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// usage_events keeps one row per batch and query. Limits are checked on every
+// usage_events keeps one row per batch and query for some weeks. Limits are checked on every
 // write, so they read these monthly sums, which a trigger maintains in the same
 // transaction as the event. The trigger lives in the catalog: an older binary
 // opening it keeps the sums right.

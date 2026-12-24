@@ -15,6 +15,7 @@
   "syslog_tls": 0,
   "syslog_peers": [],
   "late_minutes": 60,
+  "audit_days": 365,
   "storage": {
     "prefix": "cairn/",
     "hot_minutes": 15,

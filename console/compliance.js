@@ -1,8 +1,11 @@
 import { $, $$, api, esc, ico, num, stamp, localTime, bytes, pageHead, empty, table, busy, pages, toast,
-  dialog, confirmAction, onForm, alertBox, task, info, options, pairList, codeBlock } from './ui.js';
+  dialog, confirmAction, onForm, alertBox, task, info, options, pairList, codeBlock, actionName, actorName, objectName, detailText } from './ui.js';
 
 const stages=[['registered','已登记'],['hidden','已对查询隐藏'],['rewriting','重写中'],['completed','已完成']];
-const types=[['','全部类型'],['ai_query','AI 查询'],['human_query','人工 API 查询'],['console_query','控制台查询'],['model_assist','本地模型建议'],['key','密钥操作'],['key_create','创建密钥'],['key_rotate','轮换密钥'],['key_revoke','吊销密钥'],['key_limit','修改限额'],['source','数据源'],['parser','解析规则'],['retention','留存策略'],['storage','存储配置'],['deletion','删除请求'],['login','登录'],['logout','退出'],['audit_export','审计导出']];
+const types=[['','全部类型'],['ai_query','AI 查询'],['human_query','人工 API 查询'],['console_query','控制台查询'],['model_assist','本地模型建议'],
+  ['oidc_login','单点登录'],['login','密码登录'],['logout','退出'],['key','密钥操作'],['key_create','创建密钥'],['key_rotate','轮换密钥'],['key_revoke','吊销密钥'],
+  ['tenant_invite','邀请'],['tenant_member','成员变更'],['source','数据源'],['parser','解析规则'],['alert','告警'],['retention','留存策略'],['deletion','删除请求'],
+  ['subscription_update','订阅变更'],['organisation','组织导出与注销'],['audit_export','审计导出']];
 function stageLine(status){
   const index=stages.findIndex(([v])=>v===status);
   return `<div class="stage-track">${stages.map(([,name],i)=>`<span class="${i<=index&&index===3||i<index?'done':i===index?'now':''}" ${i===index?'aria-current="step"':''}>${name}</span>`).join('')}</div>`;
@@ -13,7 +16,7 @@ function record(item){
     <div class="list-line"><strong class="mono">${esc(p.field)} = ${esc(p.value)}</strong>${item.completed_at?`<button class="btn btn--secondary btn--sm" data-json="${esc(item.id)}">下载记录</button>`:''}</div>
     <small class="muted">${esc(p.service||'全部服务')} · ${stamp(p.from)} 至 ${stamp(p.to)} · ${num(item.matched_rows)} 条，${num(item.matched_files)} 个文件（${bytes(item.matched_bytes)}）</small>
     ${stageLine(item.status)}
-    <small class="muted">${esc(item.created_by)} 于 ${stamp(item.created_at)} 登记${item.completed_at?' · '+stamp(item.completed_at)+' 完成':''}</small>
+    <small class="muted">${esc(item.created_by_email||item.created_by)} 于 ${stamp(item.created_at)} 登记${item.completed_at?' · '+stamp(item.completed_at)+' 完成':''}</small>
   </section>`;
 }
 function download(item){
@@ -32,8 +35,8 @@ function filters(data){
 }
 function auditDetail(row){
   let text=row.detail;
-  try{text=JSON.stringify(JSON.parse(text),null,2);}catch{}
-  dialog({title:'审计详情',wide:true,body:pairList([['发生时间',stamp(row.ts)],['操作人',row.actor],['来源 IP',row.source_ip||'—'],['操作类型',row.type],['对象',row.object]])+codeBlock('记录 #'+row.id,text,false)});
+  try{text=JSON.stringify(JSON.parse(text),null,2);}catch{text=detailText(text);}
+  dialog({title:'审计详情',wide:true,body:pairList([['发生时间',stamp(row.ts)],['操作人',actorName(row)],['操作人 ID',row.actor||'—'],['来源 IP',row.source_ip||'—'],['操作类型',`${actionName(row.type)}（${row.type}）`],['对象',objectName(row)],['对象 ID',row.object]])+codeBlock('记录 #'+row.id,text,false)});
 }
 function setupAudit(){
   const form=$('#audit-filter');
@@ -41,9 +44,9 @@ function setupAudit(){
   const load=pages($('#audit-list'),async cursor=>{
     const {items,next_cursor}=await api('audit?'+params+'&cursor='+encodeURIComponent(cursor));
     return {html:items.length?table(['时间','类型','操作人 / 来源 IP','对象','操作'],items.map((row,i)=>`<tr>
-      <td class="mono">${stamp(row.ts)}</td><td><span class="badge audit-type">${esc(row.type)}</span></td>
-      <td><span class="bounded">${esc(row.actor)}</span><span class="cell-sub mono">${esc(row.source_ip||'—')}</span></td>
-      <td class="mono">${esc(row.object)}</td><td><button class="btn btn--link" data-index="${i}">详情</button></td></tr>`).join('')):
+      <td class="mono">${stamp(row.ts)}</td><td><span class="badge audit-type">${esc(actionName(row.type))}</span></td>
+      <td><span class="bounded">${esc(actorName(row))}</span><span class="cell-sub mono">${esc(row.source_ip||'—')}</span></td>
+      <td><span class="bounded">${esc(objectName(row))}</span></td><td><button class="btn btn--link" data-index="${i}">详情</button></td></tr>`).join('')):
       empty('暂无匹配的记录','尝试扩大时间范围，或选择全部操作类型。','<button class="btn btn--secondary" data-clear>清除筛选</button>','shield'),next_cursor,
       bind:target=>{
         $$('[data-index]',target).forEach(b=>b.onclick=()=>auditDetail(items[Number(b.dataset.index)]));
@@ -137,9 +140,9 @@ export async function mount(root){
      <section class="panel"><div class="panel__head"><h2>删除请求</h2><button id="check-requests" class="icon-btn" aria-label="刷新请求">${ico('replay')}</button></div><div id="requests">${busy()}</div></section>
     </div>
     <div id="pane-audit" role="tabpanel" aria-labelledby="tab-audit" hidden>
-     <section class="panel"><div class="panel__head"><div><h2>审计日志</h2><p>只追加记录，不能在控制台内修改或删除。</p></div><button id="export" class="btn btn--secondary btn--sm">导出 CSV</button></div>
+     <section class="panel"><div class="panel__head"><div><h2>审计日志</h2><p>只追加记录，不能在控制台内修改或删除。超过保留期的记录会自动清除，需要长期留存请定期导出。</p></div><button id="export" class="btn btn--secondary btn--sm">导出 CSV</button></div>
       <form class="log-toolbar" id="audit-filter">
-        <div class="log-toolbar__row"><div class="search-box">${ico('search')}<input type="search" aria-label="操作人" class="input" name="actor" placeholder="按操作人或密钥 ID 搜索"></div>
+        <div class="log-toolbar__row"><div class="search-box">${ico('search')}<input type="search" aria-label="操作人" class="input" name="actor" placeholder="按操作人的邮箱或 ID 搜索"></div>
         <select class="select" name="type" aria-label="操作类型">${options(types)}</select></div>
         <div class="actions-row align-end">${date('from','开始时间')+date('to','结束时间（不含）')}<button type="submit" class="btn btn--primary">筛选</button></div>
         ${alertBox}

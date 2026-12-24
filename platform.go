@@ -191,6 +191,7 @@ type platformRecord struct {
 	Time         time.Time `json:"timestamp"`
 	Organisation string    `json:"organisation"`
 	Actor        string    `json:"actor"`
+	ObjectName   string    `json:"object_name,omitempty"`
 	Action       string    `json:"action"`
 	Object       string    `json:"object"`
 	Detail       string    `json:"detail"`
@@ -212,13 +213,13 @@ func (a *application) platformAudit(_ http.ResponseWriter, r *http.Request) (any
 	err := a.each(func(rows *sql.Rows) error {
 		var e platformRecord
 		var ms int64
-		if err := rows.Scan(&e.ID, &ms, &e.Organisation, &e.Actor, &e.Action, &e.Object, &e.Detail, &e.IP); err != nil {
+		if err := rows.Scan(&e.ID, &ms, &e.Organisation, &e.Actor, &e.Action, &e.Object, &e.Detail, &e.IP, &e.ObjectName); err != nil {
 			return err
 		}
 		e.Time = time.UnixMilli(ms).UTC()
 		items = append(items, e)
 		return nil
-	}, `SELECT l.id,l.ts,COALESCE(t.name,l.tenant_id),l.actor,l.action,l.object,l.detail,l.source_ip
+	}, `SELECT l.id,l.ts,COALESCE(t.name,l.tenant_id),l.actor,l.action,l.object,l.detail,l.source_ip,COALESCE((SELECT name FROM tenants o WHERE o.id=l.object),(SELECT email FROM users u WHERE u.subject=l.object),'')
  FROM audit_log l LEFT JOIN tenants t ON t.id=l.tenant_id WHERE (l.actor='admin' OR l.action IN ('organisation_purged','account_deleted')) AND l.id<? ORDER BY l.id DESC LIMIT ?`, before, size+1)
 	if err != nil {
 		return nil, err

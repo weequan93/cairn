@@ -59,6 +59,8 @@ func (a *application) controls(mux *http.ServeMux) {
 	a.api(mux, "GET /api/v1/platform/organizations", capRead, platformOnly(a.platformOrganisations))
 	a.api(mux, "GET /api/v1/platform/health", capRead, platformOnly(a.platformHealth))
 	a.api(mux, "GET /api/v1/platform/audit", capRead, platformOnly(a.platformAudit))
+	a.api(mux, "GET /api/v1/platform/accounts", capRead, platformOnly(a.platformAccounts))
+	a.api(mux, "PUT /api/v1/platform/accounts", capRead, platformOnly(a.banAccount))
 	a.api(mux, "GET /api/v1/tenants", capMembers, a.tenants)
 	a.api(mux, "POST /api/v1/tenants", capMembers, a.createTenant)
 	a.api(mux, "PUT /api/v1/tenants/{id}", capMembers, a.updateTenant)

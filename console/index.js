@@ -1,4 +1,4 @@
-import { $, api, can, ico, esc, num, bytes, dollars, ago, stamp, status, pageHead, metric, plot, table, loadError, session } from './ui.js';
+import { $, api, can, ico, esc, num, bytes, dollars, ago, stamp, status, pageHead, metric, plot, table, loadError, session, actionName, actorName, objectName } from './ui.js';
 
 export async function mount(root) {
   const data=await api('overview');
@@ -40,6 +40,6 @@ export async function mount(root) {
   $('#refresh').onclick=()=>mount(root).catch(err=>loadError(root,err,()=>location.reload()));
   if(data.audit?.length){
     root.insertAdjacentHTML('beforeend',`<section class="panel"><div class="panel__head"><h2>最近审计</h2><a class="btn btn--link" href="compliance.html#audit">查看全部</a></div>
-    ${table(['时间','操作','对象','操作人'],data.audit.map(row=>`<tr><td class="mono nowrap">${stamp(row.ts)}</td><td><span class="badge">${esc(row.type)}</span></td><td class="mono">${esc(row.object)}</td><td>${esc(row.actor)}</td></tr>`).join(''))}</section>`);
+    ${table(['时间','操作','对象','操作人'],data.audit.map(row=>`<tr><td class="mono nowrap">${stamp(row.ts)}</td><td><span class="badge">${esc(actionName(row.type))}</span></td><td>${esc(objectName(row))}</td><td>${esc(actorName(row))}</td></tr>`).join(''))}</section>`);
   }
 }

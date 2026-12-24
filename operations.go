@@ -85,6 +85,9 @@ func (s *store) maintenance(ctx context.Context, periodic bool) error {
 		if _, err := s.catalog.ExecContext(ctx, "DELETE FROM parser_traffic WHERE minute<=?", time.Now().Unix()/60-1440); err != nil {
 			return err
 		}
+		if err := s.pruneRecords(ctx, time.Now()); err != nil {
+			return err
+		}
 	}
 	if err := s.rewriteHidden(ctx, 8); err != nil {
 		return err

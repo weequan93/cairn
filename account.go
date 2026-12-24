@@ -107,13 +107,7 @@ func (a *application) deleteAccount(w http.ResponseWriter, r *http.Request) (any
 	if err != nil {
 		return nil, err
 	}
-	a.sessionMu.Lock()
-	for key, s := range a.sessions {
-		if s.subject == p.ID {
-			a.dropSession(key)
-		}
-	}
-	a.sessionMu.Unlock()
+	a.endAccountSessions(p.ID)
 	http.SetCookie(w, a.cookie(r, "", -1))
 	out := map[string]any{"deleted": true}
 	if a.options.OIDC.LogoutURL != "" {

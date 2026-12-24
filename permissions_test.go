@@ -68,6 +68,7 @@ var endpointRoles = map[string]string{
 	"PUT billing/prices": "platform", "GET storage": "platform", "POST storage/test": "platform",
 	"PUT storage/price": "platform", "POST tenants": "platform", "PUT tenants/{id}": "platform",
 	"GET platform/organizations": "platform", "GET platform/health": "platform", "GET platform/audit": "platform",
+	"GET platform/accounts": "platform", "PUT platform/accounts": "platform",
 }
 
 // Every role tries every endpoint, so an endpoint cannot be added without

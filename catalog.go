@@ -481,6 +481,9 @@ CREATE TABLE IF NOT EXISTS closures(tenant_id TEXT PRIMARY KEY REFERENCES tenant
  was_suspended INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS notices(tenant_id TEXT NOT NULL REFERENCES tenants(id), kind TEXT NOT NULL, period TEXT NOT NULL,
  created_at INTEGER NOT NULL, mailed_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(tenant_id,kind,period));
+CREATE TABLE IF NOT EXISTS banned_accounts(subject TEXT PRIMARY KEY, email TEXT NOT NULL, reason TEXT NOT NULL, banned_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS audit_by_time ON audit_log(ts);
+CREATE INDEX IF NOT EXISTS alert_events_by_time ON alert_events(occurred_at);
 CREATE TABLE IF NOT EXISTS stripe_events(id TEXT PRIMARY KEY, type TEXT NOT NULL, received_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS invitations_by_tenant ON invitations(tenant_id,expires_at);
 CREATE TABLE IF NOT EXISTS console_sessions(hash TEXT PRIMARY KEY, subject TEXT NOT NULL, role TEXT NOT NULL, tenant_id TEXT NOT NULL,

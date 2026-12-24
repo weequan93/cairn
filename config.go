@@ -20,6 +20,7 @@ import (
 type configuration struct {
 	Assistant      assistantConfig `json:"assistant"`
 	LateMinutes    int             `json:"late_minutes"`
+	AuditDays      int             `json:"audit_days"`
 	Redact         []string        `json:"redact_patterns"`
 	RedactOnIngest bool            `json:"redact_on_ingest"`
 	Data           string          `json:"data"`
@@ -75,7 +76,7 @@ func helpRequested(args []string) bool {
 }
 
 func parseConfig(command string, args []string) (configuration, error) {
-	cfg := configuration{LateMinutes: 60, Host: "127.0.0.1", Port: 4318, Data: "data", Project: "Cairn", Environment: "local", Archive: archiveConfig{Prefix: "cairn/", HotMinutes: 15, CacheMB: 256}}
+	cfg := configuration{LateMinutes: 60, AuditDays: 365, Host: "127.0.0.1", Port: 4318, Data: "data", Project: "Cairn", Environment: "local", Archive: archiveConfig{Prefix: "cairn/", HotMinutes: 15, CacheMB: 256}}
 	// Keep help usable even if the configured instance cannot start.
 	if helpRequested(args) {
 		flags := configFlags(command, &cfg)
@@ -120,7 +121,7 @@ func parseConfig(command string, args []string) (configuration, error) {
 	cfg.OIDC.ClientSecret = env("OIDC_CLIENT_SECRET", "")
 	for name, to := range map[string]*int{
 		"PORT": &cfg.Port, "GRPC_PORT": &cfg.GRPC, "SYSLOG_UDP": &cfg.SyslogUDP, "SYSLOG_TCP": &cfg.SyslogTCP, "SYSLOG_TLS": &cfg.SyslogTLS,
-		"LATE_MINUTES": &cfg.LateMinutes, "HOT_MINUTES": &cfg.Archive.HotMinutes, "CACHE_MB": &cfg.Archive.CacheMB,
+		"LATE_MINUTES": &cfg.LateMinutes, "AUDIT_DAYS": &cfg.AuditDays, "HOT_MINUTES": &cfg.Archive.HotMinutes, "CACHE_MB": &cfg.Archive.CacheMB,
 	} {
 		v, err := strconv.Atoi(env(name, strconv.Itoa(*to)))
 		if err != nil {
@@ -153,6 +154,9 @@ func parseConfig(command string, args []string) (configuration, error) {
 	}
 	if _, err := parseProxies(cfg.Proxies); err != nil {
 		return cfg, err
+	}
+	if cfg.AuditDays != 0 && (cfg.AuditDays < 30 || cfg.AuditDays > 36500) {
+		return cfg, errors.New("audit_days must be 0 (keep all) or 30 to 36500")
 	}
 	if cfg.LateMinutes < 1 || cfg.LateMinutes > 525600 {
 		return cfg, errors.New("late_minutes must be between 1 and 525600")

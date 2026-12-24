@@ -140,6 +140,7 @@ func (s *store) serve(parent context.Context, c configuration) error {
 	if err != nil {
 		return err
 	}
+	s.auditDays = c.AuditDays
 	s.lateWindow = time.Duration(c.LateMinutes) * time.Minute
 	app := newApplication(s, options)
 	listener, err := net.Listen("tcp", net.JoinHostPort(c.Host, strconv.Itoa(c.Port)))
