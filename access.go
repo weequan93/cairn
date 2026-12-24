@@ -42,6 +42,7 @@ type appOptions struct {
 	SecureCookies                   bool
 	OIDC                            oidcConfig
 	Stripe                          stripeConfig
+	Mail                            mailConfig
 }
 
 type application struct {

@@ -69,7 +69,7 @@ org_close                             ✓
 
 - 配置 `oidc.signup`:`off`(默认,成员手工维护)、`invite`、`open`。后两种要求 `email_verified`,未验证则拒绝。
 - 新表 `users(subject, email, created_at, last_login_at)`;成员关系仍以 `subject` 为键,界面显示邮箱。
-- 新表 `invitations(id, tenant_id, email, role, token_hash, invited_by, expires_at, accepted_at, revoked_at)`。接受时要求令牌有效**且**登录邮箱一致。邀请链接由管理员自行发给对方,SES 开通后再代发邮件。Apple 的"隐藏邮箱"会给出中转地址,登录页要说明需用受邀邮箱。
+- 新表 `invitations(id, tenant_id, email, role, token_hash, invited_by, expires_at, accepted_at, revoked_at)`。接受时要求令牌有效**且**登录邮箱一致。配置发信后 Cairn 通过 SMTP 代发邀请链接(`mail.go`),否则由管理员自行转发。Apple 的"隐藏邮箱"会给出中转地址,登录页要说明需用受邀邮箱。
 - 登录后:有邀请则接受;没有任何组织则进入创建组织页;多个组织则可切换。切换时签发新会话。
 - 创建组织:限速,每账号最多 3 个 Free 组织。
 - 单点登录会话存目录库(只存会话 ID 的摘要),重启不登出。本地密码账号的会话仍只在内存。
@@ -122,7 +122,7 @@ org_close                             ✓
 | 本地数据 | 独立 EBS 卷;另一块卷放 WAL 副本;定时快照 |
 | 归档 | S3 桶:禁止公开访问、默认加密、只允许该实例访问 |
 | 凭证 | 归档用实例角色临时凭证(`CAIRN_S3_CREDENTIALS=role`,已实现,尚未在真实 AWS 上验证) |
-| 邮件 | Amazon SES |
+| 邮件 | Amazon SES 或 SendGrid,走 SMTP(已实现,尚未用真实账号发过) |
 | 监控 | `/metrics` 仅内网抓取;积压、写入失败、磁盘、5xx 告警 |
 | 备份 | 目录库和归档定期备份,按月做一次恢复演练 |
 | 出网 | 安全组限制出网,作为告警 Webhook 地址检查之外的第二道防线 |

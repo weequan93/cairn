@@ -71,6 +71,7 @@ docker compose up --build
 | `CAIRN_WRITE_TOKEN`、`CAIRN_READ_TOKEN` | 可选的全局引导令牌，分别只写和 AI 只读，实例重启时加载 |
 | `CAIRN_SYSLOG_TOKEN` | Syslog 接收端代表设备使用的服务端写入令牌。未设置时尝试全局写入令牌 |
 | `CAIRN_METRICS_TOKEN` | 设置后 `/metrics` 要求匹配的 Bearer 令牌。未设置时只有回环监听可访问；前面有反向代理时务必设置 |
+| `CAIRN_MAIL_PASSWORD` | 发信服务的 SMTP 密码，见「邀请邮件」 |
 | `CAIRN_STRIPE_SECRET_KEY`、`CAIRN_STRIPE_WEBHOOK_SECRET` | 在线支付的接口密钥和回调签名密钥，见「套餐与支付」 |
 | `CAIRN_S3_ACCESS_KEY`、`CAIRN_S3_SECRET_KEY`、`CAIRN_S3_SESSION_TOKEN` | 对象存储访问密钥、秘密和可选的临时会话令牌 |
 | `CAIRN_S3_CREDENTIALS` | 设为 `role` 时使用 AWS 实例角色的临时凭证，不再设置访问密钥 |
@@ -104,6 +105,34 @@ docker compose up --build
 | `logout_url` | 退出时同时结束身份服务的会话 |
 
 `open` 会让互联网上的任何人在本实例建组织并写入日志。开放前先确认容量、监控和账单都已就绪。
+
+### 邀请邮件
+
+配置 `mail` 段后，邀请成员时 Cairn 通过 SMTP 把链接发给对方；不配置则由邀请人自己转发。链接用 `public_url` 拼接，必须同时设置。
+
+```json
+{
+  "public_url": "https://logs.example.com",
+  "mail": {
+    "host": "email-smtp.ap-southeast-1.amazonaws.com",
+    "port": 587,
+    "username": "<SMTP 用户名>",
+    "from": "Cairn <no-reply@example.com>"
+  }
+}
+```
+
+密码用环境变量 `CAIRN_MAIL_PASSWORD`（或 `CAIRN_MAIL_PASSWORD_FILE`）。
+
+| 服务 | `host` | `username` | 密码 |
+| --- | --- | --- | --- |
+| Amazon SES | `email-smtp.<区域>.amazonaws.com` | SES 控制台生成的 SMTP 用户名 | 同时生成的 SMTP 密码，不是 IAM 访问密钥，也不能用实例角色 |
+| SendGrid | `smtp.sendgrid.net` | 固定填 `apikey` | 有发信权限的 API 密钥 |
+
+- 发件域名或地址要先在服务商处验证；SES 沙箱状态只能发给已验证的地址。
+- 端口 465 用 TLS 直连，其他端口要求 STARTTLS；只有本机邮件服务允许明文。
+- 邮件没发出时邀请仍然有效，界面提示改用链接。「已发出」指邮件服务已接收，不代表送达。
+- 每个账号 24 小时内最多发 50 封邀请。组织名称像网址时不写进邮件。
 
 ### 同一邮箱只建一个账号
 

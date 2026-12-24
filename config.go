@@ -32,6 +32,7 @@ type configuration struct {
 	PublicURL      string          `json:"public_url"`
 	OIDC           oidcConfig      `json:"oidc"`
 	Stripe         stripeConfig    `json:"stripe"`
+	Mail           mailConfig      `json:"mail"`
 	Cert           string          `json:"tls_cert"`
 	Key            string          `json:"tls_key"`
 	Insecure       bool            `json:"allow_http"`
@@ -341,8 +342,16 @@ func (c configuration) accounts() (appOptions, string, error) {
 	if err := checkStripe(opts.Stripe, c.PublicURL); err != nil {
 		return opts, "", err
 	}
+	opts.Mail = c.Mail
+	mailPassword, err := secret("MAIL_PASSWORD")
+	if err != nil {
+		return opts, "", err
+	}
+	opts.Mail.Password = mailPassword
+	if err := checkMail(opts.Mail, c.PublicURL); err != nil {
+		return opts, "", err
+	}
 	var path string
-	var err error
 	if opts.AdminPassword == "" {
 		if !net.ParseIP(c.Host).IsLoopback() {
 			return opts, "", errors.New("set CAIRN_ADMIN_PASSWORD or CAIRN_ADMIN_PASSWORD_FILE before listening externally")

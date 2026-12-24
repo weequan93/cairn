@@ -292,7 +292,9 @@ func (a *application) createInvitation(_ http.ResponseWriter, r *http.Request) (
 		return nil, err
 	}
 	// The token is in the fragment so it stays out of server and proxy logs.
-	return map[string]any{"invitation": invitation{ID: id, Email: email, Role: in.Role, By: actor.ID, Expires: expires}, "token": token, "path": "/console/#invite=" + token}, nil
+	path := "/console/#invite=" + token
+	sent := a.mailInvitation(tenant, actor.ID, email, path)
+	return map[string]any{"invitation": invitation{ID: id, Email: email, Role: in.Role, By: actor.ID, Expires: expires}, "token": token, "path": path, "email": sent}, nil
 }
 
 func (a *application) revokeInvitation(_ http.ResponseWriter, r *http.Request) (any, error) {

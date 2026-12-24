@@ -112,12 +112,17 @@ export async function mount(root) {
       <label class="field">邮箱<input class="input" type="email" name="email" required maxlength="254"></label>
       <label class="field">角色<select class="select" name="role">${options(allowed,other()?'owner':'viewer')}</select></label>
       ${alertBox}<div class="modal__foot"><button data-close type="button" class="btn btn--ghost">取消</button>
-      <button class="btn btn--primary" type="submit">生成邀请链接</button></div></form>`});
+      <button class="btn btn--primary" type="submit">邀请</button></div></form>`});
     onForm($('form',d),async data=>{
-      const {path}=await api('invitations'+query(),'POST',{email:data.email.trim(),role:data.role});
+      const {path,email:mail}=await api('invitations'+query(),'POST',{email:data.email.trim(),role:data.role});
       const link=(session.public_url||location.origin)+path;
       d.finish();await loadInvitations();
-      const shown=dialog({title:'把链接发给对方',desc:'链接只显示这一次。Cairn 暂不代发邮件。',
+      const [title,desc]={
+        sent:['邀请邮件已发出','对方没收到时，可以把这个链接发给他们。链接只显示这一次。'],
+        failed:['邮件没有发出','邀请仍然有效。请把链接发给对方，链接只显示这一次。'],
+        limited:['今天的邀请邮件已达上限','邀请仍然有效。请把链接发给对方，链接只显示这一次。']
+      }[mail]||['把链接发给对方','链接只显示这一次。'];
+      const shown=dialog({title,desc,
         body:`<div class="secret-box"><span>${esc(link)}</span><button type="button" class="btn btn--secondary btn--sm">复制</button></div>`});
       $('.secret-box button',shown).onclick=e=>copyText(link,e.currentTarget);
     });
