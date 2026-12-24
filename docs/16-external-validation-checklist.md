@@ -1,6 +1,6 @@
 # 外部验收清单与证据模板
 
-本文把当前工作区无法替代的外部验收整理成可执行模板。模板只包含占位符，不包含真实地址、密码、令牌或生产日志。复制前请把 `{{...}}` 替换为测试环境值，并把结果写入独立的证据目录。
+本文把当前工作区无法替代的外部验收整理成可执行模板。模板只包含占位符，不包含真实地址、密码、密钥或生产日志。复制前请把 `{{...}}` 替换为测试环境值，并把结果写入独立的证据目录。
 
 本仓库当前为 Private。匿名 `raw.githubusercontent.com` 地址会按 GitHub 规则返回 404。拥有仓库读取权限的验收人员应先完成 `gh auth login`，再运行 `python3 scripts/download_external_validation.py --repo weequan93/cairn --ref main`。脚本通过 GitHub Contents API 下载并校验 11 个文件的 Git blob SHA。不要把认证 token 写入命令输出。
 
@@ -9,7 +9,7 @@
 1. 从 `docs/external-validation/env/validation.env.example` 复制环境变量模板到受保护的位置。
 2. 只在临时测试租户、测试 bucket、测试 namespace 和测试 webhook 上运行。
 3. 每个项目使用独立证据目录，例如 `evidence/2026-12-20-arm64-host-a`。
-4. 保存命令、版本、摘要和退出状态。不要保存密码、令牌、完整日志或完整生产事件。
+4. 保存命令、版本、摘要和退出状态。不要保存密码、密钥、完整日志或完整生产事件。
 5. 运行完成后撤销临时凭据并删除测试资源。
 
 ## 项目总览
@@ -49,7 +49,7 @@ evidence/<run-id>/
 
 ## B. Kubernetes 与 Vector
 
-要求可创建临时 namespace 的测试集群、Helm 3、`kubectl` 和 Cairn HTTPS endpoint。目标 namespace 中预先创建只读引用的写入 token Secret。执行 `commands/kubernetes-live.sh`，保存节点架构、DaemonSet、Pod replacement 和 Vector 日志摘要。
+要求可创建临时 namespace 的测试集群、Helm 3、`kubectl` 和 Cairn HTTPS endpoint。目标 namespace 中预先创建只读引用的写入密钥 Secret。执行 `commands/kubernetes-live.sh`，保存节点架构、DaemonSet、Pod replacement 和 Vector 日志摘要。
 
 通过条件是 amd64 和 arm64 渲染与部署均通过，接收端恢复后磁盘队列清空，事件无重复和丢失。
 

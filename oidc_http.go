@@ -169,6 +169,9 @@ func (a *application) oidcCallback(w http.ResponseWriter, r *http.Request) (any,
 		}
 	}
 	p := principal{ID: claims.Subject, Type: role, TenantID: tenant, IP: ipOf(r.RemoteAddr), CSRF: randomText(32)}
+	if err := a.recordTerms(p); err != nil {
+		return nil, err
+	}
 	if err := a.openSession(w, r, randomText(32), p, time.Now()); err != nil {
 		return nil, err
 	}

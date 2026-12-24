@@ -23,7 +23,7 @@
 <main id="main">
 
   <div class="page-head">
-    <div><h1>密钥</h1><p>写入 token 只能写入日志;AI 只读 key 只能查询,可以限定 service 和时间范围。两类密钥分开管理,便于审计和吊销。</p></div>
+    <div><h1>密钥</h1><p>写入密钥只能写入日志;AI 只读密钥 只能查询,可以限定 service 和时间范围。两类密钥分开管理,便于审计和吊销。</p></div>
     <div class="page-head__actions"><button class="btn btn--primary" type="button" id="btn-new-key"><svg class="i"><use href="#i-lock"/></svg>创建密钥</button></div>
   </div>
   <div class="callout"><svg class="i"><use href="#i-info"/></svg><p>密钥创建后只显示一次完整内容,服务端只保存哈希。丢失后无法找回,只能轮换。</p></div>
@@ -36,7 +36,7 @@
     <div class="modal__head"><div><h3 id="km-title">创建密钥</h3><p>范围越小越安全:只给它需要的权限。</p></div><button class="icon-btn" type="button" data-km-close aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button></div>
     <form id="key-form" novalidate>
       <div class="field"><label>类型</label>
-        <div class="segmented" id="km-type" role="group" aria-label="密钥类型"><button type="button" data-type="ai_read" aria-pressed="true">AI 只读 key</button><button type="button" data-type="write" aria-pressed="false">写入 token</button></div>
+        <div class="segmented" id="km-type" role="group" aria-label="密钥类型"><button type="button" data-type="ai_read" aria-pressed="true">AI 只读密钥</button><button type="button" data-type="write" aria-pressed="false">写入密钥</button></div>
         <span class="field__hint" id="km-type-hint">给 Claude Code、Cursor 等 AI 助手通过 MCP 查询日志用,只读,有独立限额。</span></div>
       <div class="field"><label for="km-name">名称<span class="req">*</span></label><input class="input" id="km-name" placeholder="例如 Claude Code · 排障" maxlength="48"><span class="field__error" data-err="name"></span></div>
       <div class="field"><label>可访问的 service</label><div class="chips" id="km-services" role="group" aria-label="选择 service"></div><span class="field__hint">不选表示全部 service</span></div>

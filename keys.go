@@ -198,6 +198,12 @@ func issueKey(tx *sql.Tx, in keySpec, source, old string) (apiKey, string, error
 	if err := in.validate(); err != nil {
 		return apiKey{}, "", err
 	}
+	if limit := rateLimit(in.TenantID); in.Rate > limit {
+		if old == "" {
+			return apiKey{}, "", invalid(fmt.Sprintf("Use a rate of at most %d requests per minute", limit))
+		}
+		in.Rate = limit // the key it replaces is from before this limit
+	}
 	prefix := "cairn_w_"
 	if len(in.Origins) > 0 {
 		prefix = "cairn_b_"
@@ -395,7 +401,9 @@ func (a *application) keys(_ http.ResponseWriter, r *http.Request) (any, error) 
 		}
 		items = append(items, k)
 	}
-	return page(items, limit, offset), rows.Err()
+	out := page(items, limit, offset)
+	out["max_rate"] = rateLimit(tenant)
+	return out, rows.Err()
 }
 
 func (a *application) keyUsage(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -445,6 +453,9 @@ func (a *application) keyLimit(_ http.ResponseWriter, r *http.Request) (any, err
 		}
 		if k.Status != "active" || k.Rate != in.Previous {
 			return failure(409, "KEY_CHANGED", "The key or current limit changed", "Refresh the key and try again")
+		}
+		if limit := rateLimit(k.TenantID); in.Rate > limit {
+			return invalid(fmt.Sprintf("Use a rate of at most %d requests per minute", limit))
 		}
 		if len(k.Origins) > 0 && in.Rate > 120 {
 			return invalid("Browser keys allow at most 120 requests per minute")

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -153,9 +154,17 @@ func TestPurgeCleansTheAuditFiles(t *testing.T) {
 	if info, err := os.Stat(old); err != nil || !info.ModTime().Equal(written) {
 		t.Fatal("the age of the file changed", err)
 	}
+	// The file in use was set aside, and its other lines kept there.
+	var kept string
+	aside, _ := filepath.Glob(p.s.path("audit-*.ndjson"))
+	for _, name := range aside {
+		if name != old {
+			kept += read(name)
+		}
+	}
 	before := read(current)
-	if strings.Contains(before, p.tenant) || !strings.Contains(before, other) {
-		t.Fatal("current file:", before)
+	if len(aside) != 2 || strings.Contains(kept+before, p.tenant) || !strings.Contains(kept, other) {
+		t.Fatal("current file:", aside, kept, before)
 	}
 	ask(neighbour, "get_schema")
 	if after := read(current); len(after) <= len(before) || !strings.HasPrefix(after, before) {
@@ -263,9 +272,9 @@ func TestOwnerRenamesOrganisation(t *testing.T) {
 	if got := p.owner.request("PUT", "organization", map[string]string{"name": " Acme 2 "})["name"]; got != "Acme 2" || name() != "Acme 2" {
 		t.Fatal(got, name())
 	}
-	// A taken name is not refused: that would reveal another customer.
+	// A taken name is neither refused nor changed: both would reveal another customer.
 	got := p.owner.request("PUT", "organization", map[string]string{"name": "Other"})["name"].(string)
-	if !strings.HasPrefix(got, "Other (") || name() != got {
+	if got != "Other" || name() != got {
 		t.Fatal(got, name())
 	}
 	if again := p.owner.request("PUT", "organization", map[string]string{"name": got})["name"]; again != got {
@@ -278,18 +287,20 @@ func TestOwnerRenamesOrganisation(t *testing.T) {
 }
 
 func TestLegalLinksAreChecked(t *testing.T) {
-	parse := func(terms, privacy string) error {
+	parse := func(terms, privacy, version string) error {
+		t.Setenv("CAIRN_TERMS_VERSION", version)
 		t.Setenv("CAIRN_TERMS_URL", terms)
 		t.Setenv("CAIRN_PRIVACY_URL", privacy)
 		_, err := parseConfig("serve", nil)
 		return err
 	}
-	for _, bad := range [][2]string{{"https://example.test/terms", ""}, {"javascript:alert(1)", "https://example.test/p"}, {"/terms", "/privacy"}} {
-		if parse(bad[0], bad[1]) == nil {
+	for _, bad := range [][3]string{{"https://example.test/terms", "", "1"}, {"javascript:alert(1)", "https://example.test/p", "1"}, {"/terms", "/privacy", "1"},
+		{"https://example.test/terms", "https://example.test/privacy", ""}, {"", "", "1"}, {"https://example.test/terms", "https://example.test/privacy", "a\nb"}} {
+		if parse(bad[0], bad[1], bad[2]) == nil {
 			t.Error("accepted", bad)
 		}
 	}
-	if err := parse("https://example.test/terms", "https://example.test/privacy"); err != nil {
+	if err := parse("https://example.test/terms", "https://example.test/privacy", "2026-12-25"); err != nil {
 		t.Error(err)
 	}
 }

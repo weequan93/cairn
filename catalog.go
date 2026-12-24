@@ -487,6 +487,8 @@ CREATE INDEX IF NOT EXISTS alert_mails_by_tenant ON alert_mails(tenant_id,update
 CREATE TABLE IF NOT EXISTS banned_accounts(subject TEXT PRIMARY KEY, email TEXT NOT NULL, reason TEXT NOT NULL, banned_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS audit_by_time ON audit_log(ts);
 CREATE INDEX IF NOT EXISTS alert_events_by_time ON alert_events(occurred_at);
+CREATE TABLE IF NOT EXISTS terms_acceptances(subject TEXT NOT NULL, version TEXT NOT NULL, terms_url TEXT NOT NULL, privacy_url TEXT NOT NULL,
+ accepted_at INTEGER NOT NULL, source_ip TEXT NOT NULL, PRIMARY KEY(subject,version));
 CREATE TABLE IF NOT EXISTS stripe_events(id TEXT PRIMARY KEY, type TEXT NOT NULL, received_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS invitations_by_tenant ON invitations(tenant_id,expires_at);
 CREATE TABLE IF NOT EXISTS console_sessions(hash TEXT PRIMARY KEY, subject TEXT NOT NULL, role TEXT NOT NULL, tenant_id TEXT NOT NULL,
@@ -510,6 +512,9 @@ CREATE TABLE IF NOT EXISTS console_sessions(hash TEXT PRIMARY KEY, subject TEXT 
 			return err
 		}
 	} else if !strings.Contains(err.Error(), "duplicate column") {
+		return err
+	}
+	if err := allowSameNames(db); err != nil {
 		return err
 	}
 	if err := createUsageMonths(db); err != nil {
@@ -744,4 +749,41 @@ func (s *store) install(id string, m manifest, old []part, extra ...func(*sql.Tx
 	s.revision++
 	s.results.clear()
 	return nil
+}
+
+// allowSameNames drops the rule that organisation names are unique: refusing or
+// changing a taken name would tell a stranger who the customers are. SQLite can
+// only do that by rebuilding the table; the other tables keep referring to it by
+// name, which needs the reference check off for the moment.
+func allowSameNames(db *sql.DB) error {
+	var unique bool
+	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_index_list('tenants') l, pragma_index_info(l.name) i WHERE l."unique"=1 AND i.name='name')`).Scan(&unique); err != nil || !unique {
+		return err
+	}
+	ctx := context.Background()
+	c, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	if _, err := c.ExecContext(ctx, "PRAGMA foreign_keys=OFF"); err != nil {
+		return err
+	}
+	err = func() error {
+		tx, err := c.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		if _, err := tx.Exec(`CREATE TABLE tenants_rebuilt(id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'active');
+INSERT INTO tenants_rebuilt(id,name,created_at,status) SELECT id,name,created_at,status FROM tenants;
+DROP TABLE tenants;
+ALTER TABLE tenants_rebuilt RENAME TO tenants;
+CREATE INDEX IF NOT EXISTS tenants_by_status ON tenants(status)`); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}()
+	_, on := c.ExecContext(ctx, "PRAGMA foreign_keys=ON")
+	return errors.Join(err, on)
 }

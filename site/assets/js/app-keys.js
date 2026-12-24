@@ -1,4 +1,4 @@
-/* 密钥管理:写入 token 与 AI 只读 key */
+/* 密钥管理:写入密钥与 AI 只读密钥 */
 (() => {
   'use strict';
   const { $, esc, ago, num, stamp, ico, confirmDialog, secretDialog, skeletonRows } = CairnApp;
@@ -24,8 +24,8 @@
     const keys = await CairnDemo.listKeys();
     const ai = keys.filter((k) => k.type === 'ai_read'), wr = keys.filter((k) => k.type === 'write');
     root.innerHTML = `<div class="cols-even" style="grid-template-columns:minmax(0,1fr)">
-      <section class="panel" aria-labelledby="k-ai"><div class="panel__head"><div><h2 id="k-ai">AI 只读 key</h2><p>给 AI 助手通过 MCP 查询日志用。只读,可限定 service 和时间范围,有独立限额。</p></div><button class="btn btn--secondary btn--sm" type="button" data-new="ai_read">创建 AI key</button></div>${table(ai, ['还没有 AI 只读 key', '为 Claude Code 或 Cursor 创建一个只读 key,限定它能看的 service 和时间范围。'])}</section>
-      <section class="panel" aria-labelledby="k-w"><div class="panel__head"><div><h2 id="k-w">写入 token</h2><p>给采集器和应用写入日志用。只写,不能查询。添加数据源时会自动创建。</p></div><button class="btn btn--secondary btn--sm" type="button" data-new="write">创建写入 token</button></div>${table(wr, ['还没有写入 token', '添加数据源时会自动创建,也可以在这里手动创建。'])}</section></div>`;
+      <section class="panel" aria-labelledby="k-ai"><div class="panel__head"><div><h2 id="k-ai">AI 只读密钥</h2><p>给 AI 助手通过 MCP 查询日志用。只读,可限定 service 和时间范围,有独立限额。</p></div><button class="btn btn--secondary btn--sm" type="button" data-new="ai_read">创建 AI key</button></div>${table(ai, ['还没有 AI 只读密钥', '为 Claude Code 或 Cursor 创建一个只读密钥,限定它能看的 service 和时间范围。'])}</section>
+      <section class="panel" aria-labelledby="k-w"><div class="panel__head"><div><h2 id="k-w">写入密钥</h2><p>给采集器和应用写入日志用。只写,不能查询。添加数据源时会自动创建。</p></div><button class="btn btn--secondary btn--sm" type="button" data-new="write">创建写入密钥</button></div>${table(wr, ['还没有写入密钥', '添加数据源时会自动创建,也可以在这里手动创建。'])}</section></div>`;
   }
 
   /* ---------- 创建 ---------- */

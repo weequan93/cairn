@@ -71,15 +71,9 @@ func (s *store) rotateAudit(now time.Time) error {
 		return err
 	}
 	if info.Size() >= auditFileBytes {
-		if err := os.Rename(s.path("audit.ndjson"), s.path("audit-"+now.UTC().Format("20060102T150405.000")+".ndjson")); err != nil {
+		if err := s.nextAudit(now); err != nil {
 			return err
 		}
-		next, err := os.OpenFile(s.path("audit.ndjson"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
-		if err != nil {
-			return err
-		}
-		s.audit.Close()
-		s.audit = next
 	}
 	if s.auditDays <= 0 {
 		return nil
@@ -131,77 +125,112 @@ func (s *store) removeAudit(ctx context.Context, tenant string) error {
 		}
 		return entry.Tenant == tenant || entry.Tenant == "" && keys[entry.Actor]
 	}
-	s.auditMu.Lock()
-	defer s.auditMu.Unlock()
+	// Reading takes long and queries wait for auditMu, so only the step that
+	// sets the file in use aside holds it. The caller holds maintenanceMu, which
+	// keeps rotateAudit away from the finished files.
+	found, err := hasLine(s.path("audit.ndjson"), theirs)
+	if err != nil {
+		return err
+	}
+	if found {
+		s.auditMu.Lock()
+		err := s.nextAudit(time.Now())
+		s.auditMu.Unlock()
+		if err != nil {
+			return err
+		}
+	}
 	files, err := filepath.Glob(s.path("audit-*.ndjson"))
 	if err != nil {
 		return err
 	}
-	current := s.path("audit.ndjson")
-	for _, name := range append(files, current) {
+	for _, name := range files {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		changed, err := withoutLines(name, theirs)
-		if err != nil {
+		if err := withoutLines(name, theirs); err != nil {
 			return err
 		}
-		if !changed || name != current {
-			continue
-		}
-		next, err := os.OpenFile(current, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
-		if err != nil {
-			return err
-		}
-		s.audit.Close()
-		s.audit = next
 	}
 	return nil
 }
 
-// withoutLines replaces a file by one without the lines that drop selects. It
-// reads the file twice so that nothing is written when no line matches.
-func withoutLines(name string, drop func([]byte) bool) (bool, error) {
+// nextAudit sets the audit file aside and starts a new one. The caller holds auditMu.
+func (s *store) nextAudit(now time.Time) error {
+	name := s.path("audit-" + now.UTC().Format("20060102T150405.000000") + ".ndjson")
+	if _, err := os.Lstat(name); !os.IsNotExist(err) {
+		return errors.Join(errors.New("audit file name in use"), err)
+	}
+	if err := os.Rename(s.path("audit.ndjson"), name); err != nil {
+		return err
+	}
+	next, err := os.OpenFile(s.path("audit.ndjson"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	s.audit.Close()
+	s.audit = next
+	return nil
+}
+
+func eachLine(source io.Reader, use func(line []byte) error) error {
+	r := bufio.NewReaderSize(source, 1<<20)
+	for {
+		line, err := r.ReadBytes('\n')
+		if len(line) > 0 {
+			if err := use(line); err != nil {
+				return err
+			}
+		}
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+func hasLine(name string, match func([]byte) bool) (bool, error) {
 	source, err := os.Open(name)
 	if err != nil {
 		return false, err
 	}
 	defer source.Close()
+	err = eachLine(source, func(line []byte) error {
+		if match(line) {
+			return io.EOF // enough
+		}
+		return nil
+	})
+	if err == io.EOF {
+		return true, nil
+	}
+	return false, err
+}
+
+// withoutLines replaces a file by one without the lines that drop selects. It
+// reads the file first so that nothing is written when no line matches.
+func withoutLines(name string, drop func([]byte) bool) error {
+	if found, err := hasLine(name, drop); err != nil || !found {
+		return err
+	}
+	source, err := os.Open(name)
+	if err != nil {
+		return err
+	}
+	defer source.Close()
 	info, err := source.Stat()
 	if err != nil {
-		return false, err
-	}
-	each := func(use func(line []byte) error) error {
-		if _, err := source.Seek(0, io.SeekStart); err != nil {
-			return err
-		}
-		r := bufio.NewReaderSize(source, 1<<20)
-		for {
-			line, err := r.ReadBytes('\n')
-			if len(line) > 0 {
-				if err := use(line); err != nil {
-					return err
-				}
-			}
-			if err == io.EOF {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-		}
-	}
-	found := false
-	if err := each(func(line []byte) error { found = found || drop(line); return nil }); err != nil || !found {
-		return false, err
+		return err
 	}
 	temporary := name + ".tmp"
 	out, err := os.OpenFile(temporary, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
 	if err != nil {
-		return false, err
+		return err
 	}
 	w := bufio.NewWriterSize(out, 1<<20)
-	err = each(func(line []byte) error {
+	err = eachLine(source, func(line []byte) error {
 		if drop(line) {
 			return nil
 		}
@@ -213,7 +242,6 @@ func withoutLines(name string, drop func([]byte) bool) (bool, error) {
 	}
 	if err != nil {
 		os.Remove(temporary)
-		return false, err
 	}
-	return true, nil
+	return err
 }

@@ -4,7 +4,7 @@
 
 ## 配置函数
 
-1. 在 **数据源** 中选择 **CloudWatch**。为该组日志分配服务和独立的写入令牌。
+1. 在 **数据源** 中选择 **CloudWatch**。为该组日志分配服务和独立的写入密钥。
 2. 从向导或 `$CAIRN_URL/console/downloads/cairn-cloudwatch.zip` 下载部署包，原样上传到函数。根目录包含 `aws.mjs` 和 `forward.mjs`，入口为 `aws.handler`。
 3. 为函数提供 `CAIRN_URL`、`CAIRN_SERVICE`，并由受保护的配置注入 `CAIRN_WRITE_TOKEN`。地址只填写 HTTPS 源地址。
 4. 限定允许调用函数的日志组，先接一个低流量的业务[订阅过滤器](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters.html)。排除转发器自己的日志组，避免递归发送。
@@ -16,7 +16,7 @@
 ## 排查
 
 - 没有调用记录时检查调用授权、区域、日志组与订阅过滤模式。`CONTROL_MESSAGE` 仅用于检查，不会产生业务日志。
-- 初始化失败时检查入口和两个模块是否放在同一层级。请求失败时检查 DNS、HTTPS 证书链、网络出口和令牌范围。
+- 初始化失败时检查入口和两个模块是否放在同一层级。请求失败时检查 DNS、HTTPS 证书链、网络出口和密钥范围。
 - 查看函数的失败与重试情况，保留上游记录。模板按来源与事件 ID 生成稳定的日志 ID。重复重放超过去重窗口后仍需对账。
 
 [全部接入方式](10-collectors.md) · [运行与恢复](09-operations.md) · [接口与错误处理](12-api.md)

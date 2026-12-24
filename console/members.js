@@ -160,7 +160,7 @@ export async function mount(root) {
       const wanted=data.name.trim();
       const {name}=await api('organization','PUT',{name:wanted});
       field.value=name;
-      toast(name===wanted?'组织名称已更新':'名称已被使用，已加上后缀','success',name===wanted?'':name);
+      toast('组织名称已更新');
       const shown=$('#organisation option:checked');
       if(shown)shown.textContent=name;
       if(platform){tenants=(await api('tenants')).items;drawTenants();}

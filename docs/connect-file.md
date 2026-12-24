@@ -4,9 +4,9 @@
 
 ## 导入小文件
 
-1. 在 **数据源** 中选择 **文件上传**，设置服务名 `payments`，安全保存写入令牌。
+1. 在 **数据源** 中选择 **文件上传**，设置服务名 `payments`，安全保存写入密钥。
 2. 将以下两行保存到本地的 `check.ndjson`。每行一个 JSON 对象。进入验证步骤，选择文件和 **JSON 对象**，点击 **开始导入**。
-3. 使用 CLI 时，将源地址和令牌注入 `CAIRN_URL` 和 `CAIRN_WRITE_TOKEN`。下方命令与浏览器上传任选一种即可。
+3. 使用 CLI 时，将源地址和密钥注入 `CAIRN_URL` 和 `CAIRN_WRITE_TOKEN`。下方命令与浏览器上传任选一种即可。
 
 ```ndjson
 {"service":"payments","message":"checkout import check 1","trace_id":"import-check"}

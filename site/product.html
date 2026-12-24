@@ -229,7 +229,7 @@
             <div class="card stack">
               <h4>给不懂技术的用户</h4>
               <ul class="list-check">
-                <li><span>向导按场景生成<strong>带 token 的命令</strong>,一键复制。</span></li>
+                <li><span>向导按场景生成<strong>带密钥的命令</strong>,一键复制。</span></li>
                 <li><span>页面实时显示<strong>是否收到第一条日志</strong>。</span></li>
                 <li><span>也可以把说明发给 <strong>AI 助手代为安装</strong>并验证。</span></li>
               </ul>
@@ -253,7 +253,7 @@
             <h2>该守住的底线</h2>
           </header>
           <div class="grid grid-2">
-            <div class="card feature reveal"><span class="icon-box"><svg class="i"><use href="#i-lock"/></svg></span><h4>分角色的密钥</h4><p>写入 token 只写、可轮换;AI 使用独立的只读 key,可限定 service 与时间范围,便于审计和吊销。</p></div>
+            <div class="card feature reveal"><span class="icon-box"><svg class="i"><use href="#i-lock"/></svg></span><h4>分角色的密钥</h4><p>写入密钥只写、可轮换;AI 使用独立的只读密钥,可限定 service 与时间范围,便于审计和吊销。</p></div>
             <div class="card feature reveal" style="--i:1"><span class="icon-box icon-box--green"><svg class="i"><use href="#i-shield"/></svg></span><h4>本地持久化后确认</h4><p>先写本地 WAL,收到对象存储确认后才删除;崩溃重启后回放,重复写入可识别。</p></div>
             <div class="card feature reveal"><span class="icon-box icon-box--blue"><svg class="i"><use href="#i-clock"/></svg></span><h4>迟到数据也有位置</h4><p>按事件时间分区,迟到数据走独立通道,再由 Compaction 合并回原分区。</p></div>
             <div class="card feature reveal" style="--i:1"><span class="icon-box"><svg class="i"><use href="#i-search"/></svg></span><h4>全程可审计</h4><p>AI 查询、密钥操作、按内容删除都会留下记录。</p></div>

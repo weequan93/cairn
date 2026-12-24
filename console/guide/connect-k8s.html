@@ -20,7 +20,7 @@
   <main id="main" class="prose"><h1 id="kubernetes-采集">Kubernetes 采集</h1>
 <p>使用 Cairn 提供的 Helm Chart 安装 Vector DaemonSet。需要 Linux 节点、kubectl、Helm、目标命名空间和 Pod 可以访问的 Cairn HTTPS 地址。安装前请审核集群上下文、RBAC、主机日志目录和缓冲目录权限。</p>
 <h2 id="准备与部署">准备与部署</h2>
-<ol><li>在 <strong>数据源</strong> 中选择 <strong>Kubernetes</strong>，例如服务 <code>payments</code>。在密钥管理工具中保存令牌。将令牌原文写入只有操作者可读的本地文件 <code>/run/secrets/cairn-write</code>，末尾不加换行。</li><li>以下示例使用已有的 <code>observability</code> 命名空间，部署名为 <code>cairn-agent</code>。先核对上下文与地址，下载 Chart，创建独立 Secret，检查模板。若已配置 Secret，可直接引用其名称。</li><li>将标签 <code>cairn.collect=true</code> 加入接入应用的 Pod 模板。确认渲染结果后，将 <code>helm template</code> 改为 <code>helm upgrade --install</code>，保留命名空间和参数。</li></ol>
+<ol><li>在 <strong>数据源</strong> 中选择 <strong>Kubernetes</strong>，例如服务 <code>payments</code>。用密钥管理工具保存写入密钥。将密钥原文写入只有操作者可读的本地文件 <code>/run/secrets/cairn-write</code>，末尾不加换行。</li><li>以下示例使用已有的 <code>observability</code> 命名空间，部署名为 <code>cairn-agent</code>。先核对上下文与地址，下载 Chart，创建独立 Secret，检查模板。若已配置 Secret，可直接引用其名称。</li><li>将标签 <code>cairn.collect=true</code> 加入接入应用的 Pod 模板。确认渲染结果后，将 <code>helm template</code> 改为 <code>helm upgrade --install</code>，保留命名空间和参数。</li></ol>
 <div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">kubectl config current-context
 kubectl -n observability create secret generic cairn-write --from-file=token=/run/secrets/cairn-write
 curl -fsSLO https://logs.example.com/console/downloads/cairn-agent.tgz
@@ -32,7 +32,7 @@ helm template cairn-agent cairn-agent.tgz -n observability \
 kubectl -n observability get pods -l app.kubernetes.io/instance=cairn-agent</pre></div>
 <p>让带标签的 Pod 输出一条 <code>checkout pod check</code>，在 <strong>日志</strong> 中选择相应服务并搜索，核对命名空间与 Pod 名称。</p>
 <h2 id="排查">排查</h2>
-<ul><li>未调度时检查 Linux 节点选择、污点、资源限制、主机路径与准入策略。</li><li>没收到数据时检查 Secret 是否位于相同命名空间，键名是否为 <code>token</code>，以及选择器是否匹配 Pod。</li><li>每个发布实例使用一个服务和一套互斥的 <code>podSelector</code>。变更令牌后重新加载采集器并验证。</li><li>默认内存缓冲可处理部分下游中断。需要节点磁盘队列时可设置 <code>--set bufferType=disk</code>，请先阅读<a href="10-collectors.html">交付与延迟说明</a>。日志源采用尽力交付，节点丢失或快速轮转仍可能产生缺口。</li></ul>
+<ul><li>未调度时检查 Linux 节点选择、污点、资源限制、主机路径与准入策略。</li><li>没收到数据时检查 Secret 是否位于相同命名空间，键名是否为 <code>token</code>，以及选择器是否匹配 Pod。</li><li>每个发布实例使用一个服务和一套互斥的 <code>podSelector</code>。变更密钥后重新加载采集器并验证。</li><li>默认内存缓冲可处理部分下游中断。需要节点磁盘队列时可设置 <code>--set bufferType=disk</code>，请先阅读<a href="10-collectors.html">交付与延迟说明</a>。日志源采用尽力交付，节点丢失或快速轮转仍可能产生缺口。</li></ul>
 <p><a href="10-collectors.html">全部接入方式</a> · 运行与恢复 · <a href="12-api.html">接口与错误处理</a></p></main>
 </div>
 <script src="../main.js"></script>

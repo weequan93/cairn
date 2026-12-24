@@ -1,4 +1,4 @@
-import { $, $$, api, session, can, esc, ico, dialog, copyText, roleName, info, task, onForm, alertBox, busy, loadError, options, toast, contactLink } from './ui.js';
+import { $, $$, api, session, can, esc, ico, dialog, copyText, roleName, info, task, onForm, alertBox, busy, loadError, options, orgNames, toast, contactLink } from './ui.js';
 import { onboarding, suspended, account } from './onboarding.js';
 
 const root=$('#root');
@@ -86,6 +86,11 @@ function login(){
     }
     $('#login-code').hidden=!choices.admin_code;
     if(!choices.sso){local('使用此 Cairn 实例的本地账号。');return;}
+    // Signing in is recorded as agreeing, so this shows for every kind of sign-on.
+    if(choices.terms_url){
+      $('#legal').hidden=false;
+      $('#legal').innerHTML=`${choices.providers.length?'继续':'使用单点登录'}即表示你同意<a href="${esc(choices.terms_url)}" target="_blank" rel="noopener">服务条款</a>，并已阅读<a href="${esc(choices.privacy_url)}" target="_blank" rel="noopener">隐私政策</a>。`;
+    }
     // Customers never see the operator's form; it has its own address.
     if(choices.providers.length&&new URLSearchParams(location.search).has('operator')){local('运营账号登录。');return;}
     if(!choices.providers.length){
@@ -102,10 +107,6 @@ function login(){
       const {authorization_url}=await api('login/oidc?provider='+encodeURIComponent(b.dataset.provider));
       location.assign(authorization_url);
     }));
-    if(choices.terms_url){
-      $('#legal').hidden=false;
-      $('#legal').innerHTML=`继续即表示你同意<a href="${esc(choices.terms_url)}" target="_blank" rel="noopener">服务条款</a>，并已阅读<a href="${esc(choices.privacy_url)}" target="_blank" rel="noopener">隐私政策</a>。`;
-    }
     $('#login-hint').textContent=choices.signup==='open'?'登录或注册。':'使用受邀邮箱登录。';
   }).catch(()=>{if($('#login'))local('使用此 Cairn 实例的本地账号。');}); // the local form still works without it
 }
@@ -198,7 +199,8 @@ async function shell(){
     const choose=$('#organisation');
     if(!choose||!items.length||items.length<2&&!can_create)return;
     choose.hidden=false;
-    choose.innerHTML=options([...items.filter(o=>o.status!=='closed').map(o=>[o.id,o.name+(o.status==='closing'?'（注销中）':o.status==='active'?'':'（已暂停）')]),...(can_create?[['','＋ 新建组织']]:[])],session.tenant_id);
+    const names=orgNames(items);
+    choose.innerHTML=options([...items.filter(o=>o.status!=='closed').map(o=>[o.id,names.get(o.id)+(o.status==='closing'?'（注销中）':o.status==='active'?'':'（已暂停）')]),...(can_create?[['','＋ 新建组织']]:[])],session.tenant_id);
     choose.onchange=()=>task(choose,null,async()=>{
       // Creating one, or undoing a closure, happens on the same screen.
       if(!choose.value||items.find(o=>o.id===choose.value)?.status==='closing'){choose.value=session.tenant_id;await onboarding(root,brand,theme);return;}

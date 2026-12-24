@@ -2,26 +2,27 @@ import { $, $$, api, esc, ico, num, stamp, ago, pageHead, empty, table, busy, pa
   dialog, lock, confirmAction, revealKey, onForm, alertBox, task, pairList, options, info, session, can, copyText } from './ui.js';
 
 const groups=[
-  ['ai_read','AI 只读 key','用于 MCP 和查询接口，可限定服务和可访问的时间。'],
-  ['write','写入 token','仅可写入日志。请给不同采集端分配独立的密钥。'],
-  ['human_read','人工查询 API key','仅用于 /v1/query。可读取权限范围内的未脱敏内容，请勿提供给 AI 助手。']
+  ['ai_read','AI 只读密钥','用于 MCP 和查询接口，可限定服务和可访问的时间。'],
+  ['write','写入密钥','仅可写入日志。请给不同采集端分配独立的密钥。'],
+  ['human_read','人工查询密钥','仅用于 /v1/query。可读取权限范围内的未脱敏内容，请勿提供给 AI 助手。']
 ];
 // Query keys take data out of the console, so not every role may see them.
 const visibleGroups=()=>groups.filter(([type])=>type==='write'||can('read_keys'));
 const label={active:'有效',grace:'宽限期',expired:'已过期',revoked:'已吊销'};
 const style={active:'success',grace:'warning',expired:'',revoked:'danger'};
+let maxRate=1000000; // the server says what this organisation may set
 const mask=k=>k.prefix+'••••'+k.last4;
 const scopes=k=>k.services?.length?k.services.join('、'):'全部服务';
 const windowText=k=>[k.since_days?'最近 '+k.since_days+' 天':'',k.since?stamp(k.since)+' 起':''].filter(Boolean).join(' · ')||'全部时间';
-const createBtn=type=>`<button data-create="${type}" class="btn btn--secondary btn--sm">${ico('lock')}创建${type==='write'?'写入 token':type==='human_read'?'人工查询 key':'只读 key'}</button>`;
+const createBtn=type=>`<button data-create="${type}" class="btn btn--secondary btn--sm">${ico('lock')}创建${type==='write'?'写入密钥':type==='human_read'?'人工查询密钥':' AI 只读密钥'}</button>`;
 
 function create(type,services,reload){
   const read=type!=='write',human=type==='human_read';
-  const d=dialog({title:'创建'+(human?'人工查询 API key':read?' AI 只读 key':'写入 token'),wide:true,
+  const d=dialog({title:'创建'+(human?'人工查询密钥':read?' AI 只读密钥':'写入密钥'),wide:true,
     body:`<form autocomplete="off">
       ${human?info('此密钥可以查询未脱敏内容，仅限可信人员使用。无法访问 MCP 或管理接口。',true):''}
       <label class="field">名称<input name="name" class="input" placeholder="${human?'运维排查':read?'故障排查助手':'生产环境采集器'}" required maxlength="100"></label>
-      <fieldset class="field"><legend>可访问的 Service</legend>
+      <fieldset class="field"><legend>可访问的服务</legend>
       <label class="check-row"><input type="checkbox" name="all">允许全部服务，包括未来新增的服务</label>
       <div id="scope-options" class="flow compact">
       ${services.length?`<div class="service-checks">${services.map(s=>`<label class="check-row"><input type="checkbox" name="services" value="${esc(s)}"><span class="mono">${esc(s)}</span></label>`).join('')}</div>`:''}
@@ -32,7 +33,7 @@ function create(type,services,reload){
       ${read?'':`<label class="check-row"><input type="checkbox" name="browser">用于浏览器 SDK</label>
       <label class="field" id="browser-sites" hidden>允许的网页来源<input name="origins" class="input mono" placeholder="https://shop.example.com">
       <span class="field__hint">只选一个服务。最多 10 个 HTTPS 来源，用英文逗号分隔。浏览器中的密钥对访客可见，请使用独立服务和较低限额。</span></label>`}
-      <div class="two-fields"><label class="field">每分钟请求上限<input class="input" type="number" name="rate" min="1" max="1000000" value="${read?60:1000}" required></label>
+      <div class="two-fields"><label class="field">每分钟请求上限<input class="input" type="number" name="rate" min="1" max="${maxRate}" value="${read?60:1000}" required></label>
       <label class="field">到期时间（可选）<input class="input" type="datetime-local" min="${localTime(Date.now())}" name="expires"></label></div>
       ${alertBox}<div class="modal__foot"><button data-close class="btn btn--ghost" type="button">取消</button>
       <button class="btn btn--primary" type="submit">创建密钥</button></div></form>`});
@@ -44,7 +45,7 @@ function create(type,services,reload){
     all.disabled=restricted;
     $('#browser-sites',d).hidden=!restricted;
     $('[name=origins]',d).required=restricted;
-    rate.max=restricted?120:1000000;
+    rate.max=restricted?120:maxRate;
     rate.value=restricted?60:1000;
   };
   onForm($('form',d),async data=>{
@@ -99,7 +100,7 @@ async function usage(key,reload){
   if(k.source_id)entries.push(['数据源 ID',k.source_id]);
   if(k.grace_until)entries.push(['宽限期至',stamp(k.grace_until)]);
   const d=dialog({title:key.name,desc:'密钥信息与近 24 小时访问记录',wide:true,body:`<div class="flow">${pairList(entries)}
-    ${k.status==='active'?`<form id="edit-rate"><div class="actions-row"><label class="field">修改每分钟上限<input class="input" type="number" name="limit" min="1" max="${k.origins?.length?120:1000000}" value="${k.rate_limit}" required></label><button class="btn btn--secondary btn--sm" type="submit">更新限额</button></div>${alertBox}</form>`:''}
+    ${k.status==='active'?`<form id="edit-rate"><div class="actions-row"><label class="field">修改每分钟上限<input class="input" type="number" name="limit" min="1" max="${k.origins?.length?120:maxRate}" value="${k.rate_limit}" required></label><button class="btn btn--secondary btn--sm" type="submit">更新限额</button></div>${alertBox}</form>`:''}
     <h4>请求来源 · ${num(k.uses24h)} 次</h4>
     ${sources.length?table(['来源 IP','请求数','最近请求'],sources.map(item=>`<tr><td class="mono">${esc(item.ip)}</td><td>${num(item.calls)}</td><td class="mono">${stamp(item.last_used_at)}</td></tr>`).join('')):'<p class="muted">近 24 小时暂无调用。</p>'}</div>`});
   if(k.status==='active')onForm($('form',d),async data=>{
@@ -139,9 +140,10 @@ export async function mount(root) {
   await Promise.all(visibleGroups().map(async ([type,title])=>{
     const section=$('#'+type);
     const reload=pages($('.rows',section),async cursor=>{
-      const {items,next_cursor}=await api('keys?type='+type+'&cursor='+encodeURIComponent(cursor));
+      const {items,next_cursor,max_rate}=await api('keys?type='+type+'&cursor='+encodeURIComponent(cursor));
+      maxRate=max_rate;
       return {next_cursor,html:items.length?table(['名称 / 密钥','范围 / 限额','状态','最近使用','24h 调用','操作'],items.map(row).join('')):
-        empty('暂无'+title,type==='write'?'通过数据源向导或右上角按钮创建写入凭证。':type==='human_read'?'为可信人员分配独立的查询凭证。':'为 AI 助手创建一个只读密钥，限定服务和时间范围。',createBtn(type),'lock'),
+        empty('暂无'+(title.startsWith('AI')?' ':'')+title,type==='write'?'通过数据源向导或右上角按钮创建写入密钥。':type==='human_read'?'为可信人员分配独立的查询密钥。':'为 AI 助手创建一个只读密钥，限定服务和时间范围。',createBtn(type),'lock'),
       bind:container=>{
         $$('[data-row]',container).forEach(tr=>{
           const k=items[Number(tr.dataset.row)];

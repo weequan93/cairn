@@ -56,7 +56,7 @@ func TestTenantNoisyNeighbour(t *testing.T) {
 	keys := map[string]string{}
 	err := inTx(s.catalog, func(tx *sql.Tx) error {
 		for _, tenant := range []string{busy, quiet} {
-			_, secret, err := issueKey(tx, keySpec{Name: tenant, Type: "write", Services: []string{"api"}, Rate: 1000000, TenantID: tenant}, "", "")
+			_, secret, err := issueKey(tx, keySpec{Name: tenant, Type: "write", Services: []string{"api"}, Rate: rateLimit(tenant), TenantID: tenant}, "", "")
 			if err != nil {
 				return err
 			}

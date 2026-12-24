@@ -4,8 +4,8 @@
 
 ## 配置应用
 
-1. 在 **数据源** 中选择 **OpenTelemetry**。确认应用的 `service.name` 和写入令牌绑定的 Service 一致。
-2. 将 Cairn 访问地址、服务和写入令牌分别注入 `CAIRN_URL`、`CAIRN_SERVICE` 和 `CAIRN_WRITE_TOKEN`。以下环境变量适用于支持标准配置的 HTTP 导出器。
+1. 在 **数据源** 中选择 **OpenTelemetry**。确认应用的 `service.name` 和写入密钥绑定的 Service 一致。
+2. 将 Cairn 访问地址、服务和写入密钥分别注入 `CAIRN_URL`、`CAIRN_SERVICE` 和 `CAIRN_WRITE_TOKEN`。以下环境变量适用于支持标准配置的 HTTP 导出器。
 3. 确认日志管道实际启用，再用新配置启动应用。若使用 Collector，请将认证信息配置在对应的日志输出端。
 
 ```sh

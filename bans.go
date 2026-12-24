@@ -34,6 +34,8 @@ type platformAccount struct {
 	Organisations string     `json:"organisations"`
 	BannedAt      *time.Time `json:"banned_at,omitempty"`
 	Reason        string     `json:"reason"`
+	TermsVersion  string     `json:"terms_version"`
+	TermsAt       *time.Time `json:"terms_accepted_at,omitempty"`
 }
 
 // platformAccounts finds accounts by email or ID. Without a search it lists the
@@ -46,18 +48,20 @@ func (a *application) platformAccounts(_ http.ResponseWriter, r *http.Request) (
 	items := []platformAccount{}
 	err = a.each(func(rows *sql.Rows) error {
 		var p platformAccount
-		var created, login, banned int64
-		if err := rows.Scan(&p.Subject, &p.Email, &created, &login, &banned, &p.Reason, &p.Organisations); err != nil {
+		var created, login, banned, agreed int64
+		if err := rows.Scan(&p.Subject, &p.Email, &created, &login, &banned, &p.Reason, &p.Organisations, &p.TermsVersion, &agreed); err != nil {
 			return err
 		}
-		p.CreatedAt, p.LastLogin, p.BannedAt = timestamp(created), timestamp(login), timestamp(banned)
+		p.CreatedAt, p.LastLogin, p.BannedAt, p.TermsAt = timestamp(created), timestamp(login), timestamp(banned), timestamp(agreed)
 		items = append(items, p)
 		return nil
 	}, `SELECT p.subject,p.email,p.created_at,p.last_login_at,COALESCE(b.banned_at,0),COALESCE(b.reason,''),
- COALESCE((SELECT group_concat(t.name,'、') FROM tenant_memberships m JOIN tenants t ON t.id=m.tenant_id AND t.status<>'closed' WHERE m.subject=p.subject),'')
+ COALESCE((SELECT group_concat(t.name,'、') FROM tenant_memberships m JOIN tenants t ON t.id=m.tenant_id AND t.status<>'closed' WHERE m.subject=p.subject),''),
+ COALESCE(c.version,''),COALESCE(c.accepted_at,0)
  FROM (SELECT subject,email,created_at,last_login_at FROM users
   UNION ALL SELECT subject,email,0,0 FROM banned_accounts WHERE subject NOT IN (SELECT subject FROM users)) p
  LEFT JOIN banned_accounts b ON b.subject=(SELECT x.subject FROM banned_accounts x WHERE x.subject=p.subject OR x.email<>'' AND x.email=p.email ORDER BY x.subject=p.subject DESC LIMIT 1)
+ LEFT JOIN terms_acceptances c ON c.rowid=(SELECT y.rowid FROM terms_acceptances y WHERE y.subject=p.subject ORDER BY y.accepted_at DESC LIMIT 1)
  WHERE ?1='' OR instr(lower(p.email),lower(?1))>0 OR p.subject=?1
  ORDER BY b.subject IS NULL,p.last_login_at DESC,p.subject LIMIT ?2 OFFSET ?3`, strings.TrimSpace(r.URL.Query().Get("q")), limit+1, offset)
 	if err != nil {

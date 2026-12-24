@@ -20,7 +20,7 @@
   <main id="main" class="prose"><h1 id="docker-容器日志">Docker 容器日志</h1>
 <p>使用 Cairn 提供的 Compose 配置，从明确选择的容器采集标准输出与错误输出。需要受控的 Docker 主机、Compose、持久卷和容器可访问的 Cairn HTTPS 地址。此配置挂载 Docker 套接字，请事先审核访问权限。</p>
 <h2 id="配置采集">配置采集</h2>
-<ol><li>在 <strong>数据源</strong> 中选择 <strong>Docker</strong>。令牌绑定到一个服务。向环境注入 <code>CAIRN_URL</code>、<code>CAIRN_SERVICE</code> 和 <code>CAIRN_WRITE_TOKEN</code>，保留写入令牌的私密性。</li><li>在要采集的应用服务下加入下面的标签并使它在运行中的应用容器上生效。不要给 Cairn 或 Vector 自身加采集标签。</li><li>下载采集配置并启动采集器。Compose 会将令牌作为 secret 提供给容器。</li></ol>
+<ol><li>在 <strong>数据源</strong> 中选择 <strong>Docker</strong>。密钥绑定到一个服务。向环境注入 <code>CAIRN_URL</code>、<code>CAIRN_SERVICE</code> 和 <code>CAIRN_WRITE_TOKEN</code>，保留写入密钥的私密性。</li><li>在要采集的应用服务下加入下面的标签并使它在运行中的应用容器上生效。不要给 Cairn 或 Vector 自身加采集标签。</li><li>下载采集配置并启动采集器。Compose 会将密钥作为 secret 提供给容器。</li></ol>
 <div class="code"><div class="code__bar"><span>yaml</span></div><pre tabindex="0" role="group" aria-label="yaml 代码">labels:
   cairn.collect: &quot;true&quot;</pre></div>
 <div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">curl -fsSL &quot;$CAIRN_URL/console/downloads/cairn-vector.tar.gz&quot; | tar -xz

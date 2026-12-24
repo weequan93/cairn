@@ -12,7 +12,7 @@
 - **复用而不自研 Agent**:采集端使用 Vector、OTel Collector 或 Fluent Bit,我们提供预置配置和安装脚本,不维护自己的采集器。
 - **5 分钟跑通**:每种场景都有"发一条测试日志"的验证步骤,控制台实时显示"已收到第一条日志"。
 - **采集端不丢数据**:采集端本地缓冲加重试,服务端确认后才算送达,写入带幂等 ID。
-- **统一鉴权**:项目级只写 token,可轮换,按服务或项目发放。
+- **统一鉴权**:项目级写入密钥,可轮换,按服务或项目发放。
 
 ### 7.2 场景与接入方式
 
@@ -27,7 +27,7 @@
 | 无服务器与边缘函数 | 开发者 | 直接 HTTP POST NDJSON,无 SDK 依赖 | curl 与各语言示例 |
 | 网络设备、老系统 | 运维 | Syslog(UDP / TCP / TLS) | Syslog 监听端口与解析规则 |
 | 历史日志一次性导入 | 非技术 | 控制台上传文件,或 CLI `upload`;已是 Parquet / NDJSON 的放入桶后由我们扫描登记 | 导入工具 |
-| 浏览器与移动端 | 前端 | Web SDK 经 OTLP/HTTP 上报 | 受限的写入 key(限来源域名和速率) |
+| 浏览器与移动端 | 前端 | Web SDK 经 OTLP/HTTP 上报 | 受限的写入密钥(限来源域名和速率) |
 
 ### 7.3 面向非技术用户的引导
 
@@ -47,7 +47,7 @@
 | 语言 SDK 与日志框架适配 | Python logging、Node.js(Pino / Winston)、Go slog、Java Logback | P1 |
 | 历史导入工具 | 控制台上传与 CLI | P1 |
 | 云平台转发模板 | 各平台日志转发配置与转发函数 | P2 |
-| 浏览器 SDK | 受限写入 key | P2 |
+| 浏览器 SDK | 受限写入密钥 | P2 |
 | 读取侧 driver | Grafana 数据源插件;其余工具直接读 Parquet | P2 |
 
 ### 7.5 对写入服务的要求
@@ -86,4 +86,4 @@
 - [x] 首版支持 HTTP NDJSON、OTLP/HTTP、OTLP/gRPC、Elasticsearch Bulk、Loki push、Syslog、Vector 配置和 CLI 文件导入。
 - [x] 首版提供 Go、Python、Node.js、Java 和浏览器 SDK 示例,并保留原生 OTel 接入路径。
 - [x] 首版提供 CloudWatch 与 Cloudflare 转发模板,实际云平台权限和出口行为需在目标账户验证。
-- [ ] 浏览器端写入 key 的来源限制和防滥用策略仍需按实际部署流量确定。
+- [ ] 浏览器端写入密钥的来源限制和防滥用策略仍需按实际部署流量确定。

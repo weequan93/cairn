@@ -58,7 +58,7 @@
       [2 * DAY, 'source_create', 'src_auth', '创建数据源 auth(OpenTelemetry)', 'admin@example.com'],
       [3 * DAY, 'deletion', 'del_1', '登记删除 user_id = u_4821(2026-11-01 至 2026-12-01)', 'admin@example.com'],
       [3 * DAY - 40 * MIN, 'deletion', 'del_1', '删除完成:重写 18 个文件', '系统'],
-      [9 * DAY, 'key_create', 'key_3', '创建 AI 只读 key(payments、api-gateway,最近 7 天)', 'admin@example.com'],
+      [9 * DAY, 'key_create', 'key_3', '创建 AI 只读密钥(payments、api-gateway,最近 7 天)', 'admin@example.com'],
       [20 * DAY, 'key_revoke', 'key_4', '吊销 旧采集器(已替换)', 'admin@example.com']
     ];
     s.audit = rows.map(([ago, type, obj, detail, actor], i) => ({ id: 'aud_' + i, ts: now - ago, type, object: obj, detail, actor }));
@@ -217,7 +217,7 @@
       const secret = randomSecret(type);
       const k = { id: uid('key'), type, name, prefix: secret.slice(0, 18), last4: secret.slice(-4), scope: { services, since_days: since_days || null }, rate, status: 'active', created_at: Date.now(), expires_at: expires_at || null, last_used_at: 0, uses24h: 0, source: '-' };
       state.keys.unshift(k);
-      audit('key_create', k.id, `创建 ${type === 'write' ? '写入 token' : 'AI 只读 key'} ${name}(范围:${services.length ? services.join('、') : '全部'}${since_days ? `,最近 ${since_days} 天` : ''})`);
+      audit('key_create', k.id, `创建 ${type === 'write' ? '写入密钥' : 'AI 只读密钥'} ${name}(范围:${services.length ? services.join('、') : '全部'}${since_days ? `,最近 ${since_days} 天` : ''})`);
       save(); return delay({ key: clone(k), secret });
     },
     async rotateKey(id, graceHours = 24) {

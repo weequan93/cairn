@@ -33,6 +33,7 @@ type configuration struct {
 	PublicURL      string          `json:"public_url"`
 	TermsURL       string          `json:"terms_url"`
 	PrivacyURL     string          `json:"privacy_url"`
+	TermsVersion   string          `json:"terms_version"`
 	Contact        string          `json:"support_contact"`
 	OIDC           oidcConfig      `json:"oidc"`
 	Stripe         stripeConfig    `json:"stripe"`
@@ -115,7 +116,7 @@ func parseConfig(command string, args []string) (configuration, error) {
 		"LEASE_FILE":  &cfg.LeaseFile,
 		"LOCAL_MODEL": &cfg.Assistant.Model, "LOCAL_ENDPOINT": &cfg.Assistant.Endpoint,
 		"DATA": &cfg.Data, "LISTEN": &cfg.Host, "PROJECT": &cfg.Project, "ENV": &cfg.Environment,
-		"TLS_CERT": &cfg.Cert, "TLS_KEY": &cfg.Key, "PUBLIC_URL": &cfg.PublicURL, "TERMS_URL": &cfg.TermsURL, "PRIVACY_URL": &cfg.PrivacyURL, "SUPPORT_CONTACT": &cfg.Contact,
+		"TLS_CERT": &cfg.Cert, "TLS_KEY": &cfg.Key, "PUBLIC_URL": &cfg.PublicURL, "TERMS_URL": &cfg.TermsURL, "PRIVACY_URL": &cfg.PrivacyURL, "TERMS_VERSION": &cfg.TermsVersion, "SUPPORT_CONTACT": &cfg.Contact,
 		"S3_TYPE": &cfg.Archive.Type, "S3_BUCKET": &cfg.Archive.Bucket, "S3_ENDPOINT": &cfg.Archive.Endpoint,
 		"S3_REGION": &cfg.Archive.Region, "S3_PREFIX": &cfg.Archive.Prefix, "S3_CREDENTIALS": &cfg.Archive.Credentials,
 	} {
@@ -201,6 +202,10 @@ func parseConfig(command string, args []string) (configuration, error) {
 	cfg.Contact = contact
 	if (cfg.TermsURL == "") != (cfg.PrivacyURL == "") {
 		return cfg, errors.New("set both terms_url and privacy_url")
+	}
+	// What a person agreed to can only be shown later if it has a version.
+	if (cfg.TermsURL == "") != (cfg.TermsVersion == "") || cfg.TermsVersion != "" && !validName(cfg.TermsVersion, 64) {
+		return cfg, errors.New("terms_url needs terms_version, for example the date of the terms, up to 64 bytes")
 	}
 	if cfg.OIDC.Issuer != "" || cfg.OIDC.Audience != "" || cfg.OIDC.ClientID != "" || cfg.OIDC.RedirectURL != "" || cfg.OIDC.ClientSecret != "" {
 		if cfg.OIDC.Issuer == "" || cfg.OIDC.Audience == "" || cfg.OIDC.ClientID == "" || cfg.OIDC.RedirectURL == "" || cfg.OIDC.ClientSecret == "" {
@@ -345,7 +350,7 @@ func localPassword(dir string) (string, string, error) {
 	return pass, file, nil
 }
 func (c configuration) accounts() (appOptions, string, error) {
-	opts := appOptions{Assistant: c.Assistant, Project: c.Project, Environment: c.Environment, PublicURL: c.PublicURL, TermsURL: c.TermsURL, PrivacyURL: c.PrivacyURL, Contact: c.Contact, SecureCookies: c.Cert != "" || strings.HasPrefix(c.PublicURL, "https://"), OIDC: c.OIDC}
+	opts := appOptions{Assistant: c.Assistant, Project: c.Project, Environment: c.Environment, PublicURL: c.PublicURL, TermsURL: c.TermsURL, PrivacyURL: c.PrivacyURL, TermsVersion: c.TermsVersion, Contact: c.Contact, SecureCookies: c.Cert != "" || strings.HasPrefix(c.PublicURL, "https://"), OIDC: c.OIDC}
 	for name, to := range map[string]*string{"ADMIN_PASSWORD": &opts.AdminPassword, "VIEWER_PASSWORD": &opts.ViewerPassword, "WRITE_TOKEN": &opts.WriteToken, "READ_TOKEN": &opts.ReadToken} {
 		v, err := secret(name)
 		if err != nil {

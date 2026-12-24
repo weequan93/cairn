@@ -4,9 +4,9 @@
 
 ## 配置采集
 
-1. 在 **数据源** 中选择 **Docker**。令牌绑定到一个服务。向环境注入 `CAIRN_URL`、`CAIRN_SERVICE` 和 `CAIRN_WRITE_TOKEN`，保留写入令牌的私密性。
+1. 在 **数据源** 中选择 **Docker**。密钥绑定到一个服务。向环境注入 `CAIRN_URL`、`CAIRN_SERVICE` 和 `CAIRN_WRITE_TOKEN`，保留写入密钥的私密性。
 2. 在要采集的应用服务下加入下面的标签并使它在运行中的应用容器上生效。不要给 Cairn 或 Vector 自身加采集标签。
-3. 下载采集配置并启动采集器。Compose 会将令牌作为 secret 提供给容器。
+3. 下载采集配置并启动采集器。Compose 会将密钥作为 secret 提供给容器。
 
 ```yaml
 labels:

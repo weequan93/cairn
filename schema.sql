@@ -1,7 +1,7 @@
 -- Times in the catalog are UTC Unix milliseconds. The Parquet timestamp
 -- remains a UTC TIMESTAMP with microsecond precision.
 CREATE TABLE IF NOT EXISTS tenants (
-    id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL,
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL,
     status TEXT NOT NULL DEFAULT 'active'
 );
 INSERT OR IGNORE INTO tenants(id,name,created_at) VALUES('tenant_default','Default',unixepoch()*1000);

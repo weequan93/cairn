@@ -20,7 +20,7 @@
   <main id="main" class="prose"><h1 id="opentelemetry-日志">OpenTelemetry 日志</h1>
 <p>使用已启用日志导出器的 OpenTelemetry SDK 或 Collector。Cairn 接收 OTLP 日志，可按日志中的 Trace ID 关联事件。独立的指标和 span 导出需使用对应的其他接收端。</p>
 <h2 id="配置应用">配置应用</h2>
-<ol><li>在 <strong>数据源</strong> 中选择 <strong>OpenTelemetry</strong>。确认应用的 <code>service.name</code> 和写入令牌绑定的 Service 一致。</li><li>将 Cairn 访问地址、服务和写入令牌分别注入 <code>CAIRN_URL</code>、<code>CAIRN_SERVICE</code> 和 <code>CAIRN_WRITE_TOKEN</code>。以下环境变量适用于支持标准配置的 HTTP 导出器。</li><li>确认日志管道实际启用，再用新配置启动应用。若使用 Collector，请将认证信息配置在对应的日志输出端。</li></ol>
+<ol><li>在 <strong>数据源</strong> 中选择 <strong>OpenTelemetry</strong>。确认应用的 <code>service.name</code> 和写入密钥绑定的 Service 一致。</li><li>将 Cairn 访问地址、服务和写入密钥分别注入 <code>CAIRN_URL</code>、<code>CAIRN_SERVICE</code> 和 <code>CAIRN_WRITE_TOKEN</code>。以下环境变量适用于支持标准配置的 HTTP 导出器。</li><li>确认日志管道实际启用，再用新配置启动应用。若使用 Collector，请将认证信息配置在对应的日志输出端。</li></ol>
 <div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">export OTEL_SERVICE_NAME=&quot;$CAIRN_SERVICE&quot;
 export OTEL_LOGS_EXPORTER=otlp
 export OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=http/protobuf

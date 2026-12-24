@@ -15,7 +15,7 @@ make build
 
 也可以直接执行 `go build -o cairn .` 和 `./cairn`。默认监听 `127.0.0.1:4318`。打开本机 `http://127.0.0.1:4318/console/`，账号为 `admin`。首次在回环地址运行且没有注入密码时，程序生成随机密码，写入权限为 `0600` 的 `data/admin.password`。可用本机文本编辑器打开，避免在共享终端显示密码。停止进程用 Ctrl+C 或 SIGTERM。
 
-首次登录后，从概览添加 HTTP 数据源，选定服务和环境，保存写入令牌，再发送测试日志。收到首条日志后进入日志页，点击一行查看字段和 Trace。向导中的测试按钮会产生真实日志。访问 `site/app/` 只能看到原来的独立演示。
+首次登录后，从概览添加 HTTP 数据源，选定服务和环境，保存写入密钥，再发送测试日志。收到首条日志后进入日志页，点击一行查看字段和 Trace。向导中的测试按钮会产生真实日志。访问 `site/app/` 只能看到原来的独立演示。
 
 ```sh
 curl -fsS http://127.0.0.1:4318/healthz
@@ -53,7 +53,8 @@ docker compose up --build
 | `listen`、`port` | `CAIRN_LISTEN`、`CAIRN_PORT` | 监听 IP 和 HTTP 端口，端口 0 表示分配空闲端口 |
 | `project`、`environment` | `CAIRN_PROJECT`、`CAIRN_ENV` | 顶栏显示的名称与环境。单项目部署 |
 | `public_url` | `CAIRN_PUBLIC_URL` | 向导生成命令使用的源地址，不带路径或查询串 |
-| `terms_url`、`privacy_url` | `CAIRN_TERMS_URL`、`CAIRN_PRIVACY_URL` | 服务条款和隐私政策的完整地址，一起配置。设置后在单点登录页显示。开放注册而没有设置时，启动日志会警告 |
+| `terms_url`、`privacy_url` | `CAIRN_TERMS_URL`、`CAIRN_PRIVACY_URL` | 服务条款和隐私政策的完整地址，与 `terms_version` 一起配置。设置后在单点登录页显示。开放注册而没有设置时，启动日志会警告 |
+| `terms_version` | `CAIRN_TERMS_VERSION` | 条款和隐私政策的版本，例如生效日期 `2026-12-25`。每个账号首次在该版本下登录时，会保存时间、版本、两个地址和来源 IP。内容有实质变化时换新版本，下次登录会再记录一次。注销账号后记录仍保留 |
 | `support_contact` | `CAIRN_SUPPORT_CONTACT` | 客户联系运营方的邮箱或网页地址。显示在登录页、使用帮助，以及组织暂停、账号封禁等提示中。开放注册而没有设置时，启动日志会警告 |
 | `tls_cert`、`tls_key` | `CAIRN_TLS_CERT`、`CAIRN_TLS_KEY` | 证书链与私钥文件，一起配置。支持 TLS 1.2 及以上 |
 | `allow_http` | `CAIRN_ALLOW_HTTP` | 默认关闭。非回环明文 HTTP、gRPC 和明文 Syslog 必须显式放行 |
@@ -75,15 +76,15 @@ docker compose up --build
 | `CAIRN_ADMIN_PASSWORD` | 本地管理员。非回环地址必填 |
 | `CAIRN_ADMIN_TOTP_SECRET` | `admin` 登录用的动态验证码密钥，base32，至少 16 字节。见「运营账号的二次验证」 |
 | `CAIRN_VIEWER_PASSWORD` | 设置后开启 `viewer` 账号，可查全部服务和原文 |
-| `CAIRN_WRITE_TOKEN`、`CAIRN_READ_TOKEN` | 可选的全局引导令牌，分别只写和 AI 只读，实例重启时加载 |
-| `CAIRN_SYSLOG_TOKEN` | Syslog 接收端代表设备使用的服务端写入令牌。未设置时尝试全局写入令牌 |
-| `CAIRN_METRICS_TOKEN` | 设置后 `/metrics` 要求匹配的 Bearer 令牌。未设置时只有回环监听可访问；前面有反向代理时务必设置 |
+| `CAIRN_WRITE_TOKEN`、`CAIRN_READ_TOKEN` | 可选的全局引导密钥，分别只写和 AI 只读，实例重启时加载 |
+| `CAIRN_SYSLOG_TOKEN` | Syslog 接收端代表设备使用的服务端写入密钥。未设置时尝试全局写入密钥 |
+| `CAIRN_METRICS_TOKEN` | 设置后 `/metrics` 要求匹配的 Bearer 密钥。未设置时只有回环监听可访问；前面有反向代理时务必设置 |
 | `CAIRN_MAIL_PASSWORD` | 发信服务的 SMTP 密码，见「邀请邮件」。同一配置也用来发用量和扣款提醒 |
 | `CAIRN_STRIPE_SECRET_KEY`、`CAIRN_STRIPE_WEBHOOK_SECRET` | 在线支付的接口密钥和回调签名密钥，见「套餐与支付」 |
 | `CAIRN_S3_ACCESS_KEY`、`CAIRN_S3_SECRET_KEY`、`CAIRN_S3_SESSION_TOKEN` | 对象存储访问密钥、秘密和可选的临时会话令牌 |
 | `CAIRN_S3_CREDENTIALS` | 设为 `role` 时使用 AWS 实例角色的临时凭证，不再设置访问密钥 |
 
-控制台密钥独立于引导令牌。使用控制台可配置服务、时间窗、有效期和每分钟速率，轮换、吊销与限额修改即时生效。引导令牌不会出现在管理列表中，变更需更新部署配置并重启。控制台会话空闲 30 分钟或累计 12 小时后过期，重启会使现有会话失效。变更部署密码后要重启进程。
+控制台密钥独立于引导密钥。使用控制台可配置服务、时间窗、有效期和每分钟速率，轮换、吊销与限额修改即时生效。引导密钥不会出现在管理列表中，变更需更新部署配置并重启。控制台会话空闲 30 分钟或累计 12 小时后过期，重启会使现有会话失效。变更部署密码后要重启进程。
 
 供人使用的 `human_read` 密钥可通过 `/v1/query` 读取授权范围内的日志，查询结果可能含敏感原文。`ai_read` 可使用该路径和 `/mcp`，响应应用脱敏规则。两者都不能登录控制台。即使开启写入脱敏，也请勿把敏感信息放进服务名、Trace ID、日志 ID、键名和路由元数据。规则无法识别所有隐私内容，启用前请用脱敏样本验证。
 
@@ -186,7 +187,7 @@ docker compose up --build
 
 `site/` 是静态官网。所有页面共用 `site/assets/js/config.js`：把 `consoleUrl` 设为控制台源地址后，导航和价格页显示登录与注册入口；留空时价格页说明云服务尚未开放。
 
-`site/terms.html` 和 `site/privacy.html` 是草稿，没有经过法律审阅，【】中的内容需要填写。开放注册前由律师定稿，去掉草稿标记和 `noindex`，再配置 `terms_url` 与 `privacy_url`。数据处理协议也需另行准备。
+`site/terms.html` 和 `site/privacy.html` 是草稿，没有经过法律审阅，【】中的内容需要填写。开放注册前由律师定稿，去掉草稿标记和 `noindex`，再配置 `terms_version`、`terms_url` 与 `privacy_url`。数据处理协议也需另行准备。
 
 `python3 scripts/check_docs.py` 会核对价格页与 `plans.go` 是否一致。
 
@@ -367,7 +368,7 @@ Parquet 中的 `blob_ref` 使用 `分段/文件名#起始字节:压缩字节数:
 2. macOS 使用 `shasum -a 256 -c`，Linux 使用 `sha256sum -c` 验证压缩包。
 3. 将压缩包解压到新的私有目录，确认 `./cairn version` 返回 `0.2.3`，再停止旧服务并执行备份。
 4. 用新二进制指向原数据目录启动，检查 `/readyz`、一条旧查询和一条新写入。
-5. 确认日志、令牌、配置和 `data/admin.password` 均可用后，再切换服务管理器或反向代理。
+5. 确认日志、密钥、配置和 `data/admin.password` 均可用后，再切换服务管理器或反向代理。
 
 如果 GitHub 的 `releases/download` 地址暂时返回 404，但 Release 页面已经列出资产，可以使用 GitHub CLI 通过 API 下载同一资产，然后照常校验：
 
@@ -381,7 +382,7 @@ sha256sum -c cairn-0.2.3-linux-arm64.tar.gz.sha256
 
 回滚时停止新服务，恢复旧二进制和升级前的备份。旧程序不能直接打开已经由 0.2.3 写入的目录。Linux 发布包使用 Debian 13 构建，需要兼容的 glibc 与 libstdc++。macOS 发布包适用于 Apple Silicon。
 
-仓库还提供自动化迁移和回滚验收。把可信的 0.2.0、0.2.1 或 0.2.2 Linux 二进制传给 `OLD_BINARY`，测试会在临时目录写入旧数据，运行当前版本迁移，检查 schema v18、租户控制项、令牌、查询、MCP、压缩、校验和恢复后的旧目录回滚。
+仓库还提供自动化迁移和回滚验收。把可信的 0.2.0、0.2.1 或 0.2.2 Linux 二进制传给 `OLD_BINARY`，测试会在临时目录写入旧数据，运行当前版本迁移，检查 schema v18、租户控制项、密钥、查询、MCP、压缩、校验和恢复后的旧目录回滚。
 
 ```sh
 make upgrade-test OLD_BINARY=/path/to/cairn-0.2.2
@@ -391,7 +392,7 @@ make upgrade-test OLD_BINARY=/path/to/cairn-0.2.2
 
 ### 从 0.2.0 升级
 
-停机后用旧二进制对现有项目执行 `backup` 和 `verify`。单独保存旧程序、配置和密码文件。0.2.1 至 0.2.3 首次打开旧目录时会按顺序执行 SQLite 目录迁移，最终启用租户隔离所需的 traffic、parser traffic、key usage 复合键、账单价格版本以及租户内 source/parser 名称唯一性。已有来源按 UTC 处理无时区的时间，解析规则的接收统计从升级后开始。旧文件的 `record_ref` 由所属分段派生，重写后保留其值。启动后检查就绪状态、旧日志查询、原文、令牌和新写入。回滚时使用旧程序与升级前同一时点的备份，另行处理升级期间收到的写入。旧程序不能直接打开升级后的目录。
+停机后用旧二进制对现有项目执行 `backup` 和 `verify`。单独保存旧程序、配置和密码文件。0.2.1 至 0.2.3 首次打开旧目录时会按顺序执行 SQLite 目录迁移，最终启用租户隔离所需的 traffic、parser traffic、key usage 复合键、账单价格版本以及租户内 source/parser 名称唯一性。已有来源按 UTC 处理无时区的时间，解析规则的接收统计从升级后开始。旧文件的 `record_ref` 由所属分段派生，重写后保留其值。启动后检查就绪状态、旧日志查询、原文、密钥和新写入。回滚时使用旧程序与升级前同一时点的备份，另行处理升级期间收到的写入。旧程序不能直接打开升级后的目录。
 
 ## 运行监控
 
@@ -405,7 +406,7 @@ make upgrade-test OLD_BINARY=/path/to/cairn-0.2.2
 
 `/healthz` 表示进程可响应。`/readyz` 探测 SQLite、目录写入并在归档模式检查桶可达性。它无法替代完整的对象校验。`/metrics` 提供 Prometheus 文本指标。自身日志输出到标准输出，请把 Cairn 的日志从采集目标中排除。
 
-- 关注 `cairn_wal_bytes`、`cairn_pending_uploads` 和 `cairn_upload_failures_total`。持续上升时检查存储连接、令牌、网络及本地余量。
+- 关注 `cairn_wal_bytes`、`cairn_pending_uploads` 和 `cairn_upload_failures_total`。持续上升时检查存储连接、密钥、网络及本地余量。
 - 当 `cairn_wal_mirror_enabled` 为 1 时，`cairn_wal_mirror_ready` 应为 1。结合 `/readyz` 检查两块盘的可写性。`cairn_disk_used_bytes` 和 `cairn_disk_available_bytes` 表示数据目录所在卷的占用与可用空间。
 - `cairn_buffer_bytes` 表示已归一化且尚未完成提交的内容大小。`cairn_grouped_requests_total` 统计参与合写的请求数。结合 `cairn_truncated_total`、`cairn_http_429_total`、`cairn_http_503_total` 观察超长记录、限流和服务异常。
 - 关注 `cairn_backpressure_total`、`cairn_throttled_total` 及 `cairn_query_errors_total`。建议在持续 5 分钟出现背压或磁盘用量达到 80% 时通知运维，具体数值按实际业务调整。

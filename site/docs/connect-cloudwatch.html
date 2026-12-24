@@ -25,11 +25,11 @@
   <main id="main" class="prose"><h1 id="cloudwatch-logs-转发">CloudWatch Logs 转发</h1>
 <p>适合已有 AWS 日志组的应用。需要配置 Lambda 和日志组订阅的权限、具备原生 fetch 与 Web Crypto 的 Node.js 运行时，以及函数可访问的 Cairn HTTPS 地址。</p>
 <h2 id="配置函数">配置函数</h2>
-<ol><li>在 <strong>数据源</strong> 中选择 <strong>CloudWatch</strong>。为该组日志分配服务和独立的写入令牌。</li><li>从向导或 <code>$CAIRN_URL/console/downloads/cairn-cloudwatch.zip</code> 下载部署包，原样上传到函数。根目录包含 <code>aws.mjs</code> 和 <code>forward.mjs</code>，入口为 <code>aws.handler</code>。</li><li>为函数提供 <code>CAIRN_URL</code>、<code>CAIRN_SERVICE</code>，并由受保护的配置注入 <code>CAIRN_WRITE_TOKEN</code>。地址只填写 HTTPS 源地址。</li><li>限定允许调用函数的日志组，先接一个低流量的业务<a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters.html">订阅过滤器</a>。排除转发器自己的日志组，避免递归发送。</li></ol>
+<ol><li>在 <strong>数据源</strong> 中选择 <strong>CloudWatch</strong>。为该组日志分配服务和独立的写入密钥。</li><li>从向导或 <code>$CAIRN_URL/console/downloads/cairn-cloudwatch.zip</code> 下载部署包，原样上传到函数。根目录包含 <code>aws.mjs</code> 和 <code>forward.mjs</code>，入口为 <code>aws.handler</code>。</li><li>为函数提供 <code>CAIRN_URL</code>、<code>CAIRN_SERVICE</code>，并由受保护的配置注入 <code>CAIRN_WRITE_TOKEN</code>。地址只填写 HTTPS 源地址。</li><li>限定允许调用函数的日志组，先接一个低流量的业务<a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters.html">订阅过滤器</a>。排除转发器自己的日志组，避免递归发送。</li></ol>
 <h2 id="验证">验证</h2>
 <p>从订阅的应用记录一条 <code>checkout cloudwatch check</code>，先在原始日志组确认事件出现，再在 <strong>日志</strong> 中选择绑定的服务和相应时间段。展开 Attributes，核对 <code>provider</code>、<code>log_group</code>、<code>log_stream</code> 和 <code>event_id</code>。比较事件时间与原始记录。</p>
 <h2 id="排查">排查</h2>
-<ul><li>没有调用记录时检查调用授权、区域、日志组与订阅过滤模式。<code>CONTROL_MESSAGE</code> 仅用于检查，不会产生业务日志。</li><li>初始化失败时检查入口和两个模块是否放在同一层级。请求失败时检查 DNS、HTTPS 证书链、网络出口和令牌范围。</li><li>查看函数的失败与重试情况，保留上游记录。模板按来源与事件 ID 生成稳定的日志 ID。重复重放超过去重窗口后仍需对账。</li></ul>
+<ul><li>没有调用记录时检查调用授权、区域、日志组与订阅过滤模式。<code>CONTROL_MESSAGE</code> 仅用于检查，不会产生业务日志。</li><li>初始化失败时检查入口和两个模块是否放在同一层级。请求失败时检查 DNS、HTTPS 证书链、网络出口和密钥范围。</li><li>查看函数的失败与重试情况，保留上游记录。模板按来源与事件 ID 生成稳定的日志 ID。重复重放超过去重窗口后仍需对账。</li></ul>
 <p><a href="10-collectors.html">全部接入方式</a> · <a href="09-operations.html">运行与恢复</a> · <a href="12-api.html">接口与错误处理</a></p><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/connect-cloudwatch.md</code> 生成。</p></main>
 </div>
 <script src="../assets/js/main.js"></script>

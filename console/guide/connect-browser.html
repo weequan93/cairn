@@ -18,9 +18,9 @@
 <div class="container docs-layout">
   <aside aria-label="使用指南"><nav class="toc"><div class="toc__title">使用指南</div><a href="10-collectors.html">日志接入手册</a><a href="connect-browser.html" aria-current="page">浏览器 SDK</a><a href="12-api.html">API 与 MCP 参考</a></nav></aside>
   <main id="main" class="prose"><h1 id="浏览器-sdk">浏览器 SDK</h1>
-<p>只在 HTTPS 页面或本地回环测试页上使用浏览器专用写入令牌。网页访客可以读到它。请为前端单独分配服务、限制来源与速率，并只发送经过筛选的字段。普通后端写入令牌、AI 只读密钥和管理密码不能放到网页上。</p>
+<p>只在 HTTPS 页面或本地回环测试页上使用浏览器专用写入密钥。网页访客可以读到它。请为前端单独分配服务、限制来源与速率，并只发送经过筛选的字段。普通后端写入密钥、AI 只读密钥和管理密码不能放到网页上。</p>
 <h2 id="初始化">初始化</h2>
-<ol><li>在 <strong>数据源</strong> 中选择 <strong>浏览器 SDK</strong>。填入实际网页的来源，例如 <code>https://shop.example.com</code>。协议、主机和端口必须匹配，省略页面路径。</li><li>在前端项目执行 <code>npm install https://logs.example.com/console/downloads/cairn-browser.tgz</code>，将域名换成你的 Cairn 地址。使用支持 ES 模块的构建工具。</li><li>将向导生成的浏览器令牌交给下方的 <code>browserWriteKey</code>，将服务和地址换成实际值。网页内容安全策略需要允许连接该 Cairn 源。</li></ol>
+<ol><li>在 <strong>数据源</strong> 中选择 <strong>浏览器 SDK</strong>。填入实际网页的来源，例如 <code>https://shop.example.com</code>。协议、主机和端口必须匹配，省略页面路径。</li><li>在前端项目执行 <code>npm install https://logs.example.com/console/downloads/cairn-browser.tgz</code>，将域名换成你的 Cairn 地址。使用支持 ES 模块的构建工具。</li><li>将向导生成的浏览器密钥交给下方的 <code>browserWriteKey</code>，将服务和地址换成实际值。网页内容安全策略需要允许连接该 Cairn 源。</li></ol>
 <div class="code"><div class="code__bar"><span>js</span></div><pre tabindex="0" role="group" aria-label="js 代码">import { createLogger } from &#x27;@cairn/browser&#x27;;
 const logger = createLogger({
   endpoint: &#x27;https://logs.example.com&#x27;,
@@ -33,7 +33,7 @@ if (queued) await logger.flush();</pre></div>
 <h2 id="验证">验证</h2>
 <p>在允许的来源打开测试页面。确认 <code>queued</code> 为真，并在浏览器网络面板查看 <code>/v1/logs</code> 的响应。回到 <strong>日志</strong> 选择该前端服务，搜索 <code>checkout browser check</code>，核对 <code>route</code> 字段。向导从服务端确认收到事件。</p>
 <h2 id="排查">排查</h2>
-<ul><li>跨域或 403 错误时核对网页来源、浏览器专用令牌及绑定服务。反向代理需要正确转发 OPTIONS 和 POST。</li><li><code>log</code> 返回 <code>false</code> 时检查队列容量、单条大小和客户端是否关闭。收到 429 时调整采样与发送频率。</li><li>关闭页面可能中断请求，重要的业务记录应另由后端保存。禁止主动采集表单内容、Cookie、请求头或会话信息。</li></ul>
+<ul><li>跨域或 403 错误时核对网页来源、浏览器专用密钥及绑定服务。反向代理需要正确转发 OPTIONS 和 POST。</li><li><code>log</code> 返回 <code>false</code> 时检查队列容量、单条大小和客户端是否关闭。收到 429 时调整采样与发送频率。</li><li>关闭页面可能中断请求，重要的业务记录应另由后端保存。禁止主动采集表单内容、Cookie、请求头或会话信息。</li></ul>
 <p><a href="10-collectors.html">全部接入方式</a> · 运行与恢复 · <a href="12-api.html">接口与错误处理</a></p></main>
 </div>
 <script src="../main.js"></script>

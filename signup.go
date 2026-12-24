@@ -48,6 +48,19 @@ func (a *application) rememberAccount(subject, email string) error {
 	return err
 }
 
+// recordTerms keeps the first time a person signed in under the present terms.
+// The sign-in page says that continuing means agreeing to them. The record
+// outlives the account, whose ID it names, because it is there to prove it.
+func (a *application) recordTerms(p principal) error {
+	o := a.options
+	if o.TermsVersion == "" {
+		return nil
+	}
+	_, err := a.catalog.Exec("INSERT OR IGNORE INTO terms_acceptances(subject,version,terms_url,privacy_url,accepted_at,source_ip) VALUES(?,?,?,?,?,?)",
+		p.ID, o.TermsVersion, o.TermsURL, o.PrivacyURL, time.Now().UnixMilli(), p.IP)
+	return err
+}
+
 // enter replaces the current session with one for the given organisation.
 func (a *application) enter(w http.ResponseWriter, r *http.Request, tenant, role string) (any, error) {
 	p := identity(r.Context())
@@ -133,23 +146,14 @@ func (a *application) createOrganisation(w http.ResponseWriter, r *http.Request)
 	}
 	id, now := newID("org"), time.Now().UnixMilli()
 	err = inTx(a.catalog, func(tx *sql.Tx) error {
-		var owned, taken int
+		var owned int
 		if err := tx.QueryRow("SELECT count(*) FROM tenant_memberships m JOIN tenants t ON t.id=m.tenant_id AND t.status<>'closed' WHERE m.subject=? AND m.role='owner'", p.ID).Scan(&owned); err != nil {
 			return err
 		}
 		if owned >= maxOwnedOrganisations {
 			return failure(409, "ORGANISATION_LIMIT", "This account already owns the most organisations allowed", "Use an existing organisation.")
 		}
-		// Names are unique in the catalog. Refusing a taken name would tell a
-		// stranger which customers exist, so tell them apart by a suffix.
-		name := in.Name
-		if err := tx.QueryRow("SELECT count(*) FROM tenants WHERE name=?", name).Scan(&taken); err != nil {
-			return err
-		}
-		if taken > 0 {
-			name += " (" + id[len(id)-6:] + ")"
-		}
-		if _, err := tx.Exec("INSERT INTO tenants(id,name,status,created_at) VALUES(?,?,'active',?)", id, name, now); err != nil {
+		if _, err := tx.Exec("INSERT INTO tenants(id,name,status,created_at) VALUES(?,?,'active',?)", id, in.Name, now); err != nil {
 			return err
 		}
 		if _, err := tx.Exec("INSERT INTO tenant_quotas(tenant_id,updated_at) VALUES(?,?)", id, now); err != nil {
@@ -163,7 +167,7 @@ func (a *application) createOrganisation(w http.ResponseWriter, r *http.Request)
 		}
 		actor := p
 		actor.TenantID = id
-		return logAction(tx, actor, "tenant_create", id, name)
+		return logAction(tx, actor, "tenant_create", id, in.Name)
 	})
 	if err != nil {
 		return nil, err
@@ -172,6 +176,8 @@ func (a *application) createOrganisation(w http.ResponseWriter, r *http.Request)
 }
 
 // renameOrganisation changes the name only; the ID in keys and settings stays.
+// Several organisations may have one name: saying that it is taken would tell a
+// stranger which customers exist.
 func (a *application) renameOrganisation(_ http.ResponseWriter, r *http.Request) (any, error) {
 	p := identity(r.Context())
 	if err := a.limiters.check("org:"+p.ID, 5); err != nil {
@@ -190,12 +196,8 @@ func (a *application) renameOrganisation(_ http.ResponseWriter, r *http.Request)
 	tenant := tenantOrDefault(p.TenantID)
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
 		var before string
-		var taken int
-		if err := tx.QueryRow("SELECT name,(SELECT count(*) FROM tenants WHERE name=?1 AND id<>?2) FROM tenants WHERE id=?2", in.Name, tenant).Scan(&before, &taken); err != nil {
+		if err := tx.QueryRow("SELECT name FROM tenants WHERE id=?", tenant).Scan(&before); err != nil {
 			return err
-		}
-		if taken > 0 { // as when creating one
-			in.Name += " (" + tenant[max(0, len(tenant)-6):] + ")"
 		}
 		if before == in.Name {
 			return nil

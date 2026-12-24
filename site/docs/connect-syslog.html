@@ -26,7 +26,7 @@
 <p>Cairn 可接收 UDP、按换行或长度分帧的 TCP 和 TLS 流。设备不会在每条消息上发送 Bearer 头。请将接收器放在受控网络，按来源限定设备，并优先使用 TLS。</p>
 <blockquote>接收器在 Cairn 服务端配置，只有自部署的运营方可以启用。使用托管服务时，请在本地用 Vector 等转发器接收 Syslog，再通过 <a href="connect-http.html">HTTP</a> 发送。</blockquote>
 <h2 id="启用接收器">启用接收器</h2>
-<ol><li>在 <strong>数据源</strong> 中选择 <strong>Syslog</strong>，创建此组设备专用的写入令牌。将令牌保存到服务端受保护的文件中。</li><li>先在本机通过 TCP 验证。停止原有 Cairn 进程，在原工作目录用相同的数据目录和其他配置启动。下面的文件路径请替换为真实路径。</li><li>外部设备需要配置可访问的监听地址、<code>syslog_peers</code> CIDR 白名单、证书和 <code>syslog_tls</code> 端口。检查防火墙和设备时钟。</li></ol>
+<ol><li>在 <strong>数据源</strong> 中选择 <strong>Syslog</strong>，创建此组设备专用的写入密钥。将密钥保存到服务端受保护的文件中。</li><li>先在本机通过 TCP 验证。停止原有 Cairn 进程，在原工作目录用相同的数据目录和其他配置启动。下面的文件路径请替换为真实路径。</li><li>外部设备需要配置可访问的监听地址、<code>syslog_peers</code> CIDR 白名单、证书和 <code>syslog_tls</code> 端口。检查防火墙和设备时钟。</li></ol>
 <div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">export CAIRN_SYSLOG_TOKEN_FILE=&#x27;/run/secrets/cairn-syslog&#x27;
 export CAIRN_SYSLOG_TCP=5514
 ./cairn</pre></div>
@@ -40,7 +40,7 @@ with socket.create_connection((&quot;127.0.0.1&quot;, 5514), timeout=5) as conn:
     conn.sendall(line.encode())
 PY</pre></div>
 <h2 id="排查">排查</h2>
-<ul><li>连接失败时检查服务启动日志、实际监听端口、TLS 模式和来源白名单。</li><li>TCP 发送后没有结果时检查换行符或长度前缀、服务器令牌与允许的服务。</li><li>设备发送成功不表示写入已持久化。UDP 可能丢包。需要逐批回执时建议通过本地转发器接入 HTTP。</li></ul>
+<ul><li>连接失败时检查服务启动日志、实际监听端口、TLS 模式和来源白名单。</li><li>TCP 发送后没有结果时检查换行符或长度前缀、服务器密钥与允许的服务。</li><li>设备发送成功不表示写入已持久化。UDP 可能丢包。需要逐批回执时建议通过本地转发器接入 HTTP。</li></ul>
 <p><a href="10-collectors.html">全部接入方式</a> · <a href="09-operations.html">运行与恢复</a> · <a href="12-api.html">接口与错误处理</a></p><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/connect-syslog.md</code> 生成。</p></main>
 </div>
 <script src="../assets/js/main.js"></script>

@@ -39,6 +39,7 @@ type appOptions struct {
 	MetricsHash                     string
 	Project, Environment, PublicURL string
 	TermsURL, PrivacyURL            string
+	TermsVersion                    string // recorded for each person who signs in
 	Contact                         string // mailto: or web address of the operator
 	AdminPassword, ViewerPassword   string
 	WriteToken, ReadToken           string
@@ -67,6 +68,7 @@ type application struct {
 	// visitors limits callers known only by address. Anyone can fill it, so it
 	// is kept apart from the limits on accounts and keys.
 	visitors    quotas
+	keyGuard    keyGuard
 	adminCodes  quotas
 	writing     chan struct{}
 	smallWrites chan struct{}
@@ -118,6 +120,9 @@ func newApplication(s *store, o appOptions) *application {
 	a.options = o
 	if err := a.loadSessions(); err != nil {
 		slog.Warn("earlier sessions not restored", "error", err)
+	}
+	if err := a.loadGoodKeys(); err != nil {
+		slog.Warn("keys in use not read", "error", err)
 	}
 	return a
 }
@@ -535,16 +540,41 @@ func (a *application) verifyRequest(token, kind, ip string, request *http.Reques
 		return principal{}, denied
 	}
 	hash := digest(token)
+	// A refusal is only repeated for the same use: another website, for example,
+	// must not get the answer meant for one the key allows.
+	held := hash + kind
+	if request != nil {
+		held += strconv.FormatBool(browserEndpoint(request)) + strings.Join(request.Header.Values("Origin"), "\n")
+	}
 	p, bootstrap := a.bootstrap[hash]
 	if !bootstrap {
+		now, stranger := time.Now(), "key:"+visitor(ip)
+		known, unusable, pause := a.keyGuard.before(hash, held, now)
+		if unusable {
+			return principal{}, denied
+		}
+		if pause != nil {
+			a.stats.throttled.Add(1)
+			pause.p.IP = ip
+			return pause.p, pause.err
+		}
+		if !known {
+			if err := a.visitors.spent(stranger); err != nil {
+				a.stats.throttled.Add(1)
+				return principal{}, err
+			}
+		}
 		k, err := a.keyBy("hash", hash)
 		if errors.Is(err, sql.ErrNoRows) {
+			a.keyGuard.failed(hash, now)
+			_ = a.visitors.check(stranger, badKeysPerMinute)
 			return principal{}, denied
 		}
 		if err != nil {
 			return principal{}, err
 		}
 		if status := k.Status; status != "active" && status != "grace" {
+			a.keyGuard.failed(hash, now)
 			return principal{}, denied
 		}
 		p = principal{ID: k.ID, Type: k.Type, TenantID: k.TenantID, SourceID: k.SourceID, Services: k.Services, Rate: k.Rate}
@@ -579,18 +609,22 @@ func (a *application) verifyRequest(token, kind, ip string, request *http.Reques
 	if p.Type != kind && !(kind == "query" && (p.Type == "ai_read" || p.Type == "human_read")) {
 		return principal{}, denied
 	}
-	if err := a.requireActiveTenant(p); err != nil {
-		return principal{}, err
-	}
 	if !p.Browser && request != nil && crossOrigin.Check(request) != nil {
 		return principal{}, forbidden()
 	}
 	p.IP = ip
-	if err := a.limiters.check("data:"+p.ID, p.Rate); err != nil {
+	if err := a.checkKeyRate(p); err != nil {
 		a.stats.throttled.Add(1)
+		if !bootstrap {
+			a.keyGuard.pause(held, p, err, time.Now())
+		}
 		// Origin and token are already verified. The browser needs the
 		// response headers to honor the exact retry delay.
 		return p, err
+	}
+	// After the limit: collectors of a suspended organisation keep trying.
+	if err := a.requireActiveTenant(p); err != nil {
+		return principal{}, err
 	}
 	if !bootstrap {
 		now := time.Now().UnixMilli()
@@ -609,6 +643,7 @@ func (a *application) verifyRequest(token, kind, ip string, request *http.Reques
 		if err != nil {
 			return principal{}, err
 		}
+		a.keyGuard.worked(hash)
 	}
 	return p, nil
 }

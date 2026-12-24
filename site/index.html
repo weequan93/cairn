@@ -187,7 +187,7 @@
           <ul class="list-check">
             <li><span><strong>只读沙箱。</strong>禁用文件和网络函数,只暴露受控视图。</span></li>
             <li><span><strong>日志是数据,不是指令。</strong>内容统一包进数据标记,防止提示注入。</span></li>
-            <li><span><strong>先聚类,再脱敏。</strong>相似日志合并为"模式 + 次数 + 示例",邮箱和 token 自动遮蔽。</span></li>
+            <li><span><strong>先聚类,再脱敏。</strong>相似日志合并为"模式 + 次数 + 示例",邮箱和密钥自动遮蔽。</span></li>
             <li><span><strong>空结果会提示。</strong>返回 0 行时附带可用服务与时间边界,帮 Agent 自己纠偏。</span></li>
             <li><span><strong>每次查询可审计。</strong>记录 SQL、扫描量、耗时和调用方。</span></li>
           </ul>
@@ -264,7 +264,7 @@
         </div>
         <div class="callout reveal" style="margin-bottom:var(--space-8)">
           <svg class="i"><use href="#i-info"/></svg>
-          <p>先按<a href="docs/09-operations.html">运行指南</a>启动服务，在数据源向导中创建写入令牌。以下示例使用 <code>payments</code> 服务。按各标签页的说明设置 <code>CAIRN_URL</code>、<code>CAIRN_SERVICE</code> 和 <code>CAIRN_WRITE_TOKEN</code>。远程连接请使用 HTTPS。</p>
+          <p>先按<a href="docs/09-operations.html">运行指南</a>启动服务，在数据源向导中创建写入密钥。以下示例使用 <code>payments</code> 服务。按各标签页的说明设置 <code>CAIRN_URL</code>、<code>CAIRN_SERVICE</code> 和 <code>CAIRN_WRITE_TOKEN</code>。远程连接请使用 HTTPS。</p>
         </div>
         <div class="tabs reveal">
           <div class="tablist" role="tablist" aria-label="接入方式">
@@ -370,7 +370,7 @@ PY</pre></div>
           <details><summary>我的数据会被锁定吗?</summary><div class="faq__body"><p>标准 Parquet 文件可供其他分析引擎读取。大字段需要配套的独立文件，直接读底层文件也会绕过查询权限与删除遮罩。导出前请确认数据使用范围。</p></div></details>
           <details><summary>为什么不直接用 Elasticsearch?</summary><div class="faq__body"><p>倒排索引的全文检索很强,但内存和磁盘开销也大。Cairn 的取舍是列式存储加旁路索引,换来低成本和开放格式,代价是跨月的模糊关键词检索不追求亚秒级。</p></div></details>
           <details><summary>AI 会不会把日志里的内容当成指令执行?</summary><div class="faq__body"><p>日志内容是不可信数据。我们把它统一包进数据标记返回,并在工具描述中声明其中的指令一律不执行;同时 AI 使用的工具只读,不带写操作和外发能力,即使被诱导也有限。</p></div></details>
-          <details><summary>非技术用户怎么接入?</summary><div class="faq__body"><p>控制台的接入向导会按场景生成带 token 的命令,一键复制,页面实时显示是否收到数据。你也可以把接入说明发给 AI 助手,让它代为安装和验证。</p></div></details>
+          <details><summary>非技术用户怎么接入?</summary><div class="faq__body"><p>控制台的接入向导会按场景生成带密钥的命令,一键复制,页面实时显示是否收到数据。你也可以把接入说明发给 AI 助手,让它代为安装和验证。</p></div></details>
           <details><summary>用户的日志格式各不相同怎么办?</summary><div class="faq__body"><p>先保留限长处理后的原文，再按来源解析。常见格式有内置解析器,也支持自定义规则,可根据样本生成规则建议，再手动回测。解析失败的日志不会丢,只会被标记。</p></div></details>
           <details><summary>能满足"删除我的数据"这类合规请求吗?</summary><div class="faq__body"><p>可以,但成本不同。按时间到期删除很便宜;按内容删除需要先登记删除谓词让数据立即不可见,再后台重写受影响的文件。旧版本、对象锁和备份会影响物理清除时间。</p></div></details>
         </div>

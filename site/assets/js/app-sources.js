@@ -24,7 +24,7 @@
   root.addEventListener('click', async (e) => {
     if (e.target.closest('[data-add]')) return openWizard();
     const b = e.target.closest('[data-del]'); if (!b) return;
-    const ok = await confirmDialog({ title: `删除数据源「${b.dataset.name}」?`, body: '它绑定的写入 token 会一并吊销,使用它的采集器将无法继续写入。<strong>已经写入的日志不会被删除。</strong>', confirmText: '删除数据源', danger: true });
+    const ok = await confirmDialog({ title: `删除数据源「${b.dataset.name}」?`, body: '它绑定的写入密钥会一并吊销,使用它的采集器将无法继续写入。<strong>已经写入的日志不会被删除。</strong>', confirmText: '删除数据源', danger: true });
     if (!ok) return; await CairnDemo.deleteSource(b.dataset.del); Cairn.toast({ title: '数据源已删除', type: 'success' }); render();
   });
 

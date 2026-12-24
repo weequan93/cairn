@@ -46,7 +46,7 @@ export const actionNames={
   audit_export:'导出审计',mirror_recovery:'从 WAL 副本恢复',rebuild:'重建目录'
 };
 export const actionName=type=>actionNames[type]||type;
-const systemActors={'':'系统',system:'系统',stripe:'Stripe',admin:'运营账号 admin',env_write:'配置中的写入令牌',env_ai_read:'配置中的查询令牌'};
+const systemActors={'':'系统',system:'系统',stripe:'Stripe',admin:'运营账号 admin',env_write:'配置中的写入密钥',env_ai_read:'配置中的查询密钥'};
 export const actorName=row=>row.actor_name||systemActors[row.actor]||row.actor;
 // Objects that are not an ID carry no information beyond the action.
 const plainObjects=['session','csv','retention','files','wal','usage'];
@@ -70,6 +70,8 @@ export function table(heads,rows) {
   }
   return t.innerHTML;
 }
+// A person can belong to two organisations of one name; only then is part of the ID shown.
+export const orgNames = items => new Map(items.map(o=>[o.id,items.some(x=>x.id!==o.id&&x.name===o.name)?`${o.name} · ${o.id.slice(-6)}`:o.name]));
 export const options = (entries, chosen) => entries.map(entry => {
   const [key, text] = Array.isArray(entry) ? entry : [entry,entry];
   return `<option value="${esc(key)}" ${key===chosen?'selected':''}>${esc(text)}</option>`;

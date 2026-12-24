@@ -57,7 +57,7 @@ export async function mount(root) {
       const open=o.status==='active'||o.status==='suspended';
       const plan=o.plan?`${o.plan} · ${subscriptionNames[o.subscription_status]||o.subscription_status}`:'手工管理';
       return `<tr data-row="${i}">
-        <td><strong>${esc(o.name)}</strong><br><span class="muted">${esc(o.owners||'没有所有者')} · ${num(o.members)} 人</span></td>
+        <td><strong>${esc(o.name)}</strong><br><span class="cell-sub mono">${esc(o.id)}</span><br><span class="muted">${esc(o.owners||'没有所有者')} · ${num(o.members)} 人</span></td>
         <td>${esc(statusNames[o.status]||o.status)}${o.purge_after?`<br><span class="muted">${esc(stamp(o.purge_after))} 删除</span>`:''}<br><span class="muted">${esc(plan)}${o.writes_paused?' · 已停止写入':''}</span></td>
         <td>${esc(limit(o.month_bytes,o.quota.bytes_monthly,bytes))}<br><span class="muted">${num(o.month_events)} 条</span></td>
         <td>${esc(limit(o.month_queries,o.quota.queries_monthly,num))}</td>
@@ -108,7 +108,7 @@ export async function mount(root) {
     return {html:items.length?table(['账号','组织','最近登录','状态','操作'],items.map((p,i)=>`<tr>
       <td><strong>${esc(p.email||'没有邮箱')}</strong><br><span class="cell-sub mono">${esc(p.subject)}</span></td>
       <td>${esc(p.organisations||'—')}</td><td>${p.last_login_at?esc(ago(p.last_login_at)):'—'}</td>
-      <td>${p.banned_at?`<span class="badge badge--danger">已封禁</span><span class="cell-sub">${esc(stamp(p.banned_at))}${p.reason?' · '+esc(p.reason):''}</span>`:'<span class="badge badge--success">正常</span>'}</td>
+      <td>${p.banned_at?`<span class="badge badge--danger">已封禁</span><span class="cell-sub">${esc(stamp(p.banned_at))}${p.reason?' · '+esc(p.reason):''}</span>`:'<span class="badge badge--success">正常</span>'}${p.terms_version?`<br><span class="cell-sub">${esc(stamp(p.terms_accepted_at))} 同意条款 ${esc(p.terms_version)}</span>`:''}</td>
       <td><button type="button" class="btn btn--${p.banned_at?'secondary':'danger'} btn--sm" data-ban="${i}">${p.banned_at?'解除封禁':'封禁'}</button></td></tr>`).join('')):
       empty(search?'没有找到账号':'还没有账号',search?'请检查邮箱，或换一部分关键词。':'','','search'),next_cursor,
       bind:target=>$$('[data-ban]',target).forEach(b=>b.onclick=()=>{

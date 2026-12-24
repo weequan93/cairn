@@ -13,7 +13,7 @@
 
 ## 先验证一条日志
 
-用 `admin` 进入 **数据源 → 添加数据源**，选择实际来源，填写名称、服务、环境和时区。向导会创建绑定该来源和服务的写入令牌。令牌只完整展示一次。请存进密钥管理工具，再勾选已保存。复制命令时注意终端历史、截图和剪贴板同步。
+用 `admin` 进入 **数据源 → 添加数据源**，选择实际来源，填写名称、服务、环境和时区。向导会创建绑定该来源和服务的写入密钥。密钥只完整展示一次。请存进密钥管理工具，再勾选已保存。复制命令时注意终端历史、截图和剪贴板同步。
 
 普通后端示例假定服务为 `payments`，`CAIRN_WRITE_TOKEN` 已由环境注入。若用浏览器 SDK，请直接前往下文的浏览器部分。外部应用要使用可达的 HTTPS 地址。
 
@@ -27,12 +27,12 @@ curl -fsS "$CAIRN_URL/ingest/ndjson" \
   --data-binary '{"service":"payments","level":"ERROR","message":"timeout","trace_id":"test-7","order_id":42}'
 ```
 
-响应中应有 `"accepted":1`。向导每 2 秒检查一次，持续 120 秒。浏览器中的“发送测试日志”用于验证 HTTP 入口和密钥。实际采集器仍需从它所在的主机或容器发送一次并在日志页验证。若无结果，依次检查网络、TLS、令牌绑定、发送端时钟、查询时间窗和采集端缓冲。
+响应中应有 `"accepted":1`。向导每 2 秒检查一次，持续 120 秒。浏览器中的“发送测试日志”用于验证 HTTP 入口和密钥。实际采集器仍需从它所在的主机或容器发送一次并在日志页验证。若无结果，依次检查网络、TLS、密钥绑定、发送端时钟、查询时间窗和采集端缓冲。
 
 ## 时间、回执与重试
 
 - 日志已注明时区时按原时间转换到 UTC。缺少时区时采用解析规则指定的时区，其次为数据源时区，默认 UTC。例如把来源配置为 `Asia/Singapore`，`2026-12-15 09:00:00` 对应 `2026-12-15T01:00:00Z`。修改时区只影响之后的写入。时间缺失或无效时使用接收时间并标记。
-- `source_id` 可用于检查 HTTP 请求与绑定来源是否一致。令牌决定来源与权限。写入不能通过日志中的 `cairn.source_id` 改变归属。有效令牌丢失时请轮换，令牌过期或吊销后可在数据源设置重新签发。
+- `source_id` 可用于检查 HTTP 请求与绑定来源是否一致。密钥决定来源与权限。写入不能通过日志中的 `cairn.source_id` 改变归属。有效密钥丢失时请轮换，密钥过期或吊销后可在数据源设置重新签发。
 - 服务器端 HTTP 批次建议控制在 4 MiB 以内，压缩前后均有上限。最多 4,096 条、64 个服务与事件小时组合，归一化后最多 8 MiB。浏览器 SDK 和其他协议还有各自的限制。遇到 413 时按完整事件拆分，子批次使用不同的请求键。
 - `/ingest/ndjson` 与 `/ingest/text` 的成功回执包含 `accepted`、`duplicates`、`rejected`，有问题时查看 `errors` 和 `truncated`。一个字段被截短的事件仍可计入成功数。`message` 和序列化后的 `attributes` 各限 512 KiB，超过时保留合法 UTF-8 和 JSON，并将原字节数写入 `attributes` 中的 `cairn.truncated`。小于上限、超过 4 KiB 的原文另存，可通过详情取回。被截去的尾部或在写入时脱敏的值无法恢复。
 - 收到 429 时遵守 `Retry-After`，收到 503 或连接中断时使用有上限的退避重试。`Idempotency-Key` 用于同一请求的重试。客户端 `log_id` 应在项目内唯一。服务只保留最近 50,000 个请求键与日志 ID 指纹，超出后重复发送可能再次入库。不要在确认后改变正文并复用原请求键。
@@ -51,7 +51,7 @@ sudo --preserve-env=CAIRN_URL,CAIRN_SERVICE,CAIRN_WRITE_TOKEN,CAIRN_LOG_PATH \
   bash cairn-vector/install.sh
 ```
 
-安装脚本支持 Linux AMD64 和 ARM64，会检查写入权限、下载固定版本、校验 SHA-256、创建专用系统账号并启用 `cairn-vector.service`。确保该账号有日志文件的读取权和父目录的遍历权。令牌文件位于 `/etc/cairn-vector/secrets/cairn_token`。轮换后更新文件并重启采集器。单独渲染的配置不包含密钥。参阅 [Vector 文件输入](https://vector.dev/docs/reference/configuration/sources/file/)、[HTTP 输出](https://vector.dev/docs/reference/configuration/sinks/http/)和[密钥目录](https://vector.dev/docs/reference/configuration/secrets/)。
+安装脚本支持 Linux AMD64 和 ARM64，会检查写入权限、下载固定版本、校验 SHA-256、创建专用系统账号并启用 `cairn-vector.service`。确保该账号有日志文件的读取权和父目录的遍历权。密钥文件位于 `/etc/cairn-vector/secrets/cairn_token`。轮换后更新文件并重启采集器。单独渲染的配置不包含密钥。参阅 [Vector 文件输入](https://vector.dev/docs/reference/configuration/sources/file/)、[HTTP 输出](https://vector.dev/docs/reference/configuration/sinks/http/)和[密钥目录](https://vector.dev/docs/reference/configuration/secrets/)。
 
 **交付与重放**　[文件输入](https://vector.dev/docs/reference/configuration/sources/file/)开启下游确认，检查点在本机持久化。保留源文件及检查点，连接恢复或进程重启后即可重读未确认部分。文件事件按服务、主机、路径、行起始偏移和消息内容计算 SHA-256 标识。相同内容出现在不同偏移时仍是不同记录。同一主机在同一路径截断重写相同内容，若偏移也相同，可能在去重窗口内被当成重试。请使用带时间或序号的唯一文件名，保留尚未确认的文件，避免就地截断。
 
@@ -67,14 +67,14 @@ docker compose -f cairn-vector/compose.yaml up -d
 docker compose -f cairn-vector/compose.yaml logs --tail 30
 ```
 
-Docker 采集要访问 Docker 套接字，挂载只读也不能限制其 API 权限。仅在受控机器上运行。令牌通过 Compose secret 提供。不要采集 Cairn 或采集器自身的输出。因网络隔离采用明文的本地实验需要显式设置 `CAIRN_ALLOW_HTTP=true`。更多运行方式见 [Vector Docker 指南](https://vector.dev/docs/setup/installation/platforms/docker/)。
+Docker 采集要访问 Docker 套接字，挂载只读也不能限制其 API 权限。仅在受控机器上运行。密钥通过 Compose secret 提供。不要采集 Cairn 或采集器自身的输出。因网络隔离采用明文的本地实验需要显式设置 `CAIRN_ALLOW_HTTP=true`。更多运行方式见 [Vector Docker 指南](https://vector.dev/docs/setup/installation/platforms/docker/)。
 
 ## Kubernetes
 
-`cairn-agent.tgz` 是采集端 Helm Chart，由 Cairn 服务器提供下载。部署为 Linux 节点上的 Vector DaemonSet，读取 Pod 日志，默认筛选 `cairn.collect=true`。令牌来自已存在的 Secret，默认键名 `token`。先核对集群上下文、命名空间、RBAC、主机日志挂载和缓冲目录。
+`cairn-agent.tgz` 是采集端 Helm Chart，由 Cairn 服务器提供下载。部署为 Linux 节点上的 Vector DaemonSet，读取 Pod 日志，默认筛选 `cairn.collect=true`。密钥来自已存在的 Secret，默认键名 `token`。先核对集群上下文、命名空间、RBAC、主机日志挂载和缓冲目录。
 
 ```sh
-# 先把单独的写入令牌放在受限文件 /run/secrets/cairn-write，文件末尾不加换行
+# 先把单独的写入密钥放在受限文件 /run/secrets/cairn-write，文件末尾不加换行
 kubectl -n observability create secret generic cairn-write --from-file=token=/run/secrets/cairn-write
 curl -fsSLO https://logs.example.com/console/downloads/cairn-agent.tgz
 helm template cairn-agent cairn-agent.tgz -n observability \
@@ -100,9 +100,9 @@ export OTEL_EXPORTER_OTLP_LOGS_HEADERS="Authorization=Bearer%20$CAIRN_WRITE_TOKE
 
 ## 从其他系统迁移
 
-- **Loki push** 使用 `POST /loki/api/v1/push`，支持带字符串纳秒时间戳的 JSON 或 Snappy 压缩的 Protobuf。令牌通过 Bearer 头发送。服务标签按 `service`、`service_name`、`service.name`、`app`、`job` 查找。成功返回 204。
+- **Loki push** 使用 `POST /loki/api/v1/push`，支持带字符串纳秒时间戳的 JSON 或 Snappy 压缩的 Protobuf。密钥通过 Bearer 头发送。服务标签按 `service`、`service_name`、`service.name`、`app`、`job` 查找。成功返回 204。
 - **Elasticsearch Bulk** 使用 `POST` 或 `PUT`，路径为 `/_bulk` 或 `/{index}/_bulk`。每条日志使用一行 `index` 或 `create` 元数据和一行文档。检查 `errors` 和每项 `status`。不支持修改、删除、索引管理或集群探测。需要这些接口的客户端请通过 Vector 或 HTTP 输出转发。
-- **Fluent Bit** 可用 [HTTP 输出](https://docs.fluentbit.io/manual/data-pipeline/outputs/http) 的 `json_lines`，把 URI 指向 `/ingest/ndjson`，增加授权头。将绑定服务名设为日志字段或使用仅限一个服务的令牌。
+- **Fluent Bit** 可用 [HTTP 输出](https://docs.fluentbit.io/manual/data-pipeline/outputs/http) 的 `json_lines`，把 URI 指向 `/ingest/ndjson`，增加授权头。将绑定服务名设为日志字段或使用仅限一个服务的密钥。
 - **Syslog** 需在服务端注入 `CAIRN_SYSLOG_TOKEN` 并开启独立监听。支持 UDP、按换行或长度分帧的 TCP，以及 TLS。非回环地址还要配置 `syslog_peers` CIDR。设备和服务端之间按来源网络限制，设备不发送 Bearer 头。优先使用 TLS 和受控网络。UDP 和未获得应用确认的发送方式可能丢包。
 
 ```sh
@@ -116,7 +116,7 @@ EOF
 
 ## 服务端 SDK
 
-以下包来自本仓库。示例使用 `CAIRN_URL` 和 `CAIRN_WRITE_TOKEN`。远端请使用 HTTPS，确保服务名与令牌范围相符。客户端异步发送，队列有上限。退出前等待刷新并处理失败，进程被直接杀死时，尚留在应用内存中的日志可能丢失。需要磁盘排队时使用采集器。
+以下包来自本仓库。示例使用 `CAIRN_URL` 和 `CAIRN_WRITE_TOKEN`。远端请使用 HTTPS，确保服务名与密钥范围相符。客户端异步发送，队列有上限。退出前等待刷新并处理失败，进程被直接杀死时，尚留在应用内存中的日志可能丢失。需要磁盘排队时使用采集器。
 
 四种服务端 SDK 限制单条事件为 480 KiB，每批最多 200 条、1 MiB。首次发送和重试使用同一组日志 ID、请求键与正文。遇到网络故障、响应中断、无法解析的 JSON、HTTP 408、429 或 5xx 时，每批总共最多尝试四次。有效回执中含拒收、计数不符或字段被截断时，刷新或关闭会报告异常。先核对回执、字段大小和已写入的数据，避免为已接收的记录生成新 ID 后重新发送。
 
@@ -203,7 +203,7 @@ try (var client = new dev.cairn.Cairn("payments")) {
 
 ## 浏览器
 
-在添加数据源向导选择浏览器，填写实际网页的源地址，如 `https://shop.example.com`。单独为网页分配服务与以 `cairn_b_` 开头的令牌。可在密钥页面配置 1 至 10 个精确来源，每个令牌最多 120 次请求每分钟。浏览器令牌只可写入一个服务，支持 `/v1/logs` 和 `/ingest/ndjson`，请求不得压缩，大小上限为 128 KiB。来源限制不能证明发件人身份，页面中包含的令牌对访问者可见。
+在添加数据源向导选择浏览器，填写实际网页的源地址，如 `https://shop.example.com`。单独为网页分配服务与以 `cairn_b_` 开头的密钥。可在密钥页面配置 1 至 10 个精确来源，每个密钥最多 120 次请求每分钟。浏览器密钥只可写入一个服务，支持 `/v1/logs` 和 `/ingest/ndjson`，请求不得压缩，大小上限为 128 KiB。来源限制不能证明发件人身份，页面中包含的密钥对访问者可见。
 
 在前端项目运行 `npm install https://logs.example.com/console/downloads/cairn-browser.tgz`。仅使用已允许的源地址，明确挑选要上传的字段。不要直接上传请求头、会话凭证或表单内容。客户端若返回 `false`，说明日志过大、队列已满或已关闭。
 
@@ -239,7 +239,7 @@ await log.flush();
 
 ## 云日志转发
 
-两套模板只接受部署者指定的 `CAIRN_URL`、`CAIRN_SERVICE` 与 `CAIRN_WRITE_TOKEN`，在云平台将令牌作为机密保存。使用平台能访问的 HTTPS 源地址。处理非成功响应，监控函数执行失败和重试。不要把转发器自身日志再次接回同一个转发器。
+两套模板只接受部署者指定的 `CAIRN_URL`、`CAIRN_SERVICE` 与 `CAIRN_WRITE_TOKEN`，在云平台将密钥作为机密保存。使用平台能访问的 HTTPS 源地址。处理非成功响应，监控函数执行失败和重试。不要把转发器自身日志再次接回同一个转发器。
 
 - **AWS CloudWatch Logs** 下载 `/console/downloads/cairn-cloudwatch.zip`，原样作为部署包上传，使用具备原生 fetch 和 Web Crypto 的 Node.js 运行时，入口 `aws.handler`。配置允许日志组调用的权限和[订阅过滤器](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters.html)。转发器解码 gzip 数据，处理控制消息，根据来源及事件 ID 生成日志 ID。
 - **Cloudflare Workers** 下载 `/console/downloads/cairn-worker.tar.gz`，其中 `cloudflare.mjs` 为入口，与 `forward.mjs` 一起部署为 [Tail Worker](https://developers.cloudflare.com/workers/observability/logs/tail-workers/)，在生产者上声明 `tail_consumers`。接收[日志和异常](https://developers.cloudflare.com/workers/runtime-apis/handlers/tail/)，不复制请求体、地址或 Cookie。优先使用请求关联 ID，缺失时根据调用时间和内容计算标识。缺少两者时无法保证跨调用重试去重。

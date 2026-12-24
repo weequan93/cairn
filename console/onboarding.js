@@ -1,14 +1,15 @@
-import { $, $$, api, session, can, esc, ico, dialog, confirmAction, roleName, toast, task, onForm, alertBox, bytes, num, stamp, contactLink } from './ui.js';
+import { orgNames, $, $$, api, session, can, esc, ico, dialog, confirmAction, roleName, toast, task, onForm, alertBox, bytes, num, stamp, contactLink } from './ui.js';
 
 // Shown to a signed-in account that belongs to no organisation yet.
 export async function onboarding(root, brand, theme) {
   const {items,can_create}=await api('organizations');
   const usable=items.filter(o=>o.status==='active'||o.status==='suspended');
+  const names=orgNames(items);
   const leaving=items.filter(o=>o.status==='closing'||o.status==='closed');
   const closure=o=>o.status==='closed'
-    ?`<p class="muted"><strong>${esc(o.name)}</strong> 已于 ${stamp(o.purged_at)} 删除：${num(o.removed_files||0)} 个文件，${bytes(o.removed_bytes||0)}。</p>`
-    :`<p class="muted"><strong>${esc(o.name)}</strong> 正在注销，数据将在 ${stamp(o.purge_after)} 删除。</p>`+
-      (o.role==='owner'?`<button type="button" class="btn btn--secondary" data-restore="${esc(o.id)}">撤销注销 ${esc(o.name)}</button>`:'');
+    ?`<p class="muted"><strong>${esc(names.get(o.id))}</strong> 已于 ${stamp(o.purged_at)} 删除：${num(o.removed_files||0)} 个文件，${bytes(o.removed_bytes||0)}。</p>`
+    :`<p class="muted"><strong>${esc(names.get(o.id))}</strong> 正在注销，数据将在 ${stamp(o.purge_after)} 删除。</p>`+
+      (o.role==='owner'?`<button type="button" class="btn btn--secondary" data-restore="${esc(o.id)}">撤销注销 ${esc(names.get(o.id))}</button>`:'');
   document.title='开始使用 · Cairn 控制台';
   root.innerHTML=`<main class="login" id="main">
    <div class="login-top">${brand}${theme}</div>
@@ -17,7 +18,7 @@ export async function onboarding(root, brand, theme) {
      <h1>${can_create?'创建你的组织':'你还没有加入组织'}</h1>
      <p>${esc(session.email)}</p></div>
     ${leaving.length?`<div class="flow">${leaving.map(closure).join('')}${alertBox}</div>`:''}
-    ${usable.length?`<div class="flow">${usable.map(o=>`<button type="button" class="btn btn--secondary" data-org="${esc(o.id)}">进入 ${esc(o.name)}${o.status==='active'?'':'（已暂停）'}</button>`).join('')}${alertBox}</div>`:''}
+    ${usable.length?`<div class="flow">${usable.map(o=>`<button type="button" class="btn btn--secondary" data-org="${esc(o.id)}">进入 ${esc(names.get(o.id))}${o.status==='active'?'':'（已暂停）'}</button>`).join('')}${alertBox}</div>`:''}
     ${can_create?`<form class="flow" id="new-org">
       <label class="field">组织名称<input class="input" name="name" required maxlength="100" autocomplete="organization"></label>
       ${alertBox}<button class="btn btn--primary" type="submit">创建组织 ${ico('arrow')}</button>
@@ -78,6 +79,7 @@ export function closeOrganisation(name){
 export async function suspended(root,brand,theme){
   const {items}=await api('organizations');
   const name=items.find(o=>o.current)?.name||session.tenant_id;
+  const names=orgNames(items);
   const others=items.filter(o=>!o.current&&o.status==='active');
   const owner=can('org_close');
   document.title='组织已暂停 · Cairn 控制台';
@@ -90,7 +92,7 @@ export async function suspended(root,brand,theme){
     ${owner?`<div class="flow"><p class="muted">作为所有者，你仍可以导出日志，或注销组织。</p>
      <button type="button" class="btn btn--secondary" id="export">导出全部日志</button>
      <button type="button" class="btn btn--danger" id="close-org">注销组织</button><div class="error-note" id="export-error" role="alert" hidden></div></div>`:'<p class="muted">需要导出日志时，请联系组织的所有者。</p>'}
-    ${others.length?`<div class="flow">${others.map(o=>`<button type="button" class="btn btn--secondary" data-org="${esc(o.id)}">进入 ${esc(o.name)}</button>`).join('')}${alertBox}</div>`:''}
+    ${others.length?`<div class="flow">${others.map(o=>`<button type="button" class="btn btn--secondary" data-org="${esc(o.id)}">进入 ${esc(names.get(o.id))}</button>`).join('')}${alertBox}</div>`:''}
     <button type="button" class="btn btn--ghost" id="account">账号设置</button>
     <button type="button" class="btn btn--ghost" id="leave">退出登录</button>
    </div></div></main>`;
@@ -102,10 +104,11 @@ export async function suspended(root,brand,theme){
 // A person's own organisations and account, whatever their role.
 export async function account(){
   const items=(await api('organizations')).items.filter(o=>o.status!=='closed');
+  const names=orgNames(items);
   const state={suspended:' · 已暂停',closing:' · 注销中'};
   const d=dialog({title:'账号设置',desc:session.email,body:`<div class="flow">
     <section class="flow compact"><h4>我的组织</h4>
-     ${items.length?items.map((o,i)=>`<div class="list-line"><span><strong>${esc(o.name)}</strong><br><small class="muted">${esc(roleName(o.role))}${state[o.status]||''}</small></span>
+     ${items.length?items.map((o,i)=>`<div class="list-line"><span><strong>${esc(names.get(o.id))}</strong><br><small class="muted">${esc(roleName(o.role))}${state[o.status]||''}</small></span>
       <span class="spacer"></span><button type="button" class="btn btn--secondary btn--sm" data-leave="${i}">退出组织</button></div>`).join(''):'<p class="muted">你没有加入任何组织。</p>'}
      ${alertBox}</section>
     <section class="flow compact"><h4>注销账号</h4>
@@ -114,7 +117,7 @@ export async function account(){
      ${alertBox}<div><button class="btn btn--danger btn--sm" type="submit">注销账号</button></div></form></section></div>`});
   $$('[data-leave]',d).forEach(b=>b.onclick=()=>task(b,$('[role=alert]',d),async()=>{
     const o=items[b.dataset.leave];
-    if(!await confirmAction('退出组织？',`你将无法再访问「${o.name}」，重新加入需要对方再次邀请。你发出的邀请会失效；你创建的密钥仍归组织使用。`,'退出组织'))return;
+    if(!await confirmAction('退出组织？',`你将无法再访问「${names.get(o.id)}」，重新加入需要对方再次邀请。你发出的邀请会失效；你创建的密钥仍归组织使用。`,'退出组织'))return;
     await api('organizations/'+encodeURIComponent(o.id)+'/leave','POST',{confirm:true});
     if(o.current){location.replace('/console/');return;}
     d.finish();toast('已退出组织');

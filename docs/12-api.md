@@ -4,7 +4,7 @@
 
 | 入口 | 凭据 | 访问范围 |
 | --- | --- | --- |
-| `/v1/logs`、`/ingest/*`、`/_bulk`、`/loki/api/v1/push` | 写入令牌 `write` | 写入授权服务。浏览器令牌有额外限制 |
+| `/v1/logs`、`/ingest/*`、`/_bulk`、`/loki/api/v1/push` | 写入密钥 `write` | 写入授权服务。浏览器密钥有额外限制 |
 | `/v1/query`、`/mcp` | AI 只读密钥 `ai_read` | 服务、起始时间和速率受密钥限制，响应应用敏感值脱敏 |
 | `/v1/query` | 人员只读密钥 `human_read` | 同样限制查询范围和速率，允许查看授权范围内未脱敏的数据，不能调用 MCP |
 | `/api/v1/*` | 本地恢复账号或 OIDC 会话 | 会话租户来自身份映射,成员角色支持 `owner`、`admin`、`operator`、`viewer`,各角色可调用的接口见 [SaaS 版需求](17-saas-requirements.md#角色与权限);不够权限返回 403 |
@@ -175,12 +175,12 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `GET /sources`、`POST /sources` | 列表或创建。例 `{"name":"Payments API","scenario":"http","service":"payments","env":"prod"}`，返回 `source` 与一次性 `token` |
 | `GET /sources/{id}/first-log`、`DELETE /sources/{id}` | 检查首条日志或确认移除。移除绑定不会删除历史日志 |
 | `PUT /sources/{id}/timezone` | `{"previous":"UTC","timezone":"Asia/Singapore"}`。创建来源时也可传 `timezone` |
-| `POST /sources/{id}/reissue` | `{"confirm":true}`。仅在原令牌过期或吊销时重新签发，返回一次性 `secret`，保留服务、来源域名和限额 |
+| `POST /sources/{id}/reissue` | `{"confirm":true}`。仅在原密钥过期或吊销时重新签发，返回一次性 `secret`，保留服务、来源域名和限额 |
 | `GET /sources/{id}/failures`、`GET /parsers/{id}/failures` | 最近的脱敏失败样例，排除已删除的日志 |
 | `GET /keys`、`POST /keys` | 列表或创建，例 `{"name":"triage","type":"ai_read","services":["payments"],"since_days":7,"rate_limit":60}` |
 | `POST /keys/{id}/rotate` | `{"confirm":true,"grace_hours":24}`。允许 0 到 720 小时。创建和轮换时仅在成功响应返回一次 `secret` |
 | `POST /keys/{id}/revoke` | `{"confirm":true}`，调用方必须更换凭据 |
-| `GET /keys/{id}/usage`、`PUT /keys/{id}/limit` | 读取使用记录或用 `{"previous":60,"rate_limit":120}` 更新每分钟限额 |
+| `GET /keys/{id}/usage`、`PUT /keys/{id}/limit` | 读取使用记录或用 `{"previous":60,"rate_limit":120}` 更新每分钟限额。客户组织的单个密钥最多 6,000，整个组织的所有密钥合计最多 12,000；`GET /keys` 的 `max_rate` 是当前组织可设的单密钥上限 |
 | `POST /parsers/detect`、`POST /parsers/preview` | `lines` 为 1 到 20 行字符串，预览另传 `rule` |
 | `GET /parsers`、`GET /parsers/{id}`、`POST /parsers`、`PUT /parsers/{id}` | 查看、创建或发布新草稿。正文含 `name`、`rule`、`service` 或 `source_id` |
 | `POST /parsers/{id}/backtest` | 在最新最多 200 条可见记录上回测。成功率至少 95% 且有样本才可启用。列表的 `parse_fail` 按最近 24 小时实际写入计算 |
@@ -193,7 +193,7 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `POST /deletions/estimate`、`POST /deletions` | 预估后确认删除，详见下文 |
 | `GET /deletions`、`GET /deletions/{id}` | 查询请求及其处理进度 |
 | `GET /audit` | 支持 `type`、`actor`、`from`、`to`、`limit`、`cursor` 及 `format=csv`。`actor` 按 ID 或邮箱匹配；`actor_name`、`object_name` 给出 ID 对应的邮箱或名称 |
-| `GET /platform/accounts` | 仅平台管理员。用 `q` 按邮箱搜索，或填完整账号 ID |
+| `GET /platform/accounts` | 仅平台管理员。用 `q` 按邮箱搜索，或填完整账号 ID。`terms_version` 与 `terms_accepted_at` 是该账号最近同意的条款版本和时间 |
 | `PUT /platform/accounts` | 仅平台管理员。提交 `{"subject":"…","banned":true,"reason":"…"}` 封禁，`banned` 为 `false` 时解除 |
 | `GET /alerts`、`POST /alerts` | 按当前租户列出或创建指标告警，每个组织最多 50 条。`metric` 为 `error_logs`（ERROR 和 FATAL 日志条数，按收到的分钟统计）、`ingest_events`、`ingest_bytes` 或 `query_calls`。`condition` 为 `above`（默认，达到阈值时告警）或 `below`（低于阈值时告警，阈值 1 表示收不到日志）。`error_logs` 和 `ingest_events` 可用 `service`、`query` 限定服务和正文关键词，按日志自身的时间统计，窗口最多 1440 分钟，每个组织最多 10 条（`ALERT_SCOPE_LIMIT`），不计入查询次数。检查失败时列表中的 `last_error` 为错误代码。`email` 为 `true` 时给所有者和管理员发邮件，服务端没有配置邮件时返回 422；列表中的 `email_available` 表示能否使用。列表只返回 Webhook 的主机名 `webhook_host`。创建时可传 `webhook_url` 与 `webhook_secret`，密钥只写入服务端，不会出现在响应中。默认租户（运营方）可用 HTTPS 或本机 HTTP 地址；其他租户只能用公网 HTTPS，连接时还会校验解析出的地址，且不经过代理 |
 | `PUT /alerts/{id}` | 更新规则名称、指标、窗口、阈值、恢复值、冷却、级别、`enabled`、`email` 和 Webhook。省略 `email`、`condition`、`service`、`query` 时保持不变。省略 Webhook 字段时保留原配置，传 `clear_webhook:true` 可显式清除地址和密钥。省略 `webhook_secret` 且地址不变时保留原密钥 |
@@ -204,7 +204,7 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `POST /billing/stripe` | Stripe 回调，免登录，校验 `Stripe-Signature`，同一事件只处理一次 |
 | `GET /organization/export` | 仅所有者。以 NDJSON 下载本组织全部可见日志，每分钟最多 2 次；同一组织同时只能有一个（`EXPORT_RUNNING`），全实例最多 6 个（`EXPORT_BUSY`）。加 `check=true` 只检查现在能否开始。下载中断时连接直接断开 |
 | `GET /notices` | 操作员及以上。当前的用量和扣款提醒：`kind` 为 `bytes`、`events`、`queries` 加 `_near` 或 `_full`，以及 `payment_failed`、`payment_writes_paused`、`payment_lapsed` |
-| `PUT /organization` | 仅所有者。提交 `{"name":"<新名称>"}` 修改组织名称，返回实际保存的 `name`；名称已被其他组织使用时加上后缀。组织编号不变 |
+| `PUT /organization` | 仅所有者。提交 `{"name":"<新名称>"}` 修改组织名称，返回保存的 `name`。不同组织可以同名，以组织编号区分；编号不变 |
 | `POST /organization/close` | 仅所有者。组织被暂停时也可用，导出同样。提交 `{"confirm":"<组织名称>"}`，立即停用组织，7 天后删除数据 |
 | `POST /organizations/{id}/restore` | 该组织的所有者在删除开始前撤销注销 |
 | `POST /organizations/{id}/leave` | 任何成员退出自己所属的组织，提交 `{"confirm":true}`。唯一的所有者返回 `409 LAST_OWNER` |
@@ -218,7 +218,7 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `GET /members`、`PUT /members/{subject}`、`DELETE /members/{subject}` | 管理员和所有者管理本组织成员,只有所有者能增删改所有者。`subject` 是身份提供方的 `sub`。平台管理员可用 `?tenant=` 查看其他组织,并为没有所有者的组织指定第一位所有者。开启注册的实例不能用 `PUT` 直接加入新成员（`409 INVITE_REQUIRED`），只能修改已有成员的角色。移除成员时提交 `{"confirm":true,"revoke_keys":true}` 会同时吊销其创建或轮换的查询密钥；不吊销时，`remaining_keys` 返回仍然有效的数量。对方发出的邀请一并失效 |
 | `GET /alerts/events`、`POST /alerts/{id}/evaluate` | 查看当前租户的 firing、resolved、ok 事件，或手动评估一条启用规则。手动评估立即调用 Webhook，邮件由后台在 30 秒内发出；服务刚启动时，`below` 规则返回 `starting`。只在告警开始、过了冷却时间仍在告警、以及结束时产生事件；套餐不含告警时规则保留但不运行。`mail_status` 为邮件结果：`pending`、`sending`、`sent`、`failed`、`partial`（部分收件人未收到）、`limited` 或 `no_recipient`。Webhook 内容包含 `rule_name`、`metric`、`condition`、`service`、`query`、`threshold`、`window_minutes`、`state`、`value` 和 `occurred_at`。Webhook 使用 HMAC-SHA256 签名并在失败时重试，服务端不跟随重定向 |
 
-`type` 可用 `write`、`human_read` 或 `ai_read`。`services` 为空表示所有服务。只读密钥可指定固定起始时刻 `since` 或滚动天数 `since_days`，可设 `expires_at` 到期。浏览器专用写入令牌必须限定一个服务、1 到 10 个精确 `origins`，每分钟不超过 120 次。删除资源时提交 `{"confirm":true}`。
+`type` 可用 `write`、`human_read` 或 `ai_read`。`services` 为空表示所有服务。只读密钥可指定固定起始时刻 `since` 或滚动天数 `since_days`，可设 `expires_at` 到期。浏览器专用写入密钥必须限定一个服务、1 到 10 个精确 `origins`，每分钟不超过 120 次。删除资源时提交 `{"confirm":true}`。
 
 ### 保留期与按内容删除
 
@@ -251,6 +251,7 @@ JSON 错误包含 `code`、`message` 和 `hint`。MCP 工具错误在 `isError` 
 - **401 或 403**　核对凭据类型、服务范围、来源和登录状态；控制台写请求还要检查 CSRF。
 - **409**　刷新对象、重新预估影响或更换冲突的名称。
 - **413**　拆小批次，对单条超大事件在上游拆分或明确处理。
+- **401 后改为 429**　同一来源地址每分钟最多尝试 60 个无法识别的密钥，超出后新密钥返回 429，最近使用过的有效密钥不受影响。被拒绝的密钥 10 分钟内不再重新核对。
 - **429 或 503**　每个组织正在接收的请求正文合计最多 16 MiB，处理名额也按组织分配，超出时返回 `BUSY`。按 `Retry-After` 或退避策略重试瞬时错误，保持事件 ID 和幂等键稳定。
 - **504**　减小扫描范围再查。
 ### 账单导出

@@ -20,7 +20,7 @@
   <main id="main" class="prose"><h1 id="上传文件与历史回填">上传文件与历史回填</h1>
 <p>浏览器可上传 32 MiB 以内的 UTF-8 文本、NDJSON 或 JSON Lines 文件。更大的文件、gzip、Zstd、Parquet 和 S3 输入前缀可用 CLI。CLI 随 Cairn 安装包提供；使用托管服务时请将大文件分成多个，或用 <a href="connect-http.html">HTTP</a> 分批发送。导入前请确认事件日期、服务范围、留存期和可用空间。</p>
 <h2 id="导入小文件">导入小文件</h2>
-<ol><li>在 <strong>数据源</strong> 中选择 <strong>文件上传</strong>，设置服务名 <code>payments</code>，安全保存写入令牌。</li><li>将以下两行保存到本地的 <code>check.ndjson</code>。每行一个 JSON 对象。进入验证步骤，选择文件和 <strong>JSON 对象</strong>，点击 <strong>开始导入</strong>。</li><li>使用 CLI 时，将源地址和令牌注入 <code>CAIRN_URL</code> 和 <code>CAIRN_WRITE_TOKEN</code>。下方命令与浏览器上传任选一种即可。</li></ol>
+<ol><li>在 <strong>数据源</strong> 中选择 <strong>文件上传</strong>，设置服务名 <code>payments</code>，安全保存写入密钥。</li><li>将以下两行保存到本地的 <code>check.ndjson</code>。每行一个 JSON 对象。进入验证步骤，选择文件和 <strong>JSON 对象</strong>，点击 <strong>开始导入</strong>。</li><li>使用 CLI 时，将源地址和密钥注入 <code>CAIRN_URL</code> 和 <code>CAIRN_WRITE_TOKEN</code>。下方命令与浏览器上传任选一种即可。</li></ol>
 <div class="code"><div class="code__bar"><span>ndjson</span></div><pre tabindex="0" role="group" aria-label="ndjson 代码">{&quot;service&quot;:&quot;payments&quot;,&quot;message&quot;:&quot;checkout import check 1&quot;,&quot;trace_id&quot;:&quot;import-check&quot;}
 {&quot;service&quot;:&quot;payments&quot;,&quot;message&quot;:&quot;checkout import check 2&quot;,&quot;trace_id&quot;:&quot;import-check&quot;}</pre></div>
 <div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">./cairn upload -service payments -id payments-check-1 ./check.ndjson</pre></div>
