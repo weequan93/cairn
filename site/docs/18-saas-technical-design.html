@@ -77,6 +77,8 @@ org_close                             ✓</pre></div>
 <div class="table-wrap"><table class="table"><thead><tr><th>组件</th><th>做法</th></tr></thead><tbody><tr><td>计算</td><td>一台 EC2,容器运行 Cairn;前面用 ALB 终止 TLS,<code>trusted_proxies</code> 填 ALB 子网</td></tr><tr><td>本地数据</td><td>独立 EBS 卷;另一块卷放 WAL 副本;定时快照</td></tr><tr><td>归档</td><td>S3 桶:禁止公开访问、默认加密、只允许该实例访问</td></tr><tr><td>凭证</td><td>归档用实例角色临时凭证(<code>CAIRN_S3_CREDENTIALS=role</code>,已实现,尚未在真实 AWS 上验证)</td></tr><tr><td>邮件</td><td>Amazon SES 或 SendGrid,走 SMTP(已实现,尚未用真实账号发过)</td></tr><tr><td>监控</td><td><code>/metrics</code> 仅内网抓取;积压、写入失败、磁盘、5xx 告警</td></tr><tr><td>备份</td><td>目录库和归档定期备份,按月做一次恢复演练</td></tr><tr><td>出网</td><td>安全组限制出网,作为告警 Webhook 地址检查之外的第二道防线</td></tr></tbody></table></div>
 <p>写入先接收正文再占用处理名额(<code>writes.go</code>):正文内存每组织 16 MiB、全实例 192 MiB;有多个组织时,每个组织最多占一半处理名额。攻击者仍可用十几个组织一起占满接收内存,需要靠暂停组织处理。</p>
 <p>告警任务先读完规则再逐个组织并行评估(<code>alertRound</code>):目录库只有一个连接,遍历结果时再查询会死锁。慢的 Webhook 只拖慢自己的组织。</p>
+<p>全局维护锁只在修改目录时短暂持有。删除预估、规则样本和回测占用本组织的查询名额并固定文件(<code>pins</code>),不占维护锁;删除在扫描后才取锁,并重新核对文件。编译后的解析规则按原文缓存(<code>ruleCache</code>),编译时不占目录库连接。</p>
+<p>采集器文件(<code>downloads.go</code>)打包进可执行文件,由 <code>/console/downloads/</code> 免登录提供:采集主机没有控制台会话,文件中也没有机密。Syslog 接收器需在服务端配置,只对运营方组织显示。</p>
 <p>限制:只有一个写入节点;节点故障时靠恢复流程,可用性承诺以演练结果为准。查询槽位 2 个,容量上限需在开放注册前压测确定。容量不足时按组织分到多个实例。</p>
 <p>控制台内置手册免登录即可访问,因此只收录接入手册、API 与 MCP 和各接入场景页(<code>scripts/build_docs.py</code> 中的白名单,<code>manual_test.go</code> 检查);设计、运维和评审文档不进入可执行文件。官网 <code>site/docs</code> 仍生成全部文档,公开部署官网前需另行决定。</p><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/18-saas-technical-design.md</code> 生成。</p></main>
 </div>

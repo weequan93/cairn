@@ -95,6 +95,8 @@ type store struct {
 	hidden         map[string][]string
 	pins           sync.RWMutex
 	maintenanceMu  sync.Mutex
+	removing       sync.Map // tenant IDs with a deletion in progress
+	rules          ruleCache
 	root           string
 	lock, audit    *os.File
 	auditMu        sync.Mutex // replaces or writes audit.ndjson

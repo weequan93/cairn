@@ -280,9 +280,9 @@ func (a *application) recordAlert(tenant, ruleID string, now time.Time) (state s
 	} else if recovery > 0 && value <= recovery {
 		state = "resolved"
 	}
-	var previous string
+	var last, previous string
 	var at int64
-	if err := a.catalog.QueryRow(`SELECT state,occurred_at FROM alert_events WHERE tenant_id=? AND rule_id=? ORDER BY occurred_at DESC,id DESC LIMIT 1`, tenant, ruleID).Scan(&previous, &at); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err := a.catalog.QueryRow(`SELECT id,state,occurred_at FROM alert_events WHERE tenant_id=? AND rule_id=? ORDER BY occurred_at DESC,id DESC LIMIT 1`, tenant, ruleID).Scan(&last, &previous, &at); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", 0, "", err
 	}
 	switch {
@@ -293,7 +293,9 @@ func (a *application) recordAlert(tenant, ruleID string, now time.Time) (state s
 	case state == previous && now.Sub(time.UnixMilli(at)) < time.Duration(cooldown)*time.Minute:
 		return state, value, "", nil
 	}
-	event = "alert_event_" + digest(fmt.Sprintf("%s|%s|%s|%d", tenant, ruleID, state, now.Unix()/(int64(max(cooldown, 1))*60)))
+	// Named after the event it follows, so that two evaluators who both saw that
+	// one record a single successor, while a new incident is never a repeat.
+	event = "alert_event_" + digest(fmt.Sprintf("%s|%s|%s|%s", tenant, ruleID, state, last))
 	detail := fmt.Sprintf("%s=%d", metric, value)
 	result, err := a.catalog.Exec(`INSERT OR IGNORE INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES(?,?,?,?,?,?,?)`, event, tenant, ruleID, state, value, now.UnixMilli(), detail)
 	if err != nil {

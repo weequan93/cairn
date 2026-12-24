@@ -47,6 +47,10 @@ function reconnect(source,reload) {
     d.finish();revealKey(issued.secret,'请更新采集端密钥');await reload(true);
   });
 }
+// The archives the server offers; the other commands fetch theirs themselves.
+const packages={cloudwatch:'cairn-cloudwatch.zip',worker:'cairn-worker.tar.gz'};
+// Receiving syslog is set up on the server, which only its operator can do.
+const offered=()=>scenarios.filter(([id])=>id!=='syslog'||session.tenant_id==='tenant_default');
 function guideLink(id,label='接入指南'){
   if(!scenarios.some(([key])=>key===id))return '';
   return `<a class="btn btn--link btn--sm" data-guide href="/console/guide/connect-${id}.html" target="_blank" rel="noopener noreferrer" aria-label="${esc(label)} · ${esc(scenarioName(id))}（新窗口）">${esc(label)} ${ico('external')}</a>`;
@@ -57,20 +61,23 @@ function instructions(source,token) {
   const origin=session.public_url||location.origin;
   const quote=shellQuote;
   const env=`export CAIRN_URL=${quote(origin)}\nexport CAIRN_SERVICE='${service}'\nexport CAIRN_WRITE_TOKEN='${token}'`;
-  const notes='在解压后的 Cairn 项目根目录运行，将地址换成采集端可访问的 HTTPS 地址。';
+  const files=origin+'/console/downloads/';
+  const vector='curl -fsSL "$CAIRN_URL/console/downloads/cairn-vector.tar.gz" | tar -xz';
+  const notes='采集端需要能访问上面的 HTTPS 地址，命令会先下载采集配置到当前目录。';
   const headers=`  -H 'Authorization: Bearer ${token}' \\\n  -H 'Content-Type: application/x-ndjson'`;
   switch(scenario) {
-    case 'server':return ['Vector · Linux',`${env}\nexport CAIRN_LOG_PATH='/var/log/myapp/*.log'\nsudo --preserve-env=CAIRN_URL,CAIRN_SERVICE,CAIRN_WRITE_TOKEN,CAIRN_LOG_PATH ./deploy/vector/install.sh`,notes+' 请先替换日志路径。'];
-    case 'docker':return ['Docker Compose',`${env}\n# 请改为容器可访问的 HTTPS 地址\ndocker compose -f deploy/vector/compose.yaml up -d`,notes+' 容器无法使用宿主机的 127.0.0.1，请配置可达的 HTTPS 地址。请为要采集的容器添加 cairn.collect=true 标签。仅在受信任的主机上挂载 Docker 套接字。'];
-    case 'k8s':return ['Kubernetes · Helm',`kubectl create secret generic cairn-write --from-literal=token='${token}'\nhelm upgrade --install cairn-agent deploy/cairn-agent \\\n  --set-string endpoint=${quote(origin)} --set-string service='${service}' \\\n  --set-string existingSecret=cairn-write`,notes+' 集群需要可达的 HTTPS 地址。请先确认集群和命名空间，并给需要采集的 Pod 添加 cairn.collect=true 标签。'];
+    case 'server':return ['Vector · Linux',`${env}\nexport CAIRN_LOG_PATH='/var/log/myapp/*.log'\n${vector}\nsudo --preserve-env=CAIRN_URL,CAIRN_SERVICE,CAIRN_WRITE_TOKEN,CAIRN_LOG_PATH ./cairn-vector/install.sh`,notes+' 请先替换日志路径，在带 systemd 的 Linux 主机运行。'];
+    case 'docker':return ['Docker Compose',`${env}\n${vector}\ndocker compose -f cairn-vector/compose.yaml up -d`,notes+' 容器不能使用宿主机的 127.0.0.1。请为要采集的容器添加 cairn.collect=true 标签。仅在受信任的主机上挂载 Docker 套接字。'];
+    case 'k8s':return ['Kubernetes · Helm',`kubectl create secret generic cairn-write --from-literal=token='${token}'\nhelm upgrade --install cairn-agent ${quote(files+'cairn-agent.tgz')} \\\n  --set-string endpoint=${quote(origin)} --set-string service='${service}' \\\n  --set-string existingSecret=cairn-write`,'集群需要能访问上面的 HTTPS 地址，Helm 会直接从这里下载 Chart。请先确认集群和命名空间，并给需要采集的 Pod 添加 cairn.collect=true 标签。'];
     case 'otel':return ['OpenTelemetry · 环境变量',`export OTEL_SERVICE_NAME='${service}'\nexport OTEL_LOGS_EXPORTER=otlp\nexport OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=http/protobuf\nexport OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=${quote(origin+'/v1/logs')}\nexport OTEL_EXPORTER_OTLP_LOGS_HEADERS='Authorization=Bearer%20${token}'`,'配置支持 OTLP 的应用进程，在加载环境变量后重新启动应用并输出一条日志。'];
     case 'loki':return ['Loki · clients',`clients:\n  - url: ${JSON.stringify(origin+'/loki/api/v1/push')}\n    bearer_token: "${token}"\n    external_labels:\n      service: "${service}"`,'使用 Loki push 地址与 Bearer 认证。Fluent Bit 可通过 HTTP 输出发送 JSON Lines 到 /ingest/ndjson。'];
     case 'bulk':return ['Bulk · curl',`curl -fsS -X POST ${quote(origin+'/_bulk')} \\\n${headers} \\\n  --data-binary @- <<'EOF'\n{"create":{}}\n${example(service)}\nEOF`,'批量写入时，每条日志前需有一行 create 或 index 操作。'];
     case 'syslog':return ['Cairn · 环境变量',`export CAIRN_SYSLOG_TOKEN='${token}'\nexport CAIRN_SYSLOG_TCP=5514`,'在服务端配置并重启 Cairn，向 TCP 5514 发送 Syslog。对外监听时请配置 syslog_peers 并使用 TLS。'];
-    case 'cloudwatch':return ['AWS Lambda · 运行环境',`CAIRN_URL=${origin}\nCAIRN_SERVICE=${service}\nCAIRN_WRITE_TOKEN=${token}`,'将 deploy/cloud/aws.mjs 和 forward.mjs 一起部署为 Lambda 的 aws.handler。使用可达的 HTTPS 地址，保护令牌，并给业务日志组添加订阅。不要订阅转发函数自己的日志。'];
-    case 'worker':return ['Cloudflare Tail Worker · 变量和机密',`CAIRN_URL=${origin}\nCAIRN_SERVICE=${service}\nCAIRN_WRITE_TOKEN=${token}`,'将 deploy/cloud/cloudflare.mjs 和 forward.mjs 部署为 Tail Worker。使用 HTTPS 地址，把写入令牌存为机密，并在业务 Worker 中配置 tail_consumers。'];
-    case 'browser':return ['浏览器 SDK · JavaScript',`import {createLogger} from '@cairn/browser';\nconst log = createLogger({\n  endpoint: ${JSON.stringify(origin)},\n  token: '${token}',\n  service: '${service}'\n});\nlog.log('Hello from the browser');\nawait log.flush();`,`在网页项目本地安装 sdk/browser。请从 ${source.origin} 执行代码，只使用此浏览器令牌。网页访客可以看到令牌，该令牌仅可向指定服务写入。`];
-    case 'file':return ['Cairn CLI',`${env}\n./cairn upload -service "$CAIRN_SERVICE" ./logs.ndjson`,'下一步可在本机浏览器直接上传。大文件、压缩文件和 Parquet 请使用 CLI。可将文件路径替换为 s3://桶名/导入前缀/ 并加 -dry-run 预估导入量。'];
+    case 'cloudwatch':return ['AWS Lambda · 运行环境',`CAIRN_URL=${origin}\nCAIRN_SERVICE=${service}\nCAIRN_WRITE_TOKEN=${token}`,'下载部署包并原样上传到 Node.js 运行时的 Lambda 函数，入口填写 aws.handler，再配置下面的环境变量。请保护令牌，并给业务日志组添加订阅。不要订阅转发函数自己的日志。'];
+    case 'worker':return ['Cloudflare Tail Worker · 变量和机密',`CAIRN_URL=${origin}\nCAIRN_SERVICE=${service}\nCAIRN_WRITE_TOKEN=${token}`,'下载并解压，以 cloudflare.mjs 为入口部署为 Tail Worker，forward.mjs 放在同一目录。把写入令牌存为机密，并在业务 Worker 中配置 tail_consumers。'];
+    case 'browser':return ['浏览器 SDK · JavaScript',`import {createLogger} from '@cairn/browser';\nconst log = createLogger({\n  endpoint: ${JSON.stringify(origin)},\n  token: '${token}',\n  service: '${service}'\n});\nlog.log('Hello from the browser');\nawait log.flush();`,`先在网页项目中运行 npm install ${files}cairn-browser.tgz 安装 SDK，再加入下面的代码。请从 ${source.origin} 执行代码，只使用此浏览器令牌。网页访客可以看到令牌，该令牌仅可向指定服务写入。`];
+    case 'file':if(session.tenant_id!=='tenant_default')return ['NDJSON · 示例文件',example(service),'下一步在此浏览器选择文件上传，支持 32 MiB 以内的 NDJSON 或文本。更大的文件请分成多个，或用 HTTP 方式分批发送。'];
+      return ['Cairn CLI',`${env}\n./cairn upload -service "$CAIRN_SERVICE" ./logs.ndjson`,'下一步可在本机浏览器直接上传。大文件、压缩文件和 Parquet 请使用随 Cairn 安装包提供的 CLI。可将文件路径替换为 s3://桶名/导入前缀/ 并加 -dry-run 预估导入量。'];
     default:return ['HTTP NDJSON · curl',`curl -fsS ${quote(origin+'/ingest/ndjson')} \\\n${headers} \\\n  --data-binary '${example(service)}'`,'在终端执行下面的命令，或在下一步从此浏览器发送测试日志。'];
   }
 }
@@ -119,7 +126,7 @@ function wizard(reload){
     $('input,button[aria-pressed=true],button',pane)?.focus({preventScroll:true});
   }
   function choose(){
-    step(0,`<div class="scenario-grid">${scenarios.map(([id,icon,title,hint])=>`<button class="scenario" data-id="${id}" aria-pressed="${scenario===id}"><strong>${ico(icon)}${title}</strong><span>${hint}</span></button>`).join('')}</div>
+    step(0,`<div class="scenario-grid">${offered().map(([id,icon,title,hint])=>`<button class="scenario" data-id="${id}" aria-pressed="${scenario===id}"><strong>${ico(icon)}${title}</strong><span>${hint}</span></button>`).join('')}</div>
     <div class="modal__foot"><span id="scenario-help">${guideLink(scenario)}</span><button data-close class="btn btn--ghost">取消</button><button class="btn btn--primary" id="next">下一步 ${ico('arrow')}</button></div>`);
     $$('.scenario',d).forEach(b=>b.onclick=()=>{
       scenario=b.dataset.id;
@@ -156,13 +163,13 @@ function wizard(reload){
   function command(){
     const [label,code,note]=instructions(source,token);
     step(2,`${info('此命令包含一次性写入密钥。请私下保存，离开本步骤后只能轮换密钥。',true)}
-     <div class="flow"><small>${esc(note)}</small><div>${guideLink(scenario,'查看配置和排查步骤')}</div></div>${codeBlock(label,code)}
+     <div class="flow"><small>${esc(note)}</small><div>${packages[scenario]?`<a class="btn btn--secondary btn--sm" href="/console/downloads/${packages[scenario]}" download>下载 ${packages[scenario]}</a>`:''}${guideLink(scenario,'查看配置和排查步骤')}</div></div>${codeBlock(label,code)}
      <div class="actions-row"><button class="btn btn--link" id="copy-token">${ico('copy')}仅复制密钥</button><button class="btn btn--link" id="copy-prompt">复制给 AI 的接入说明</button></div>
      <label class="check-row"><input type="checkbox">我已将写入密钥保存到安全的位置</label>
      <div class="modal__foot"><button id="verify" class="btn btn--primary" disabled>验证接入 ${ico('arrow')}</button></div>`);
     bindCopy(d);
     $('#copy-token',d).onclick=e=>copyText(token,e.currentTarget);
-    $('#copy-prompt',d).onclick=e=>copyText(`请用 ${scenarioName(scenario)} 将服务 ${source.service} 的日志发送到 ${session.public_url||location.origin}。请查阅 Cairn 包内 docs/connect-${scenario}.md。${scenario==='browser'?'只在 '+source.origin+' 使用浏览器专用令牌。':'从环境变量 CAIRN_WRITE_TOKEN 读取写入密钥。'}禁止打印密钥。核对采集范围和目标环境，配置适用的缓冲与重试，先从实际来源发送一条带 test 标记的日志并确认接收。`,e.currentTarget);
+    $('#copy-prompt',d).onclick=e=>copyText(`请用 ${scenarioName(scenario)} 将服务 ${source.service} 的日志发送到 ${session.public_url||location.origin}。请查阅 ${session.public_url||location.origin}/console/guide/connect-${scenario}.html。${scenario==='browser'?'只在 '+source.origin+' 使用浏览器专用令牌。':'从环境变量 CAIRN_WRITE_TOKEN 读取写入密钥。'}禁止打印密钥。核对采集范围和目标环境，配置适用的缓冲与重试，先从实际来源发送一条带 test 标记的日志并确认接收。`,e.currentTarget);
     const verify=$('#verify',d);
     $('input',pane).onchange=e=>{verify.disabled=!e.target.checked;};
     verify.onclick=()=>{if($('input',pane).checked){lock(d,false);wait();}};

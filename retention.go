@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"database/sql"
 	"encoding/json"
@@ -200,7 +201,9 @@ func (a *application) putRetention(_ http.ResponseWriter, r *http.Request) (any,
 		}
 	}
 	cfg := retention{Default: *in.Default, Overrides: in.Overrides}
-	if !a.maintenanceMu.TryLock() {
+	wait, stop := context.WithTimeout(r.Context(), 10*time.Second)
+	defer stop()
+	if !a.lockMaintenance(wait) {
 		return nil, busyMaintenance()
 	}
 	defer a.maintenanceMu.Unlock()

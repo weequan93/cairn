@@ -20,7 +20,7 @@
   <main id="main" class="prose"><h1 id="浏览器-sdk">浏览器 SDK</h1>
 <p>只在 HTTPS 页面或本地回环测试页上使用浏览器专用写入令牌。网页访客可以读到它。请为前端单独分配服务、限制来源与速率，并只发送经过筛选的字段。普通后端写入令牌、AI 只读密钥和管理密码不能放到网页上。</p>
 <h2 id="初始化">初始化</h2>
-<ol><li>在 <strong>数据源</strong> 中选择 <strong>浏览器 SDK</strong>。填入实际网页的来源，例如 <code>https://shop.example.com</code>。协议、主机和端口必须匹配，省略页面路径。</li><li>在前端项目执行 <code>npm install /absolute/path/to/cairn/sdk/browser</code>，将路径替换成解压目录。使用支持 ES 模块的构建工具。</li><li>将向导生成的浏览器令牌交给下方的 <code>browserWriteKey</code>，将服务和地址换成实际值。网页内容安全策略需要允许连接该 Cairn 源。</li></ol>
+<ol><li>在 <strong>数据源</strong> 中选择 <strong>浏览器 SDK</strong>。填入实际网页的来源，例如 <code>https://shop.example.com</code>。协议、主机和端口必须匹配，省略页面路径。</li><li>在前端项目执行 <code>npm install https://logs.example.com/console/downloads/cairn-browser.tgz</code>，将域名换成你的 Cairn 地址。使用支持 ES 模块的构建工具。</li><li>将向导生成的浏览器令牌交给下方的 <code>browserWriteKey</code>，将服务和地址换成实际值。网页内容安全策略需要允许连接该 Cairn 源。</li></ol>
 <div class="code"><div class="code__bar"><span>js</span></div><pre tabindex="0" role="group" aria-label="js 代码">import { createLogger } from &#x27;@cairn/browser&#x27;;
 const logger = createLogger({
   endpoint: &#x27;https://logs.example.com&#x27;,

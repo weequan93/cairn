@@ -42,24 +42,27 @@ curl -fsS &quot;$CAIRN_URL/ingest/ndjson&quot; \
 <h2 id="服务器文件与-docker">服务器文件与 Docker</h2>
 <p>项目使用 <a href="https://github.com/vectordotdev/vector/releases/tag/v0.63.0">Vector 0.63.0</a>。文件采集从头读取新文件，合并缩进堆栈、异常原因和 Python 回溯。将 <code>service</code> 和 <code>log_id</code> 写入记录后，经 gzip 以 NDJSON 发到 Cairn。每批最多 500 条或约 1 MiB，批次等待上限为 0.5 秒。文件扫描、多行合并和网络另需时间。</p>
 <div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">export CAIRN_LOG_PATH=&#x27;/var/log/myapp/*.log&#x27;
+curl -fsSL &quot;$CAIRN_URL/console/downloads/cairn-vector.tar.gz&quot; | tar -xz
 # 只输出配置，目标必须是新的绝对路径
-bash deploy/vector/install.sh --render &quot;$PWD/collector-preview&quot;
+bash cairn-vector/install.sh --render &quot;$PWD/collector-preview&quot;
 # 在确认过的 Linux systemd 主机安装并启用服务
 sudo --preserve-env=CAIRN_URL,CAIRN_SERVICE,CAIRN_WRITE_TOKEN,CAIRN_LOG_PATH \
-  bash deploy/vector/install.sh</pre></div>
+  bash cairn-vector/install.sh</pre></div>
 <p>安装脚本支持 Linux AMD64 和 ARM64，会检查写入权限、下载固定版本、校验 SHA-256、创建专用系统账号并启用 <code>cairn-vector.service</code>。确保该账号有日志文件的读取权和父目录的遍历权。令牌文件位于 <code>/etc/cairn-vector/secrets/cairn_token</code>。轮换后更新文件并重启采集器。单独渲染的配置不包含密钥。参阅 <a href="https://vector.dev/docs/reference/configuration/sources/file/">Vector 文件输入</a>、<a href="https://vector.dev/docs/reference/configuration/sinks/http/">HTTP 输出</a>和<a href="https://vector.dev/docs/reference/configuration/secrets/">密钥目录</a>。</p>
 <p><strong>交付与重放</strong>　<a href="https://vector.dev/docs/reference/configuration/sources/file/">文件输入</a>开启下游确认，检查点在本机持久化。保留源文件及检查点，连接恢复或进程重启后即可重读未确认部分。文件事件按服务、主机、路径、行起始偏移和消息内容计算 SHA-256 标识。相同内容出现在不同偏移时仍是不同记录。同一主机在同一路径截断重写相同内容，若偏移也相同，可能在去重窗口内被当成重试。请使用带时间或序号的唯一文件名，保留尚未确认的文件，避免就地截断。</p>
 <p><a href="https://vector.dev/docs/reference/configuration/sources/docker_logs/">Docker logs</a> 和 <a href="https://vector.dev/docs/reference/configuration/sources/kubernetes_logs/">Kubernetes logs</a> 采用尽力交付，源端不支持端到端确认。每个事件生成随机 ID，HTTP 重试沿用。容器停机、日志轮转、磁盘故障或进程被杀都可能丢失或重复记录。需要逐批核对回执时，使用受控文件导入或直接接入，并保留可重放的上游副本。</p>
 <p><strong>缓冲选择</strong>　默认 HTTP 输出使用 256 条事件的内存队列，队列满时等待，网络错误自动重试。进程退出后内存内容会丢失。需要独立的<a href="https://vector.dev/docs/architecture/buffering-model/">磁盘队列</a>时，在运行安装脚本或 Compose 前设置 <code>CAIRN_VECTOR_BUFFER=disk</code>，使用 sudo 时将此变量加入保留列表。Helm 使用 <code>--set bufferType=disk</code>。队列默认 512 MiB，需使用持久卷并监控剩余空间。在本机 Docker Desktop 的低流量测试中，曾观察到单条记录在 Vector 磁盘队列中等待超过 25 秒。请先测试现场流量，低频接入建议使用默认模式。切换缓冲类型前停写并排空队列。详见<a href="11-evaluation.html">验收记录</a>。</p>
 <p>容器采集只接收带 <code>cairn.collect=true</code> 标签的容器。先给应用容器加该标签，再把 <code>CAIRN_URL</code> 设置为采集容器可达的 HTTPS 源地址。容器中的回环地址指向容器自己。</p>
-<div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">docker compose -f deploy/vector/compose.yaml up -d
-docker compose -f deploy/vector/compose.yaml logs --tail 30</pre></div>
+<div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">curl -fsSL &quot;$CAIRN_URL/console/downloads/cairn-vector.tar.gz&quot; | tar -xz
+docker compose -f cairn-vector/compose.yaml up -d
+docker compose -f cairn-vector/compose.yaml logs --tail 30</pre></div>
 <p>Docker 采集要访问 Docker 套接字，挂载只读也不能限制其 API 权限。仅在受控机器上运行。令牌通过 Compose secret 提供。不要采集 Cairn 或采集器自身的输出。因网络隔离采用明文的本地实验需要显式设置 <code>CAIRN_ALLOW_HTTP=true</code>。更多运行方式见 <a href="https://vector.dev/docs/setup/installation/platforms/docker/">Vector Docker 指南</a>。</p>
 <h2 id="kubernetes">Kubernetes</h2>
-<p><code>deploy/cairn-agent</code> 是采集端 Helm Chart。部署为 Linux 节点上的 Vector DaemonSet，读取 Pod 日志，默认筛选 <code>cairn.collect=true</code>。令牌来自已存在的 Secret，默认键名 <code>token</code>。先核对集群上下文、命名空间、RBAC、主机日志挂载和缓冲目录。</p>
+<p><code>cairn-agent.tgz</code> 是采集端 Helm Chart，由 Cairn 服务器提供下载。部署为 Linux 节点上的 Vector DaemonSet，读取 Pod 日志，默认筛选 <code>cairn.collect=true</code>。令牌来自已存在的 Secret，默认键名 <code>token</code>。先核对集群上下文、命名空间、RBAC、主机日志挂载和缓冲目录。</p>
 <div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码"># 先把单独的写入令牌放在受限文件 /run/secrets/cairn-write，文件末尾不加换行
 kubectl -n observability create secret generic cairn-write --from-file=token=/run/secrets/cairn-write
-helm template cairn-agent deploy/cairn-agent -n observability \
+curl -fsSLO https://logs.example.com/console/downloads/cairn-agent.tgz
+helm template cairn-agent cairn-agent.tgz -n observability \
   --set-string endpoint=https://logs.example.com \
   --set-string service=payments --set-string existingSecret=cairn-write</pre></div>
 <p>先检查渲染结果，再将 <code>helm template</code> 换成 <code>helm upgrade --install</code> 发布到选定的命名空间。一个发布实例使用一个绑定服务的密钥。多组服务分别设置 <code>service</code> 和互斥的 <code>podSelector</code>。采集字段和选择器见 <a href="https://vector.dev/docs/reference/configuration/sources/kubernetes_logs/">Vector Kubernetes Logs</a>。</p>
@@ -142,7 +145,7 @@ main().catch(error =&gt; { console.error(error); process.exitCode = 1; });</pre>
 }</pre></div>
 <h2 id="浏览器">浏览器</h2>
 <p>在添加数据源向导选择浏览器，填写实际网页的源地址，如 <code>https://shop.example.com</code>。单独为网页分配服务与以 <code>cairn_b_</code> 开头的令牌。可在密钥页面配置 1 至 10 个精确来源，每个令牌最多 120 次请求每分钟。浏览器令牌只可写入一个服务，支持 <code>/v1/logs</code> 和 <code>/ingest/ndjson</code>，请求不得压缩，大小上限为 128 KiB。来源限制不能证明发件人身份，页面中包含的令牌对访问者可见。</p>
-<p>在前端项目运行 <code>npm install /absolute/path/to/cairn/sdk/browser</code>。仅使用已允许的源地址，明确挑选要上传的字段。不要直接上传请求头、会话凭证或表单内容。客户端若返回 <code>false</code>，说明日志过大、队列已满或已关闭。</p>
+<p>在前端项目运行 <code>npm install https://logs.example.com/console/downloads/cairn-browser.tgz</code>。仅使用已允许的源地址，明确挑选要上传的字段。不要直接上传请求头、会话凭证或表单内容。客户端若返回 <code>false</code>，说明日志过大、队列已满或已关闭。</p>
 <div class="code"><div class="code__bar"><span>js</span></div><pre tabindex="0" role="group" aria-label="js 代码">import { createLogger } from &#x27;@cairn/browser&#x27;;
 const log = createLogger({
   endpoint: &#x27;https://logs.example.com&#x27;,
@@ -164,7 +167,7 @@ await log.flush();</pre></div>
 <p>需要按新规则分析旧日志时，在 <strong>解析规则 → 版本历史</strong> 选择版本和时间窗，先预览，再按需导出 NDJSON。导出使用已保存的消息，遵守已登记的删除范围。它保留原日志和当前启用的规则版本。管理员应按原始日志的权限保管导出文件。</p>
 <h2 id="云日志转发">云日志转发</h2>
 <p>两套模板只接受部署者指定的 <code>CAIRN_URL</code>、<code>CAIRN_SERVICE</code> 与 <code>CAIRN_WRITE_TOKEN</code>，在云平台将令牌作为机密保存。使用平台能访问的 HTTPS 源地址。处理非成功响应，监控函数执行失败和重试。不要把转发器自身日志再次接回同一个转发器。</p>
-<ul><li><strong>AWS CloudWatch Logs</strong> 将 <code>deploy/cloud/aws.mjs</code> 与 <code>forward.mjs</code> 放在同一部署包的根目录，使用具备原生 fetch 和 Web Crypto 的 Node.js 运行时，入口 <code>aws.handler</code>。配置允许日志组调用的权限和<a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters.html">订阅过滤器</a>。转发器解码 gzip 数据，处理控制消息，根据来源及事件 ID 生成日志 ID。</li><li><strong>Cloudflare Workers</strong> 使用 <code>deploy/cloud/cloudflare.mjs</code> 与 <code>forward.mjs</code>，部署为 <a href="https://developers.cloudflare.com/workers/observability/logs/tail-workers/">Tail Worker</a>，在生产者上声明 <code>tail_consumers</code>。接收<a href="https://developers.cloudflare.com/workers/runtime-apis/handlers/tail/">日志和异常</a>，不复制请求体、地址或 Cookie。优先使用请求关联 ID，缺失时根据调用时间和内容计算标识。缺少两者时无法保证跨调用重试去重。</li></ul>
+<ul><li><strong>AWS CloudWatch Logs</strong> 下载 <code>/console/downloads/cairn-cloudwatch.zip</code>，原样作为部署包上传，使用具备原生 fetch 和 Web Crypto 的 Node.js 运行时，入口 <code>aws.handler</code>。配置允许日志组调用的权限和<a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters.html">订阅过滤器</a>。转发器解码 gzip 数据，处理控制消息，根据来源及事件 ID 生成日志 ID。</li><li><strong>Cloudflare Workers</strong> 下载 <code>/console/downloads/cairn-worker.tar.gz</code>，其中 <code>cloudflare.mjs</code> 为入口，与 <code>forward.mjs</code> 一起部署为 <a href="https://developers.cloudflare.com/workers/observability/logs/tail-workers/">Tail Worker</a>，在生产者上声明 <code>tail_consumers</code>。接收<a href="https://developers.cloudflare.com/workers/runtime-apis/handlers/tail/">日志和异常</a>，不复制请求体、地址或 Cookie。优先使用请求关联 ID，缺失时根据调用时间和内容计算标识。缺少两者时无法保证跨调用重试去重。</li></ul>
 <h2 id="grafana-explore">Grafana Explore</h2>
 <p>仓库的 <code>deploy/grafana/cairn-logs-datasource</code> 是自托管 Grafana 13.2 及以上版本的前端数据源。它使用 <a href="https://grafana.com/developers/plugin-tools/how-to-guides/data-source-plugins/add-authentication-for-data-source-plugins">Grafana 的服务器代理与机密配置</a>。查询继承仪表盘或 Explore 时间窗，以及 Cairn 只读密钥的服务范围、脱敏和限额。</p>
 <ol><li>审查代码，将整个插件目录放入自托管 Grafana 的插件目录。仓库里的插件尚未签名。隔离测试环境只放行 <code>cairn-logs-datasource</code> 这一个 ID，例如 <code>GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS=cairn-logs-datasource</code>，然后重启 Grafana。正式分发请按 <a href="https://grafana.com/docs/grafana/latest/administration/plugin-management/plugin-sign/">Grafana 签名要求</a> 处理。</li><li>在 Connections 中新建 <strong>Cairn Logs</strong>，填写 Grafana 服务器能访问的 HTTPS 源地址与专用 AI 只读密钥，选择 <strong>Save &amp; test</strong>。只有受信任的管理人员可以编辑连接地址。根据 Grafana 用户实际所需的数据范围划分数据源。</li><li>在 Explore 选择该数据源，设置时间，执行默认查询。包含 <code>timestamp</code> 和 <code>message</code> 或 <code>msg_preview</code> 的结果按日志展示，聚合结果按表格展示。Ctrl 或 ⌘ 加 Enter 可执行查询。此插件只提供查询功能。</li></ol><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/10-collectors.md</code> 生成。</p></main>

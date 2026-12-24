@@ -1,12 +1,12 @@
 # Docker 容器日志
 
-使用随包的 Compose 配置，从明确选择的容器采集标准输出与错误输出。需要受控的 Docker 主机、Compose、持久卷和容器可访问的 Cairn HTTPS 地址。此配置挂载 Docker 套接字，请事先审核访问权限。
+使用 Cairn 提供的 Compose 配置，从明确选择的容器采集标准输出与错误输出。需要受控的 Docker 主机、Compose、持久卷和容器可访问的 Cairn HTTPS 地址。此配置挂载 Docker 套接字，请事先审核访问权限。
 
 ## 配置采集
 
 1. 在 **数据源** 中选择 **Docker**。令牌绑定到一个服务。向环境注入 `CAIRN_URL`、`CAIRN_SERVICE` 和 `CAIRN_WRITE_TOKEN`，保留写入令牌的私密性。
 2. 在要采集的应用服务下加入下面的标签并使它在运行中的应用容器上生效。不要给 Cairn 或 Vector 自身加采集标签。
-3. 在 Cairn 解压目录启动采集器。Compose 会将令牌作为 secret 提供给容器。
+3. 下载采集配置并启动采集器。Compose 会将令牌作为 secret 提供给容器。
 
 ```yaml
 labels:
@@ -14,8 +14,9 @@ labels:
 ```
 
 ```sh
-docker compose -f deploy/vector/compose.yaml up -d
-docker compose -f deploy/vector/compose.yaml ps
+curl -fsSL "$CAIRN_URL/console/downloads/cairn-vector.tar.gz" | tar -xz
+docker compose -f cairn-vector/compose.yaml up -d
+docker compose -f cairn-vector/compose.yaml ps
 docker ps --filter label=cairn.collect=true
 ```
 
@@ -24,7 +25,7 @@ docker ps --filter label=cairn.collect=true
 让带标签的应用向标准输出写入 `checkout docker check`。在 **日志** 按绑定服务搜索该消息并核对容器信息。查看采集器的最近输出。
 
 ```sh
-docker compose -f deploy/vector/compose.yaml logs --tail 30 vector
+docker compose -f cairn-vector/compose.yaml logs --tail 30 vector
 ```
 
 ## 排查

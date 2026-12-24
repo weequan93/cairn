@@ -1,18 +1,19 @@
 # Linux 文件采集
 
-应用将日志写入本地文件时，可用随包提供的 Vector 配置采集。需要带 systemd 的 Linux AMD64 或 ARM64 主机、可读取的日志目录、持久化磁盘和访问下载站点及 Cairn 的网络。
+应用将日志写入本地文件时，可用 Cairn 提供的 Vector 配置采集。需要带 systemd 的 Linux AMD64 或 ARM64 主机、可读取的日志目录、持久化磁盘和访问下载站点及 Cairn 的网络。
 
 ## 安装前检查
 
 1. 在 **数据源** 中选择 **服务器**。确认 Service，只给该服务分配令牌。保存向导生成的 `CAIRN_URL`、`CAIRN_SERVICE` 和 `CAIRN_WRITE_TOKEN` 到受保护的环境。
-2. 在解压目录设置实际的绝对路径。新文件从头读取，先选一个小的测试目录，避免意外导入历史数据。
-3. 使用下列第一条脚本命令渲染配置，核对路径和目标地址。确认后再执行安装命令，它会创建专用账号，更新配置并启动系统服务。
+2. 下载采集配置，设置日志的绝对路径。新文件从头读取，先选一个小的测试目录，避免意外导入历史数据。
+3. 先用 `--render` 渲染配置，核对路径和目标地址。确认后再执行安装命令，它会创建专用账号，更新配置并启动系统服务。
 
 ```sh
 export CAIRN_LOG_PATH='/var/log/myapp/*.log'
-bash deploy/vector/install.sh --render "$PWD/collector-preview"
+curl -fsSL "$CAIRN_URL/console/downloads/cairn-vector.tar.gz" | tar -xz
+bash cairn-vector/install.sh --render "$PWD/collector-preview"
 sudo --preserve-env=CAIRN_URL,CAIRN_SERVICE,CAIRN_WRITE_TOKEN,CAIRN_LOG_PATH \
-  bash deploy/vector/install.sh
+  bash cairn-vector/install.sh
 ```
 
 ## 验证

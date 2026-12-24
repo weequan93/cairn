@@ -43,11 +43,12 @@ curl -fsS "$CAIRN_URL/ingest/ndjson" \
 
 ```sh
 export CAIRN_LOG_PATH='/var/log/myapp/*.log'
+curl -fsSL "$CAIRN_URL/console/downloads/cairn-vector.tar.gz" | tar -xz
 # 只输出配置，目标必须是新的绝对路径
-bash deploy/vector/install.sh --render "$PWD/collector-preview"
+bash cairn-vector/install.sh --render "$PWD/collector-preview"
 # 在确认过的 Linux systemd 主机安装并启用服务
 sudo --preserve-env=CAIRN_URL,CAIRN_SERVICE,CAIRN_WRITE_TOKEN,CAIRN_LOG_PATH \
-  bash deploy/vector/install.sh
+  bash cairn-vector/install.sh
 ```
 
 安装脚本支持 Linux AMD64 和 ARM64，会检查写入权限、下载固定版本、校验 SHA-256、创建专用系统账号并启用 `cairn-vector.service`。确保该账号有日志文件的读取权和父目录的遍历权。令牌文件位于 `/etc/cairn-vector/secrets/cairn_token`。轮换后更新文件并重启采集器。单独渲染的配置不包含密钥。参阅 [Vector 文件输入](https://vector.dev/docs/reference/configuration/sources/file/)、[HTTP 输出](https://vector.dev/docs/reference/configuration/sinks/http/)和[密钥目录](https://vector.dev/docs/reference/configuration/secrets/)。
@@ -61,20 +62,22 @@ sudo --preserve-env=CAIRN_URL,CAIRN_SERVICE,CAIRN_WRITE_TOKEN,CAIRN_LOG_PATH \
 容器采集只接收带 `cairn.collect=true` 标签的容器。先给应用容器加该标签，再把 `CAIRN_URL` 设置为采集容器可达的 HTTPS 源地址。容器中的回环地址指向容器自己。
 
 ```sh
-docker compose -f deploy/vector/compose.yaml up -d
-docker compose -f deploy/vector/compose.yaml logs --tail 30
+curl -fsSL "$CAIRN_URL/console/downloads/cairn-vector.tar.gz" | tar -xz
+docker compose -f cairn-vector/compose.yaml up -d
+docker compose -f cairn-vector/compose.yaml logs --tail 30
 ```
 
 Docker 采集要访问 Docker 套接字，挂载只读也不能限制其 API 权限。仅在受控机器上运行。令牌通过 Compose secret 提供。不要采集 Cairn 或采集器自身的输出。因网络隔离采用明文的本地实验需要显式设置 `CAIRN_ALLOW_HTTP=true`。更多运行方式见 [Vector Docker 指南](https://vector.dev/docs/setup/installation/platforms/docker/)。
 
 ## Kubernetes
 
-`deploy/cairn-agent` 是采集端 Helm Chart。部署为 Linux 节点上的 Vector DaemonSet，读取 Pod 日志，默认筛选 `cairn.collect=true`。令牌来自已存在的 Secret，默认键名 `token`。先核对集群上下文、命名空间、RBAC、主机日志挂载和缓冲目录。
+`cairn-agent.tgz` 是采集端 Helm Chart，由 Cairn 服务器提供下载。部署为 Linux 节点上的 Vector DaemonSet，读取 Pod 日志，默认筛选 `cairn.collect=true`。令牌来自已存在的 Secret，默认键名 `token`。先核对集群上下文、命名空间、RBAC、主机日志挂载和缓冲目录。
 
 ```sh
 # 先把单独的写入令牌放在受限文件 /run/secrets/cairn-write，文件末尾不加换行
 kubectl -n observability create secret generic cairn-write --from-file=token=/run/secrets/cairn-write
-helm template cairn-agent deploy/cairn-agent -n observability \
+curl -fsSLO https://logs.example.com/console/downloads/cairn-agent.tgz
+helm template cairn-agent cairn-agent.tgz -n observability \
   --set-string endpoint=https://logs.example.com \
   --set-string service=payments --set-string existingSecret=cairn-write
 ```
@@ -202,7 +205,7 @@ try (var client = new dev.cairn.Cairn("payments")) {
 
 在添加数据源向导选择浏览器，填写实际网页的源地址，如 `https://shop.example.com`。单独为网页分配服务与以 `cairn_b_` 开头的令牌。可在密钥页面配置 1 至 10 个精确来源，每个令牌最多 120 次请求每分钟。浏览器令牌只可写入一个服务，支持 `/v1/logs` 和 `/ingest/ndjson`，请求不得压缩，大小上限为 128 KiB。来源限制不能证明发件人身份，页面中包含的令牌对访问者可见。
 
-在前端项目运行 `npm install /absolute/path/to/cairn/sdk/browser`。仅使用已允许的源地址，明确挑选要上传的字段。不要直接上传请求头、会话凭证或表单内容。客户端若返回 `false`，说明日志过大、队列已满或已关闭。
+在前端项目运行 `npm install https://logs.example.com/console/downloads/cairn-browser.tgz`。仅使用已允许的源地址，明确挑选要上传的字段。不要直接上传请求头、会话凭证或表单内容。客户端若返回 `false`，说明日志过大、队列已满或已关闭。
 
 ```js
 import { createLogger } from '@cairn/browser';
@@ -238,8 +241,8 @@ await log.flush();
 
 两套模板只接受部署者指定的 `CAIRN_URL`、`CAIRN_SERVICE` 与 `CAIRN_WRITE_TOKEN`，在云平台将令牌作为机密保存。使用平台能访问的 HTTPS 源地址。处理非成功响应，监控函数执行失败和重试。不要把转发器自身日志再次接回同一个转发器。
 
-- **AWS CloudWatch Logs** 将 `deploy/cloud/aws.mjs` 与 `forward.mjs` 放在同一部署包的根目录，使用具备原生 fetch 和 Web Crypto 的 Node.js 运行时，入口 `aws.handler`。配置允许日志组调用的权限和[订阅过滤器](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters.html)。转发器解码 gzip 数据，处理控制消息，根据来源及事件 ID 生成日志 ID。
-- **Cloudflare Workers** 使用 `deploy/cloud/cloudflare.mjs` 与 `forward.mjs`，部署为 [Tail Worker](https://developers.cloudflare.com/workers/observability/logs/tail-workers/)，在生产者上声明 `tail_consumers`。接收[日志和异常](https://developers.cloudflare.com/workers/runtime-apis/handlers/tail/)，不复制请求体、地址或 Cookie。优先使用请求关联 ID，缺失时根据调用时间和内容计算标识。缺少两者时无法保证跨调用重试去重。
+- **AWS CloudWatch Logs** 下载 `/console/downloads/cairn-cloudwatch.zip`，原样作为部署包上传，使用具备原生 fetch 和 Web Crypto 的 Node.js 运行时，入口 `aws.handler`。配置允许日志组调用的权限和[订阅过滤器](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters.html)。转发器解码 gzip 数据，处理控制消息，根据来源及事件 ID 生成日志 ID。
+- **Cloudflare Workers** 下载 `/console/downloads/cairn-worker.tar.gz`，其中 `cloudflare.mjs` 为入口，与 `forward.mjs` 一起部署为 [Tail Worker](https://developers.cloudflare.com/workers/observability/logs/tail-workers/)，在生产者上声明 `tail_consumers`。接收[日志和异常](https://developers.cloudflare.com/workers/runtime-apis/handlers/tail/)，不复制请求体、地址或 Cookie。优先使用请求关联 ID，缺失时根据调用时间和内容计算标识。缺少两者时无法保证跨调用重试去重。
 
 ## Grafana Explore
 

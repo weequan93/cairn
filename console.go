@@ -71,4 +71,5 @@ func consoleRoutes(mux *http.ServeMux) {
 		http.Redirect(w, r, "/console/", http.StatusTemporaryRedirect)
 	})
 	mux.HandleFunc("GET /console/", serveConsole)
+	mux.HandleFunc("GET /console/downloads/{name}", serveDownload)
 }

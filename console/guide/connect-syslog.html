@@ -19,6 +19,7 @@
   <aside aria-label="使用指南"><nav class="toc"><div class="toc__title">使用指南</div><a href="10-collectors.html">日志接入手册</a><a href="connect-syslog.html" aria-current="page">Syslog 设备接入</a><a href="12-api.html">API 与 MCP 参考</a></nav></aside>
   <main id="main" class="prose"><h1 id="syslog-设备接入">Syslog 设备接入</h1>
 <p>Cairn 可接收 UDP、按换行或长度分帧的 TCP 和 TLS 流。设备不会在每条消息上发送 Bearer 头。请将接收器放在受控网络，按来源限定设备，并优先使用 TLS。</p>
+<blockquote>接收器在 Cairn 服务端配置，只有自部署的运营方可以启用。使用托管服务时，请在本地用 Vector 等转发器接收 Syslog，再通过 <a href="connect-http.html">HTTP</a> 发送。</blockquote>
 <h2 id="启用接收器">启用接收器</h2>
 <ol><li>在 <strong>数据源</strong> 中选择 <strong>Syslog</strong>，创建此组设备专用的写入令牌。将令牌保存到服务端受保护的文件中。</li><li>先在本机通过 TCP 验证。停止原有 Cairn 进程，在原工作目录用相同的数据目录和其他配置启动。下面的文件路径请替换为真实路径。</li><li>外部设备需要配置可访问的监听地址、<code>syslog_peers</code> CIDR 白名单、证书和 <code>syslog_tls</code> 端口。检查防火墙和设备时钟。</li></ol>
 <div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">export CAIRN_SYSLOG_TOKEN_FILE=&#x27;/run/secrets/cairn-syslog&#x27;

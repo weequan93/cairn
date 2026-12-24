@@ -42,10 +42,13 @@ export function natural(services,apply){
 }
 
 export function savedViews(read,apply){
-  const storageKey=JSON.stringify(['cairn.views.v1',session.project,session.environment,session.role]);
+  // People and organisations can share a browser. Views saved before they were
+  // kept apart have no known owner; only the instance's local accounts adopt them.
+  const storageKey=JSON.stringify(['cairn.views.v2',session.tenant_id,session.email||session.role]);
+  const former=!session.email&&session.tenant_id==='tenant_default'?JSON.stringify(['cairn.views.v1',session.project,session.environment,session.role]):'';
   let saved=[];
   try{
-    const value=JSON.parse(localStorage.getItem(storageKey)||'[]');
+    const value=JSON.parse(localStorage.getItem(storageKey)||former&&localStorage.getItem(former)||'[]');
     if(Array.isArray(value))saved=value.filter(v=>v&&typeof v.name==='string'&&v.state&&Array.isArray(v.state.filters)).slice(0,50);
   }catch{}
   const box=document.createElement('section');

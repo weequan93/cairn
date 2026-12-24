@@ -285,21 +285,24 @@ curl -fsS "$CAIRN_URL/ingest/ndjson" \
           <div class="tabpanel" role="tabpanel" id="p-vec" aria-labelledby="t-vec" hidden>
             <div class="code"><div class="code__bar"><span>预览并安装 Vector · <a href="docs/connect-server.html">接入指南</a></span><button class="copy-btn" type="button" data-copy-target="#c-vec"></button></div>
 <pre tabindex="0" id="c-vec">export CAIRN_LOG_PATH='/var/log/myapp/*.log'
-bash deploy/vector/install.sh --render "$PWD/collector-preview"
+curl -fsSL "$CAIRN_URL/console/downloads/cairn-vector.tar.gz" | tar -xz
+bash cairn-vector/install.sh --render "$PWD/collector-preview"
 sudo --preserve-env=CAIRN_URL,CAIRN_SERVICE,CAIRN_WRITE_TOKEN,CAIRN_LOG_PATH \
-  bash deploy/vector/install.sh</pre></div>
+  bash cairn-vector/install.sh</pre></div>
           </div>
           <div class="tabpanel" role="tabpanel" id="p-dock" aria-labelledby="t-dock" hidden>
             <div class="code"><div class="code__bar"><span>先给应用加上 cairn.collect=true 标签 · <a href="docs/connect-docker.html">接入指南</a></span><button class="copy-btn" type="button" data-copy-target="#c-dock"></button></div>
-<pre tabindex="0" id="c-dock">docker compose -f deploy/vector/compose.yaml up -d
-docker compose -f deploy/vector/compose.yaml ps
+<pre tabindex="0" id="c-dock">curl -fsSL "$CAIRN_URL/console/downloads/cairn-vector.tar.gz" | tar -xz
+docker compose -f cairn-vector/compose.yaml up -d
+docker compose -f cairn-vector/compose.yaml ps
 docker ps --filter label=cairn.collect=true</pre></div>
           </div>
           <div class="tabpanel" role="tabpanel" id="p-k8s" aria-labelledby="t-k8s" hidden>
             <div class="code"><div class="code__bar"><span>预览 Helm 配置 · <a href="docs/connect-k8s.html">接入指南</a></span><button class="copy-btn" type="button" data-copy-target="#c-k8s"></button></div>
 <pre tabindex="0" id="c-k8s">kubectl config current-context
 kubectl -n observability create secret generic cairn-write --from-file=token=/run/secrets/cairn-write
-helm template cairn-agent deploy/cairn-agent -n observability \
+curl -fsSLO https://logs.example.com/console/downloads/cairn-agent.tgz
+helm template cairn-agent cairn-agent.tgz -n observability \
   --set-string endpoint=https://logs.example.com \
   --set-string service=payments --set-string existingSecret=cairn-write</pre></div>
           </div>

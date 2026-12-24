@@ -1,17 +1,18 @@
 # Kubernetes 采集
 
-使用 `deploy/cairn-agent` 安装 Vector DaemonSet。需要 Linux 节点、kubectl、Helm、目标命名空间和 Pod 可以访问的 Cairn HTTPS 地址。安装前请审核集群上下文、RBAC、主机日志目录和缓冲目录权限。
+使用 Cairn 提供的 Helm Chart 安装 Vector DaemonSet。需要 Linux 节点、kubectl、Helm、目标命名空间和 Pod 可以访问的 Cairn HTTPS 地址。安装前请审核集群上下文、RBAC、主机日志目录和缓冲目录权限。
 
 ## 准备与部署
 
 1. 在 **数据源** 中选择 **Kubernetes**，例如服务 `payments`。在密钥管理工具中保存令牌。将令牌原文写入只有操作者可读的本地文件 `/run/secrets/cairn-write`，末尾不加换行。
-2. 以下示例使用已有的 `observability` 命名空间，部署名为 `cairn-agent`。先核对上下文与地址，创建独立 Secret，检查模板。若已配置 Secret，可直接引用其名称。
+2. 以下示例使用已有的 `observability` 命名空间，部署名为 `cairn-agent`。先核对上下文与地址，下载 Chart，创建独立 Secret，检查模板。若已配置 Secret，可直接引用其名称。
 3. 将标签 `cairn.collect=true` 加入接入应用的 Pod 模板。确认渲染结果后，将 `helm template` 改为 `helm upgrade --install`，保留命名空间和参数。
 
 ```sh
 kubectl config current-context
 kubectl -n observability create secret generic cairn-write --from-file=token=/run/secrets/cairn-write
-helm template cairn-agent deploy/cairn-agent -n observability \
+curl -fsSLO https://logs.example.com/console/downloads/cairn-agent.tgz
+helm template cairn-agent cairn-agent.tgz -n observability \
   --set-string endpoint=https://logs.example.com \
   --set-string service=payments --set-string existingSecret=cairn-write
 ```

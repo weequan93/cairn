@@ -170,6 +170,30 @@ func (a *application) keyBy(field, value string, tenant ...string) (apiKey, erro
 	return scanKey(a.catalog.QueryRow("SELECT "+keyFields+" FROM api_keys WHERE "+field+"=?", value))
 }
 
+// What one customer organisation may hold. Each of these costs every request
+// something, on storage that all organisations share.
+const (
+	maxParsers = 100
+	maxSources = 200
+	maxKeys    = 500
+)
+
+// roomFor refuses one more item than an organisation may have. The operator's
+// own organisation, the only one of a self-hosted instance, has no limit.
+func roomFor(tx *sql.Tx, tenant, count string, limit int, code, what string) error {
+	if ownTenant(tenant) {
+		return nil
+	}
+	var n int
+	if err := tx.QueryRow(count, tenant).Scan(&n); err != nil {
+		return err
+	}
+	if n >= limit {
+		return failure(409, code, fmt.Sprintf("An organisation can have at most %d %s", limit, what), "Remove one that is no longer used first.")
+	}
+	return nil
+}
+
 func issueKey(tx *sql.Tx, in keySpec, source, old string) (apiKey, string, error) {
 	if err := in.validate(); err != nil {
 		return apiKey{}, "", err
@@ -185,6 +209,10 @@ func issueKey(tx *sql.Tx, in keySpec, source, old string) (apiKey, string, error
 	secret := prefix + randomText(32)
 	if in.TenantID == "" {
 		in.TenantID = "tenant_default"
+	}
+	if err := roomFor(tx, in.TenantID, `SELECT count(*) FROM api_keys WHERE tenant_id=? AND revoked_at=0
+ AND (expires_at=0 OR expires_at>unixepoch()*1000) AND (grace_until=0 OR grace_until>unixepoch()*1000)`, maxKeys, "KEY_LIMIT", "usable keys"); err != nil {
+		return apiKey{}, "", err
 	}
 	k := apiKey{keySpec: in, ID: newID("key"), TenantID: in.TenantID, Prefix: secret[:12], Last4: secret[len(secret)-4:], SourceID: source, RotatedFrom: old, CreatedBy: in.Creator, Status: "active", Created: time.Now().UTC()}
 	services, err := json.Marshal(k.Services)

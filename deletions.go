@@ -160,23 +160,46 @@ func (s *store) estimateRemoval(ctx context.Context, p predicate) (removalEstima
 	return result, found, nil
 }
 
+// scanRemoval reads like any other query: it takes one of the organisation's
+// query slots and pins the files, but holds no lock that others wait for.
+func (a *application) scanRemoval(ctx context.Context, p predicate) (removalEstimate, map[string][]string, error) {
+	release, ok := a.acquireQuery(ctx, identity(ctx).TenantID)
+	if !ok {
+		return removalEstimate{}, nil, limited()
+	}
+	defer release()
+	a.pins.RLock()
+	defer a.pins.RUnlock()
+	return a.estimateRemoval(ctx, p)
+}
+
 func (a *application) estimateDeletion(_ http.ResponseWriter, r *http.Request) (any, error) {
 	var p predicate
 	if err := bodyJSON(r, &p); err != nil {
 		return nil, err
 	}
-	if !a.maintenanceMu.TryLock() {
-		return nil, busyMaintenance()
-	}
-	defer a.maintenanceMu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	estimate, found, err := a.estimateRemoval(ctx, p)
+	estimate, found, err := a.scanRemoval(ctx, p)
 	if err != nil {
 		return nil, err
 	}
 	estimate.Token = a.consent(identity(ctx), "delete", p, found)
 	return estimate, nil
+}
+
+// lockMaintenance waits for storage maintenance to finish. Hold it only for
+// changes to the catalog, never while reading log files: every organisation
+// shares it.
+func (s *store) lockMaintenance(ctx context.Context) bool {
+	for !s.maintenanceMu.TryLock() {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	return true
 }
 
 func busyMaintenance() error {
@@ -195,14 +218,16 @@ func (a *application) createDeletion(_ http.ResponseWriter, r *http.Request) (an
 	if !in.Confirm || in.Token == "" {
 		return nil, needPreview()
 	}
-	if !a.maintenanceMu.TryLock() {
-		return nil, busyMaintenance()
-	}
-	defer a.maintenanceMu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	actor := identity(ctx)
-	est, found, err := a.estimateRemoval(ctx, in.Predicate)
+	// Two removals at once could both hide the same records, which are counted.
+	tenant := tenantOrDefault(actor.TenantID)
+	if _, running := a.removing.LoadOrStore(tenant, true); running {
+		return nil, busyMaintenance()
+	}
+	defer a.removing.Delete(tenant)
+	est, found, err := a.scanRemoval(ctx, in.Predicate)
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +240,12 @@ func (a *application) createDeletion(_ http.ResponseWriter, r *http.Request) (an
 	// Ingestion can continue during the (potentially remote) preflight.
 	// Recheck candidates at the publication barrier, so that a matching
 	// late arrival cannot slip between validation and masking.
-	// The maintenance lock already excludes retention and other rewrites.
+	// The maintenance lock excludes retention and rewrites; one that finished
+	// since the scan has changed the paths.
+	if !a.lockMaintenance(ctx) {
+		return nil, busyMaintenance()
+	}
+	defer a.maintenanceMu.Unlock()
 	a.writeMu.Lock()
 	defer a.writeMu.Unlock()
 	current, issue := a.snapshot(est.selection)

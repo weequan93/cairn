@@ -5,7 +5,7 @@
 ## 初始化
 
 1. 在 **数据源** 中选择 **浏览器 SDK**。填入实际网页的来源，例如 `https://shop.example.com`。协议、主机和端口必须匹配，省略页面路径。
-2. 在前端项目执行 `npm install /absolute/path/to/cairn/sdk/browser`，将路径替换成解压目录。使用支持 ES 模块的构建工具。
+2. 在前端项目执行 `npm install https://logs.example.com/console/downloads/cairn-browser.tgz`，将域名换成你的 Cairn 地址。使用支持 ES 模块的构建工具。
 3. 将向导生成的浏览器令牌交给下方的 `browserWriteKey`，将服务和地址换成实际值。网页内容安全策略需要允许连接该 Cairn 源。
 
 ```js

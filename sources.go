@@ -74,6 +74,9 @@ func (a *application) createSource(_ http.ResponseWriter, r *http.Request) (any,
 	src := source{sourceSpec: in, ID: newID("src"), Created: time.Now().UTC(), Status: "silent", TokenStatus: "active"}
 	var token string
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
+		if err := roomFor(tx, identity(r.Context()).TenantID, "SELECT count(*) FROM sources WHERE tenant_id=?", maxSources, "SOURCE_LIMIT", "sources"); err != nil {
+			return err
+		}
 		k, secret, err := issueKey(tx, keySpec{Name: src.Name + " write", Type: "write", Services: []string{in.Service}, Origins: origins, TenantID: identity(r.Context()).TenantID, Creator: identity(r.Context()).ID}, src.ID, "")
 		if err != nil {
 			return err

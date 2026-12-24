@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -184,6 +185,9 @@ func (a *application) saveParser(_ http.ResponseWriter, r *http.Request) (any, e
 			}
 		}
 		if item.ID == "" {
+			if err := roomFor(tx, actor.TenantID, "SELECT count(*) FROM parsers WHERE tenant_id=?", maxParsers, "PARSER_LIMIT", "parsers"); err != nil {
+				return err
+			}
 			item.ID = newID("par")
 			if _, err := tx.Exec("INSERT INTO parsers(id,tenant_id,name,service,source_id,current_version,updated_at) VALUES(?,?,?,?,?,1,?)", item.ID, actor.TenantID, item.Name, item.Service, item.Source, item.Updated.UnixMilli()); err != nil {
 				return conflict(err, "Parser")
@@ -228,7 +232,7 @@ func (a *application) removeParser(_ http.ResponseWriter, r *http.Request) (any,
 
 func (a *application) backtest(_ http.ResponseWriter, r *http.Request) (any, error) {
 	id := r.PathValue("id")
-	item, err := scanParser(a.catalog.QueryRow(parserFields+"WHERE p.id=?", id))
+	item, err := scanParser(a.catalog.QueryRow(parserFields+"WHERE p.id=? AND p.tenant_id=?", id, identity(r.Context()).TenantID))
 	if err != nil {
 		return nil, err
 	}
@@ -346,28 +350,69 @@ func (s *store) activeRules(source, tenant string) (map[string]compiledRule, err
 		return nil, err
 	}
 	defer rows.Close()
-	rules := map[string]compiledRule{}
+	type active struct {
+		id, service, raw string
+		version          int
+	}
+	var found []active
 	for rows.Next() {
-		var id, service, src, raw string
-		var v int
-		if err = rows.Scan(&id, &service, &src, &v, &raw); err != nil {
+		var r active
+		var src string
+		if err = rows.Scan(&r.id, &r.service, &src, &r.version, &r.raw); err != nil {
 			return nil, err
 		}
-		var spec ruleSpec
-		if err = json.Unmarshal([]byte(raw), &spec); err != nil {
-			return nil, err
+		if src != "" {
+			r.service = ""
 		}
-		rule, err := compileRule(spec)
+		found = append(found, r)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close() // compiling must not keep the only catalog connection
+	rules := map[string]compiledRule{}
+	for _, r := range found {
+		rule, err := s.rules.compile(r.raw)
 		if err != nil {
 			return nil, err
 		}
-		rule.id, rule.version = id, v
-		if src != "" {
-			service = ""
-		}
-		rules[service] = rule
+		rule.id, rule.version = r.id, r.version
+		rules[r.service] = rule
 	}
-	return rules, rows.Err()
+	return rules, nil
+}
+
+// ruleCache keeps compiled rules by their stored text, since every write needs
+// those of its organisation.
+type ruleCache struct {
+	mu    sync.Mutex
+	rules map[string]compiledRule
+}
+
+const maxCachedRules = 2048
+
+func (c *ruleCache) compile(raw string) (compiledRule, error) {
+	c.mu.Lock()
+	rule, ok := c.rules[raw]
+	c.mu.Unlock()
+	if ok {
+		return rule, nil
+	}
+	var spec ruleSpec
+	if err := json.Unmarshal([]byte(raw), &spec); err != nil {
+		return rule, err
+	}
+	rule, err := compileRule(spec)
+	if err != nil {
+		return rule, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.rules == nil || len(c.rules) >= maxCachedRules {
+		c.rules = map[string]compiledRule{}
+	}
+	c.rules[raw] = rule
+	return rule, nil
 }
 
 // Retain counts in the catalog. Resolve examples only against the live
@@ -408,10 +453,6 @@ func (a *application) parserFailures(_ http.ResponseWriter, r *http.Request) (an
 // over each candidate with a bounded top-k merge avoids picking the oldest
 // 200 events of the newest file. Never keep whole payloads in the sample.
 func (a *application) recentSamples(parent context.Context, service, source, parser string, rule *compiledRule) ([]parserSample, error) {
-	if !a.maintenanceMu.TryLock() {
-		return nil, busyMaintenance()
-	}
-	defer a.maintenanceMu.Unlock()
 	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
 	defer cancel()
 	release, ok := a.acquireQuery(ctx, identity(parent).TenantID)
@@ -419,6 +460,8 @@ func (a *application) recentSamples(parent context.Context, service, source, par
 		return nil, limited()
 	}
 	defer release()
+	a.pins.RLock()
+	defer a.pins.RUnlock()
 	tenant := tenantOrDefault(identity(parent).TenantID)
 	a.mu.RLock()
 	// Schedule row groups newest first across all overlapping parts. This

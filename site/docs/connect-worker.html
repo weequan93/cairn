@@ -25,7 +25,7 @@
   <main id="main" class="prose"><h1 id="cloudflare-tail-worker">Cloudflare Tail Worker</h1>
 <p>适合采集 Cloudflare Worker 的应用日志、异常和非正常执行结果。需要一个可配置的生产者 Worker、独立的 Tail Worker，以及运行环境可访问的 Cairn HTTPS 地址。</p>
 <h2 id="配置转发">配置转发</h2>
-<ol><li>在 <strong>数据源</strong> 选择 <strong>边缘函数</strong>，为生产者分配 Service 和独立令牌。</li><li>将 <code>deploy/cloud/cloudflare.mjs</code> 作为 Tail Worker 入口，同时提供旁边的 <code>forward.mjs</code>。按<a href="https://developers.cloudflare.com/workers/observability/logs/tail-workers/">平台配置说明</a>部署。</li><li>设置 <code>CAIRN_URL</code> 和 <code>CAIRN_SERVICE</code>。在 Tail Worker 的机密中设置 <code>CAIRN_WRITE_TOKEN</code>。地址使用 HTTPS，不含路径、查询参数或凭据。</li><li>在生产者的 <code>tail_consumers</code> 中引用该 Tail Worker。不要将转发器自身接回同一个消费链路。</li></ol>
+<ol><li>在 <strong>数据源</strong> 选择 <strong>边缘函数</strong>，为生产者分配 Service 和独立令牌。</li><li>从向导或 <code>$CAIRN_URL/console/downloads/cairn-worker.tar.gz</code> 下载并解压，将 <code>cloudflare.mjs</code> 作为 Tail Worker 入口，同时提供旁边的 <code>forward.mjs</code>。按<a href="https://developers.cloudflare.com/workers/observability/logs/tail-workers/">平台配置说明</a>部署。</li><li>设置 <code>CAIRN_URL</code> 和 <code>CAIRN_SERVICE</code>。在 Tail Worker 的机密中设置 <code>CAIRN_WRITE_TOKEN</code>。地址使用 HTTPS，不含路径、查询参数或凭据。</li><li>在生产者的 <code>tail_consumers</code> 中引用该 Tail Worker。不要将转发器自身接回同一个消费链路。</li></ol>
 <h2 id="验证">验证</h2>
 <p>让生产者的一次测试请求执行下面的语句。在 <strong>日志</strong> 中选择绑定服务并搜索 <code>checkout worker check</code>。核对 <code>provider</code>、<code>script</code>、<code>outcome</code> 以及 Trace ID。</p>
 <div class="code"><div class="code__bar"><span>js</span></div><pre tabindex="0" role="group" aria-label="js 代码">console.log(&#x27;checkout worker check&#x27;, {route: &#x27;checkout&#x27;});</pre></div>

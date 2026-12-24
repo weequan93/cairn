@@ -1,6 +1,6 @@
 # 上传文件与历史回填
 
-浏览器可上传 32 MiB 以内的 UTF-8 文本、NDJSON 或 JSON Lines 文件。更大的文件、gzip、Zstd、Parquet 和 S3 输入前缀可用 CLI。导入前请确认事件日期、服务范围、留存期和可用空间。
+浏览器可上传 32 MiB 以内的 UTF-8 文本、NDJSON 或 JSON Lines 文件。更大的文件、gzip、Zstd、Parquet 和 S3 输入前缀可用 CLI。CLI 随 Cairn 安装包提供；使用托管服务时请将大文件分成多个，或用 [HTTP](connect-http.md) 分批发送。导入前请确认事件日期、服务范围、留存期和可用空间。
 
 ## 导入小文件
 

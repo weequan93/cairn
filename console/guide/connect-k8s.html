@@ -18,12 +18,13 @@
 <div class="container docs-layout">
   <aside aria-label="使用指南"><nav class="toc"><div class="toc__title">使用指南</div><a href="10-collectors.html">日志接入手册</a><a href="connect-k8s.html" aria-current="page">Kubernetes 采集</a><a href="12-api.html">API 与 MCP 参考</a></nav></aside>
   <main id="main" class="prose"><h1 id="kubernetes-采集">Kubernetes 采集</h1>
-<p>使用 <code>deploy/cairn-agent</code> 安装 Vector DaemonSet。需要 Linux 节点、kubectl、Helm、目标命名空间和 Pod 可以访问的 Cairn HTTPS 地址。安装前请审核集群上下文、RBAC、主机日志目录和缓冲目录权限。</p>
+<p>使用 Cairn 提供的 Helm Chart 安装 Vector DaemonSet。需要 Linux 节点、kubectl、Helm、目标命名空间和 Pod 可以访问的 Cairn HTTPS 地址。安装前请审核集群上下文、RBAC、主机日志目录和缓冲目录权限。</p>
 <h2 id="准备与部署">准备与部署</h2>
-<ol><li>在 <strong>数据源</strong> 中选择 <strong>Kubernetes</strong>，例如服务 <code>payments</code>。在密钥管理工具中保存令牌。将令牌原文写入只有操作者可读的本地文件 <code>/run/secrets/cairn-write</code>，末尾不加换行。</li><li>以下示例使用已有的 <code>observability</code> 命名空间，部署名为 <code>cairn-agent</code>。先核对上下文与地址，创建独立 Secret，检查模板。若已配置 Secret，可直接引用其名称。</li><li>将标签 <code>cairn.collect=true</code> 加入接入应用的 Pod 模板。确认渲染结果后，将 <code>helm template</code> 改为 <code>helm upgrade --install</code>，保留命名空间和参数。</li></ol>
+<ol><li>在 <strong>数据源</strong> 中选择 <strong>Kubernetes</strong>，例如服务 <code>payments</code>。在密钥管理工具中保存令牌。将令牌原文写入只有操作者可读的本地文件 <code>/run/secrets/cairn-write</code>，末尾不加换行。</li><li>以下示例使用已有的 <code>observability</code> 命名空间，部署名为 <code>cairn-agent</code>。先核对上下文与地址，下载 Chart，创建独立 Secret，检查模板。若已配置 Secret，可直接引用其名称。</li><li>将标签 <code>cairn.collect=true</code> 加入接入应用的 Pod 模板。确认渲染结果后，将 <code>helm template</code> 改为 <code>helm upgrade --install</code>，保留命名空间和参数。</li></ol>
 <div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">kubectl config current-context
 kubectl -n observability create secret generic cairn-write --from-file=token=/run/secrets/cairn-write
-helm template cairn-agent deploy/cairn-agent -n observability \
+curl -fsSLO https://logs.example.com/console/downloads/cairn-agent.tgz
+helm template cairn-agent cairn-agent.tgz -n observability \
   --set-string endpoint=https://logs.example.com \
   --set-string service=payments --set-string existingSecret=cairn-write</pre></div>
 <h2 id="验证">验证</h2>

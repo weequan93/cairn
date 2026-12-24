@@ -358,7 +358,7 @@ async function suite(){
     await click('[data-json]');
     assert.equal(JSON.parse(await fs.readFile(await (await record).path(),'utf8')).status,'completed');
     await click('#tab-audit');await visible('#audit-list [data-index]');
-    await $('#audit-filter select').selectOption('ai_query');await click('#audit-filter [type=submit]');await text('#audit-list','ai_query');
+    await $('#audit-filter select').selectOption('ai_query');await click('#audit-filter [type=submit]');await text('#audit-list','AI 查询');
     await click('#audit-list [data-index]');await text('dialog pre','SELECT count');await page.keyboard.press('Escape');await closed();
     const exported=page.waitForEvent('download');await click('#export');
     const csv=await fs.readFile(await (await exported).path(),'utf8');
@@ -459,12 +459,12 @@ async function suite(){
     const restored=await takeKey();assert.match(restored,/^cairn_w_/);assert.notEqual(restored,token);
     await write(restored,[{log_id:'restored',message:'new source key'}]);
     console.log('PASS reconnect a source with a replacement write token');
-    await click('#help');await visible('dialog[open] a[href$="09-operations.html"]');await audit('help');
-    const guideHref=await $('dialog[open] a[href$="09-operations.html"]').getAttribute('href');
+    await click('#help');await visible('dialog[open] a[href$="10-collectors.html"]');await audit('help');
+    const guideHref=await $('dialog[open] a[href$="10-collectors.html"]').getAttribute('href');
     await page.goto(guideHref);await visible('main.prose h1');await fontsReady();
     for (const width of [1280,375]){
       await page.setViewportSize({width,height:812});
-      for (const guide of ['09-operations','10-collectors','11-evaluation','12-api','13-requirements-review']){
+      for (const guide of ['10-collectors','12-api']){
         await click('.toc a[href="'+guide+'.html"]');
         await visible('main.prose h1');await fontsReady();
         await fits(guide+' '+width);
@@ -472,7 +472,7 @@ async function suite(){
         if(guide==='12-api')await visible('#用本机模型排查一条-trace');
         assert.equal(await $('main.prose h1').count(),1);
         await audit(guide+'-'+width);
-        if(guide==='09-operations'&&images&&browserName!=='webkit'){
+        if(guide==='10-collectors'&&images&&browserName!=='webkit'){
           await page.screenshot({path:path.join(images,'guide-'+width+'.png'),caret:'initial'});
         }
       }

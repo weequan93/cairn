@@ -4,6 +4,14 @@
 !*.go
 !*/*.go
 !schema.sql
+!deploy/vector/
+!deploy/vector/**
+!deploy/cairn-agent/
+!deploy/cairn-agent/**
+!deploy/cloud/
+!deploy/cloud/**
+!sdk/browser/
+!sdk/browser/**
 !console/
 !console/**
 !site/

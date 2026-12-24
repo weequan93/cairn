@@ -5,7 +5,7 @@
 ## 配置函数
 
 1. 在 **数据源** 中选择 **CloudWatch**。为该组日志分配服务和独立的写入令牌。
-2. 将 `deploy/cloud/aws.mjs` 和 `deploy/cloud/forward.mjs` 放在同一部署包的根目录。入口为 `aws.handler`。
+2. 从向导或 `$CAIRN_URL/console/downloads/cairn-cloudwatch.zip` 下载部署包，原样上传到函数。根目录包含 `aws.mjs` 和 `forward.mjs`，入口为 `aws.handler`。
 3. 为函数提供 `CAIRN_URL`、`CAIRN_SERVICE`，并由受保护的配置注入 `CAIRN_WRITE_TOKEN`。地址只填写 HTTPS 源地址。
 4. 限定允许调用函数的日志组，先接一个低流量的业务[订阅过滤器](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters.html)。排除转发器自己的日志组，避免递归发送。
 

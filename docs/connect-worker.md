@@ -5,7 +5,7 @@
 ## 配置转发
 
 1. 在 **数据源** 选择 **边缘函数**，为生产者分配 Service 和独立令牌。
-2. 将 `deploy/cloud/cloudflare.mjs` 作为 Tail Worker 入口，同时提供旁边的 `forward.mjs`。按[平台配置说明](https://developers.cloudflare.com/workers/observability/logs/tail-workers/)部署。
+2. 从向导或 `$CAIRN_URL/console/downloads/cairn-worker.tar.gz` 下载并解压，将 `cloudflare.mjs` 作为 Tail Worker 入口，同时提供旁边的 `forward.mjs`。按[平台配置说明](https://developers.cloudflare.com/workers/observability/logs/tail-workers/)部署。
 3. 设置 `CAIRN_URL` 和 `CAIRN_SERVICE`。在 Tail Worker 的机密中设置 `CAIRN_WRITE_TOKEN`。地址使用 HTTPS，不含路径、查询参数或凭据。
 4. 在生产者的 `tail_consumers` 中引用该 Tail Worker。不要将转发器自身接回同一个消费链路。
 

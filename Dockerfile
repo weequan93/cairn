@@ -5,6 +5,10 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY *.go schema.sql ./
 COPY console ./console
 COPY site/assets ./site/assets
+COPY deploy/vector ./deploy/vector
+COPY deploy/cairn-agent ./deploy/cairn-agent
+COPY deploy/cloud ./deploy/cloud
+COPY sdk/browser ./sdk/browser
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=1 go build -mod=readonly -trimpath -ldflags="-s -w" -o /cairn .
 
