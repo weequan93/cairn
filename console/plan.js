@@ -1,4 +1,4 @@
-import { $, $$, api, ico, esc, num, bytes, stamp, pageHead, busy, task, toast, info, loadError, can } from './ui.js';
+import { $, $$, api, ico, esc, num, bytes, stamp, pageHead, busy, task, toast, info, loadError, can, contactLink } from './ui.js';
 
 const running=['active','trialing','past_due','unpaid','paused'];
 const statusNames={free:'免费',active:'生效中',trialing:'试用中',past_due:'扣款失败',unpaid:'未付款',paused:'已暂停',canceled:'已取消',incomplete:'等待付款',incomplete_expired:'付款未完成'};
@@ -56,9 +56,9 @@ export async function mount(root) {
     let p;
     try{p=await api('plan');}
     catch(err){loadError(box,err,load);return;}
-    if(!p.managed){box.innerHTML=info('这个组织由运营方直接管理，限额和留存不按套餐计算。');return;}
+    if(!p.managed){box.innerHTML=info('这个组织由运营方直接管理，限额和留存不按套餐计算。需要调整请'+contactLink()+'。');return;}
     let note;
-    if(!p.payments)note=info('本实例没有启用在线支付。需要升级请联系运营方。');
+    if(!p.payments)note=info('本实例没有启用在线支付。需要升级请'+contactLink()+'。');
     else if(!can('billing'))note=info('只有组织所有者可以购买或变更套餐。');
     else if(p.billed&&running.includes(p.status))note=info('升级、降级、发票和取消都在「账单与付款方式」里完成。');
     else note=info('付款在 Stripe 的页面完成，Cairn 不接触银行卡信息。');

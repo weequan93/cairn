@@ -13,10 +13,11 @@ import (
 
 // fakeMailServer speaks just enough SMTP, without encryption.
 type fakeMailServer struct {
-	listener net.Listener
-	mu       sync.Mutex
-	messages []string
-	reject   bool
+	listener   net.Listener
+	mu         sync.Mutex
+	messages   []string
+	reject     bool
+	rejectOnly string // part of an address
 }
 
 func newFakeMailServer(t *testing.T) *fakeMailServer {
@@ -52,7 +53,7 @@ func (s *fakeMailServer) serve(conn net.Conn) {
 		switch verb := strings.ToUpper(strings.Fields(line + " x")[0]); verb {
 		case "RCPT":
 			s.mu.Lock()
-			reject := s.reject
+			reject := s.reject || s.rejectOnly != "" && strings.Contains(line, s.rejectOnly)
 			s.mu.Unlock()
 			if reject {
 				say("554 not verified")

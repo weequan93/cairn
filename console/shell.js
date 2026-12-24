@@ -1,4 +1,4 @@
-import { $, $$, api, session, can, esc, ico, dialog, copyText, roleName, info, task, onForm, alertBox, busy, loadError, options, toast } from './ui.js';
+import { $, $$, api, session, can, esc, ico, dialog, copyText, roleName, info, task, onForm, alertBox, busy, loadError, options, toast, contactLink } from './ui.js';
 import { onboarding, suspended, account } from './onboarding.js';
 
 const root=$('#root');
@@ -54,6 +54,7 @@ function login(){
      </form>
      <div class="flow" id="providers" hidden></div>
      <p class="login-legal muted" id="legal" hidden></p>
+     <p class="login-legal muted" id="contact" hidden></p>
      <details class="login-help" id="first-login" hidden><summary>首次登录</summary>
       <p>本机首次启动时，管理员密码保存在数据目录的 <code>admin.password</code> 文件中。若部署时已指定密码，请使用部署者提供的密码。需要动态验证码时，密钥在同一目录的 <code>admin.totp</code> 中，或由部署者提供。</p>
      </details>
@@ -77,6 +78,12 @@ function login(){
   };
   api('login/options').then(choices=>{
     if(!$('#sso'))return;
+    session.contact=choices.contact;
+    if(choices.contact){
+      if(failed)$('#sso-error').innerHTML=esc($('#sso-error').textContent).replace('联系运营方',contactLink());
+      $('#contact').hidden=false;
+      $('#contact').innerHTML=`登录遇到问题？${contactLink()}`;
+    }
     $('#login-code').hidden=!choices.admin_code;
     if(!choices.sso){local('使用此 Cairn 实例的本地账号。');return;}
     // Customers never see the operator's form; it has its own address.
@@ -111,6 +118,7 @@ function help(){
    <section><h4>连接 AI 助手</h4><p>${can('read_keys')?'在密钥页面创建 AI 只读密钥。':'请向管理员申请范围合适的 AI 只读密钥。'}选择 Streamable HTTP，使用下方地址，并将密钥填入客户端的 Bearer 认证设置。</p>
     <div class="secret-box"><span>${esc(origin)}/mcp</span><button class="btn btn--secondary btn--sm">复制</button></div></section>
    <div class="actions-row"><a class="btn btn--secondary btn--sm" href="/console/guide/10-collectors.html" target="_blank" rel="noopener">接入手册 ${ico('external')}</a><a class="btn btn--secondary btn--sm" href="/console/guide/12-api.html" target="_blank" rel="noopener">API 与 MCP ${ico('external')}</a></div>
+   ${session.contact?`<section><h4>还需要帮助</h4><p>${contactLink()}，并附上组织 ID <code>${esc(session.tenant_id)}</code>。</p></section>`:''}
    <p class="muted">使用 <kbd>Esc</kbd> 关闭弹窗或详情。所有日期按浏览器的本地时区显示。</p></div>`});
   $('.secret-box button',d).onclick=e=>copyText(origin+'/mcp',e.currentTarget);
 }

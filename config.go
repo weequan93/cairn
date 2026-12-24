@@ -33,6 +33,7 @@ type configuration struct {
 	PublicURL      string          `json:"public_url"`
 	TermsURL       string          `json:"terms_url"`
 	PrivacyURL     string          `json:"privacy_url"`
+	Contact        string          `json:"support_contact"`
 	OIDC           oidcConfig      `json:"oidc"`
 	Stripe         stripeConfig    `json:"stripe"`
 	Mail           mailConfig      `json:"mail"`
@@ -114,7 +115,7 @@ func parseConfig(command string, args []string) (configuration, error) {
 		"LEASE_FILE":  &cfg.LeaseFile,
 		"LOCAL_MODEL": &cfg.Assistant.Model, "LOCAL_ENDPOINT": &cfg.Assistant.Endpoint,
 		"DATA": &cfg.Data, "LISTEN": &cfg.Host, "PROJECT": &cfg.Project, "ENV": &cfg.Environment,
-		"TLS_CERT": &cfg.Cert, "TLS_KEY": &cfg.Key, "PUBLIC_URL": &cfg.PublicURL, "TERMS_URL": &cfg.TermsURL, "PRIVACY_URL": &cfg.PrivacyURL,
+		"TLS_CERT": &cfg.Cert, "TLS_KEY": &cfg.Key, "PUBLIC_URL": &cfg.PublicURL, "TERMS_URL": &cfg.TermsURL, "PRIVACY_URL": &cfg.PrivacyURL, "SUPPORT_CONTACT": &cfg.Contact,
 		"S3_TYPE": &cfg.Archive.Type, "S3_BUCKET": &cfg.Archive.Bucket, "S3_ENDPOINT": &cfg.Archive.Endpoint,
 		"S3_REGION": &cfg.Archive.Region, "S3_PREFIX": &cfg.Archive.Prefix, "S3_CREDENTIALS": &cfg.Archive.Credentials,
 	} {
@@ -193,6 +194,11 @@ func parseConfig(command string, args []string) (configuration, error) {
 			return cfg, fmt.Errorf("%s must be an HTTP(S) address", name)
 		}
 	}
+	contact, err := contactLink(cfg.Contact)
+	if err != nil {
+		return cfg, err
+	}
+	cfg.Contact = contact
 	if (cfg.TermsURL == "") != (cfg.PrivacyURL == "") {
 		return cfg, errors.New("set both terms_url and privacy_url")
 	}
@@ -339,7 +345,7 @@ func localPassword(dir string) (string, string, error) {
 	return pass, file, nil
 }
 func (c configuration) accounts() (appOptions, string, error) {
-	opts := appOptions{Assistant: c.Assistant, Project: c.Project, Environment: c.Environment, PublicURL: c.PublicURL, TermsURL: c.TermsURL, PrivacyURL: c.PrivacyURL, SecureCookies: c.Cert != "" || strings.HasPrefix(c.PublicURL, "https://"), OIDC: c.OIDC}
+	opts := appOptions{Assistant: c.Assistant, Project: c.Project, Environment: c.Environment, PublicURL: c.PublicURL, TermsURL: c.TermsURL, PrivacyURL: c.PrivacyURL, Contact: c.Contact, SecureCookies: c.Cert != "" || strings.HasPrefix(c.PublicURL, "https://"), OIDC: c.OIDC}
 	for name, to := range map[string]*string{"ADMIN_PASSWORD": &opts.AdminPassword, "VIEWER_PASSWORD": &opts.ViewerPassword, "WRITE_TOKEN": &opts.WriteToken, "READ_TOKEN": &opts.ReadToken} {
 		v, err := secret(name)
 		if err != nil {
@@ -417,4 +423,19 @@ func (c configuration) accounts() (appOptions, string, error) {
 		seen[value] = true
 	}
 	return opts, path, nil
+}
+
+// contactLink turns the operator's email or web address into a link target.
+func contactLink(value string) (string, error) {
+	if value == "" {
+		return "", nil
+	}
+	if address, ok := normalEmail(strings.TrimPrefix(value, "mailto:")); ok && !strings.ContainsAny(address, "?&%\"<>") {
+		return "mailto:" + address, nil
+	}
+	u, err := url.Parse(value)
+	if err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http" || u.User != nil {
+		return "", errors.New("support_contact must be an email address or an HTTP(S) address")
+	}
+	return value, nil
 }

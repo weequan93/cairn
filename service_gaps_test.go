@@ -180,6 +180,9 @@ func TestAlertMail(t *testing.T) {
 		if _, _, err := p.a.evaluateAlert(p.tenant, id, at); err != nil {
 			t.Fatal(err)
 		}
+		if err := p.a.sendAlertMails(t.Context(), p.tenant, at); err != nil {
+			t.Fatal(err)
+		}
 	}
 	mailStatus := func() string {
 		t.Helper()
@@ -221,7 +224,7 @@ func TestAlertMail(t *testing.T) {
 	server.reject = false
 	server.mu.Unlock()
 	for _, later := range []time.Duration{time.Minute, 5 * time.Minute, 10 * time.Minute} {
-		if err := p.a.retryAlertMails(t.Context(), now.Add(later)); err != nil {
+		if err := p.a.sendAlertMails(t.Context(), p.tenant, now.Add(later)); err != nil {
 			t.Fatal(err)
 		}
 	}

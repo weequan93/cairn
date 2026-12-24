@@ -140,6 +140,9 @@ func (s *store) serve(parent context.Context, c configuration) error {
 	if err != nil {
 		return err
 	}
+	if options.OIDC.Signup == "open" && options.Contact == "" {
+		slog.Warn("sign-up is open but support_contact is not set: customers cannot reach you")
+	}
 	if options.OIDC.Signup == "open" && options.TermsURL == "" {
 		slog.Warn("sign-up is open but terms_url and privacy_url are not set")
 	}

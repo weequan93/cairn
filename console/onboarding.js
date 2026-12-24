@@ -1,4 +1,4 @@
-import { $, $$, api, session, can, esc, ico, dialog, confirmAction, roleName, toast, task, onForm, alertBox, bytes, num, stamp } from './ui.js';
+import { $, $$, api, session, can, esc, ico, dialog, confirmAction, roleName, toast, task, onForm, alertBox, bytes, num, stamp, contactLink } from './ui.js';
 
 // Shown to a signed-in account that belongs to no organisation yet.
 export async function onboarding(root, brand, theme) {
@@ -86,7 +86,7 @@ export async function suspended(root,brand,theme){
    <div class="login-center"><div class="login-card panel">
     <div class="login-intro"><span class="login-symbol">${ico('alert')}</span>
      <h1>组织已暂停使用</h1><p>${esc(name)}</p></div>
-    <p>运营方暂停了这个组织。写入、检索和所有密钥都已停用，日志仍然保留，暂停期间不会扣款。请联系运营方了解原因。</p>
+    <p>运营方暂停了这个组织。写入、检索和所有密钥都已停用，日志仍然保留，暂停期间不会扣款。请${contactLink()}了解原因。</p>
     ${owner?`<div class="flow"><p class="muted">作为所有者，你仍可以导出日志，或注销组织。</p>
      <button type="button" class="btn btn--secondary" id="export">导出全部日志</button>
      <button type="button" class="btn btn--danger" id="close-org">注销组织</button><div class="error-note" id="export-error" role="alert" hidden></div></div>`:'<p class="muted">需要导出日志时，请联系组织的所有者。</p>'}

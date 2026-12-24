@@ -14,23 +14,35 @@ const severities={info:'提示',warning:'警告',critical:'严重'};
 const tone={info:'',warning:'warning',critical:'danger'};
 const span=m=>m%1440===0?`${m/1440} 天`:m%60===0?`${m/60} 小时`:`${m} 分钟`;
 const amount=(metric,v)=>metric==='ingest_bytes'?bytes(v):`${num(v)} ${metrics[metric]?.[1]||''}`;
-const condition=r=>`${span(r.window_minutes)}内${metrics[r.metric]?.[0]||r.metric}达到 ${amount(r.metric,r.threshold)}`;
+const below=r=>r.condition==='below';
+const condition=r=>`${span(r.window_minutes)}内${metrics[r.metric]?.[0]||r.metric}${below(r)?'低于':'达到'} ${amount(r.metric,r.threshold)}`;
+const scope=r=>[r.service?'服务 '+r.service:'',r.query?'包含「'+r.query+'」':''].filter(Boolean).join(' · ');
+const scoped=metric=>metric==='error_logs'||metric==='ingest_events';
 const deliveries={delivered:'Webhook 已通知',failed:'Webhook 通知失败',retrying:'Webhook 重试中',pending:'等待 Webhook 通知'};
 
-const mails={sent:'邮件已发送',failed:'邮件发送失败',limited:'已达每日邮件上限',no_recipient:'没有可用的收件邮箱',pending:'等待发送邮件',sending:'正在发送邮件'};
+const mails={sent:'邮件已发送',failed:'邮件发送失败',partial:'部分收件人未收到邮件',limited:'已达每日邮件上限',no_recipient:'没有可用的收件邮箱',pending:'等待发送邮件',sending:'正在发送邮件'};
 
-function editor(rule,mail,reload){
+function editor(rule,mail,known,reload){
+  const services=[...new Set([...known,rule?.service].filter(Boolean))];
   const metric=rule?.metric||'error_logs';
   const d=dialog({title:rule?'编辑告警规则':'新建告警规则',wide:true,body:`<form autocomplete="off">
     <label class="field">名称<input class="input" name="name" required maxlength="33" placeholder="例如：支付服务报错过多" value="${esc(rule?.name||'')}"></label>
     <label class="field">监控内容<select class="select" name="metric">${options([...Object.entries(metrics).map(([id,[name]])=>[id,name]),...(metrics[metric]?[]:[[metric,metric]])],metric)}</select>
     <span class="field__hint" id="metric-note"></span></label>
-    <div class="two-fields">
-     <label class="field">统计最近（分钟）<input class="input" type="number" name="window" min="1" max="10080" required value="${rule?.window_minutes||5}"></label>
-     <label class="field"><span>达到多少时告警（<span id="unit"></span>）</span><input class="input" type="number" name="threshold" min="0" step="1" required value="${rule?rule.threshold/(metrics[metric]?.[2]||1):10}"></label>
+    <div class="two-fields" id="scope">
+     <label class="field">只看这个服务<select class="select" name="service">${options([['','全部服务'],...services.map(s=>[s,s])],rule?.service||'')}</select></label>
+     <label class="field">只看包含关键词的日志（可选）<input class="input" name="query" maxlength="60" autocomplete="off" placeholder="例如 timeout" value="${esc(rule?.query||'')}"></label>
     </div>
     <div class="two-fields">
+     <label class="field">什么时候告警<select class="select" name="condition">${options([['above','达到或超过设定数量'],['below','低于设定数量（例如收不到日志）']],rule?.condition||'above')}</select></label>
+     <label class="field">统计最近（分钟）<input class="input" type="number" name="window" min="1" max="10080" required value="${rule?.window_minutes||5}"></label>
+    </div>
+    <div class="two-fields">
+     <label class="field"><span>数量（<span id="unit"></span>）</span><input class="input" type="number" name="threshold" min="0" step="1" required value="${rule?rule.threshold/(metrics[metric]?.[2]||1):10}">
+     <span class="field__hint" id="limit-note"></span></label>
      <label class="field">持续告警时，隔多久再提醒（分钟）<input class="input" type="number" name="cooldown" min="1" max="10080" required value="${rule?Math.max(1,rule.cooldown_minutes):60}"></label>
+    </div>
+    <div class="two-fields">
      <label class="field">级别<select class="select" name="severity">${options(Object.entries(severities),rule?.severity||'warning')}</select></label>
     </div>
     ${mail?`<label class="check-row"><input type="checkbox" name="email" ${!rule||rule.email?'checked':''}>发邮件给组织的所有者和管理员</label>`:''}
@@ -40,15 +52,25 @@ function editor(rule,mail,reload){
     <span class="field__hint">接收方用它核对请求确实来自 Cairn。保存后不再显示。</span></label>
     ${rule?.webhook_host?'<label class="check-row"><input type="checkbox" name="clear">不再发送通知</label>':''}
     ${alertBox}<div class="modal__foot"><button data-close type="button" class="btn btn--ghost">取消</button><button class="btn btn--primary" type="submit">保存</button></div></form>`});
-  const choose=$('[name=metric]',d),limit=$('[name=threshold]',d);
+  const choose=$('[name=metric]',d),limit=$('[name=threshold]',d),when=$('[name=condition]',d),range=$('[name=window]',d);
   const describe=()=>{
+    const narrow=scoped(choose.value)&&($('[name=service]',d).value||$('[name=query]',d).value.trim());
+    $('#scope',d).hidden=!scoped(choose.value);
+    range.max=narrow?1440:10080;
+    $('#limit-note',d).textContent=when.value==='below'?'填 1 表示一条都没有时告警。':'';
     const [,unit]=metrics[choose.value]||['',''];
     $('#unit',d).textContent=unit;
     // A stored size need not be a whole number of megabytes.
     limit.step=choose.value==='ingest_bytes'?'any':'1';
-    $('#metric-note',d).textContent=choose.value==='error_logs'?'级别为 ERROR 或 FATAL 的日志，按收到的时间统计。':'';
+    $('#metric-note',d).textContent=[choose.value==='error_logs'?'级别为 ERROR 或 FATAL 的日志。':'',scoped(choose.value)?(narrow?'按日志自身的时间统计，最多回看 1440 分钟。迟到的日志可能漏计。':'按收到的时间统计。'):''].join('');
   };
   choose.onchange=describe;describe();
+  $('[name=service]',d).onchange=describe;$('[name=query]',d).oninput=describe;
+  when.onchange=()=>{
+    // The usual reason for a lower limit is that logs stopped coming.
+    if(!rule&&when.value==='below'){choose.value='ingest_events';limit.value=1;range.value=Math.max(15,range.value);}
+    describe();
+  };
   onForm($('form',d),async data=>{
     const url=data.url.trim(),secret=data.secret.trim();
     const threshold=Math.round(Number(data.threshold)*(metrics[data.metric]?.[2]||1));
@@ -61,8 +83,9 @@ function editor(rule,mail,reload){
     }
     if(!url&&secret&&!data.clear)throw new Error('请填写签名密钥对应的通知地址。');
     // Kept only while it still lies below the new limit.
-    const recovery=rule&&rule.metric===data.metric&&rule.recovery<=threshold?rule.recovery:0;
+    const recovery=rule&&rule.metric===data.metric&&rule.condition===data.condition&&(below(rule)?rule.recovery>=threshold:rule.recovery<=threshold)?rule.recovery:0;
     const body={name:data.name.trim(),metric:data.metric,window_minutes:Number(data.window),threshold,recovery,
+      condition:data.condition,service:scoped(data.metric)?data.service:'',query:scoped(data.metric)?data.query.trim():'',
       cooldown_minutes:Number(data.cooldown),severity:data.severity,webhook_url:url,webhook_secret:secret};
     if(mail)body.email=Boolean(data.email);
     if(data.clear)Object.assign(body,{webhook_url:'',webhook_secret:'',clear_webhook:true});
@@ -75,30 +98,30 @@ export async function mount(root){
   const plan=can('usage_read')?await api('plan'):{};
   const locked=plan.managed&&!plan.plan.alerts;
   const add=()=>locked?'':`<button type="button" class="btn btn--primary" data-add>${ico('alert')}新建规则</button>`;
-  root.innerHTML=pageHead('告警','错误日志、写入量或查询次数达到设定数量时提醒你。',add())+
+  root.innerHTML=pageHead('告警','错误增多、写入量过大或收不到日志时提醒你。',add())+
     (locked?info(`当前的 ${esc(plan.plan.name)} 套餐不含告警，规则不会运行。<a href="/console/plan.html">查看套餐</a>`,true):'')+
     `<section class="panel"><div class="panel__head"><div><h2>告警规则</h2><p>每 30 秒检查一次。</p></div></div><div id="rules">${busy()}</div></section>
     <section class="panel"><div class="panel__head"><div><h2>告警记录</h2><p>最近 200 条，包括套餐用量提醒。</p></div>
     <button type="button" class="icon-btn" id="refresh" aria-label="刷新告警">${ico('replay')}</button></div><div id="events">${busy()}</div></section>`;
 
   async function load(){
-    let rules,events,mail;
-    try{[{items:rules,email_available:mail},{items:events}]=await Promise.all([api('alerts'),api('alerts/events')]);}
+    let rules,events,mail,services;
+    try{[{items:rules,email_available:mail},{items:events},{services}]=await Promise.all([api('alerts'),api('alerts/events'),api('services')]);}
     catch(err){loadError($('#rules'),err,load);$('#events').replaceChildren();return;}
     const last={};
     for(const e of events)last[e.rule_id]??=e;
-    const state=r=>!r.enabled||locked?'<span class="badge">已停用</span>':last[r.id]?.state==='firing'
+    const state=r=>!r.enabled||locked?'<span class="badge">已停用</span>':r.last_error?`<span class="badge badge--warning">无法检查</span><br><span class="cell-sub">${r.last_error==='SCAN_BUDGET_EXCEEDED'||r.last_error==='TIMEOUT'?'日志太多，请缩短时间或指定服务':esc(r.last_error)}</span>`:last[r.id]?.state==='firing'
       ?`<span class="badge badge--danger">告警中</span><br><span class="cell-sub">${ago(last[r.id].occurred_at)}</span>`:'<span class="badge badge--success">正常</span>';
     $('#rules').innerHTML=rules.length?table(['名称','条件','状态','通知','操作'],rules.map((r,i)=>`<tr data-row="${i}">
       <td><span class="cell-main">${esc(r.name)}</span><span class="badge badge--${tone[r.severity]}">${severities[r.severity]||esc(r.severity)}</span></td>
-      <td>${esc(condition(r))}</td><td>${state(r)}</td>
+      <td>${esc(condition(r))}${scope(r)?`<br><span class="cell-sub">${esc(scope(r))}</span>`:''}</td><td>${state(r)}</td>
       <td>${[mail&&r.email?'邮件':'',r.webhook_host?`<span class="mono bounded">${esc(r.webhook_host)}</span>`:''].filter(Boolean).join('<br>')||'<span class="muted">仅本页显示</span>'}</td>
       <td class="actions">${locked?'':`<button class="btn btn--link" data-edit>编辑</button><button class="btn btn--link" data-toggle>${r.enabled?'停用':'启用'}</button>`}<button class="btn btn--link is-danger" data-remove>删除</button></td></tr>`).join(''))
       :empty('还没有告警规则',locked?'升级到包含告警的套餐后可以创建。':'例如：5 分钟内错误日志达到 10 条时提醒。',add(),'alert');
-    $$('[data-add]',root).forEach(b=>b.onclick=()=>editor(null,mail,load));
+    $$('[data-add]',root).forEach(b=>b.onclick=()=>editor(null,mail,services,load));
     $$('[data-row]',$('#rules')).forEach(tr=>{
       const r=rules[Number(tr.dataset.row)];
-      if($('[data-edit]',tr))$('[data-edit]',tr).onclick=()=>editor(r,mail,load);
+      if($('[data-edit]',tr))$('[data-edit]',tr).onclick=()=>editor(r,mail,services,load);
       if($('[data-toggle]',tr))$('[data-toggle]',tr).onclick=e=>task(e.currentTarget,null,async()=>{
         const {name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity}=r;
         await api('alerts/'+r.id,'PUT',{name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity,enabled:!r.enabled});

@@ -39,6 +39,7 @@ type appOptions struct {
 	MetricsHash                     string
 	Project, Environment, PublicURL string
 	TermsURL, PrivacyURL            string
+	Contact                         string // mailto: or web address of the operator
 	AdminPassword, ViewerPassword   string
 	WriteToken, ReadToken           string
 	SecureCookies                   bool
@@ -73,6 +74,8 @@ type application struct {
 	smallTurns  tenantSlots
 	bodies      bodyBudget
 	alertMu     sync.Mutex
+	alertSearch sync.Mutex // one search for an alert rule at a time
+	started     time.Time
 	alertBusy   sync.Map // what the alert worker is still doing
 	alertClient *http.Client
 	// oidcTransport replaces the default connection to the identity provider.
@@ -92,7 +95,7 @@ func newApplication(s *store, o appOptions) *application {
 	// Alert destinations are configured by a tenant administrator and receive
 	// signed tenant data. Do not follow redirects because a redirect can move a
 	// signed request to an unreviewed host or downgrade its transport.
-	a := &application{modelTransport: &http.Transport{DisableKeepAlives: true}, alertClient: &http.Client{Timeout: 5 * time.Second, CheckRedirect: noRedirect}, publicAlertClient: publicClient(), inference: make(chan struct{}, 1), confirmKey: []byte(randomText(32)), store: s, passwords: map[string]string{}, bootstrap: map[string]principal{}, sessions: map[string]*session{}, writing: make(chan struct{}, 2)}
+	a := &application{started: time.Now(), modelTransport: &http.Transport{DisableKeepAlives: true}, alertClient: &http.Client{Timeout: 5 * time.Second, CheckRedirect: noRedirect}, publicAlertClient: publicClient(), inference: make(chan struct{}, 1), confirmKey: []byte(randomText(32)), store: s, passwords: map[string]string{}, bootstrap: map[string]principal{}, sessions: map[string]*session{}, writing: make(chan struct{}, 2)}
 	if o.Project == "" {
 		o.Project = "Cairn"
 	}
@@ -363,7 +366,7 @@ func (a *application) sessionInfo(p principal) map[string]any {
 	if err != nil {
 		slog.Warn("organisation status not read", "error", err)
 	}
-	return map[string]any{"organisation_status": status, "role": p.Type, "tenant_id": tenant, "email": email, "csrf": p.CSRF, "project": a.options.Project, "environment": a.options.Environment, "public_url": a.options.PublicURL, "local_model": a.options.Assistant.Model != "", "platform_admin": p.PlatformAdmin, "can": append([]capability{}, p.capabilities()...)}
+	return map[string]any{"organisation_status": status, "role": p.Type, "tenant_id": tenant, "email": email, "csrf": p.CSRF, "project": a.options.Project, "environment": a.options.Environment, "public_url": a.options.PublicURL, "contact": a.options.Contact, "local_model": a.options.Assistant.Model != "", "platform_admin": p.PlatformAdmin, "can": append([]capability{}, p.capabilities()...)}
 }
 func (a *application) cookie(r *http.Request, id string, maxAge int) *http.Cookie {
 	return &http.Cookie{Name: sessionCookie, Value: id, Path: "/api/v1/", HttpOnly: true, Secure: a.options.SecureCookies || r.TLS != nil, SameSite: http.SameSiteLaxMode, MaxAge: maxAge}

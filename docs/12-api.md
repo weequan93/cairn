@@ -195,8 +195,8 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `GET /audit` | 支持 `type`、`actor`、`from`、`to`、`limit`、`cursor` 及 `format=csv`。`actor` 按 ID 或邮箱匹配；`actor_name`、`object_name` 给出 ID 对应的邮箱或名称 |
 | `GET /platform/accounts` | 仅平台管理员。用 `q` 按邮箱搜索，或填完整账号 ID |
 | `PUT /platform/accounts` | 仅平台管理员。提交 `{"subject":"…","banned":true,"reason":"…"}` 封禁，`banned` 为 `false` 时解除 |
-| `GET /alerts`、`POST /alerts` | 按当前租户列出或创建指标告警，每个组织最多 50 条。`metric` 为 `error_logs`（ERROR 和 FATAL 日志条数，按收到的分钟统计）、`ingest_events`、`ingest_bytes` 或 `query_calls`。`email` 为 `true` 时给所有者和管理员发邮件，服务端没有配置邮件时返回 422；列表中的 `email_available` 表示能否使用。列表只返回 Webhook 的主机名 `webhook_host`。创建时可传 `webhook_url` 与 `webhook_secret`，密钥只写入服务端，不会出现在响应中。默认租户（运营方）可用 HTTPS 或本机 HTTP 地址；其他租户只能用公网 HTTPS，连接时还会校验解析出的地址，且不经过代理 |
-| `PUT /alerts/{id}` | 更新规则名称、指标、窗口、阈值、恢复值、冷却、级别、`enabled`、`email` 和 Webhook。省略 `email` 时保持不变。省略 Webhook 字段时保留原配置，传 `clear_webhook:true` 可显式清除地址和密钥。省略 `webhook_secret` 且地址不变时保留原密钥 |
+| `GET /alerts`、`POST /alerts` | 按当前租户列出或创建指标告警，每个组织最多 50 条。`metric` 为 `error_logs`（ERROR 和 FATAL 日志条数，按收到的分钟统计）、`ingest_events`、`ingest_bytes` 或 `query_calls`。`condition` 为 `above`（默认，达到阈值时告警）或 `below`（低于阈值时告警，阈值 1 表示收不到日志）。`error_logs` 和 `ingest_events` 可用 `service`、`query` 限定服务和正文关键词，按日志自身的时间统计，窗口最多 1440 分钟，每个组织最多 10 条（`ALERT_SCOPE_LIMIT`），不计入查询次数。检查失败时列表中的 `last_error` 为错误代码。`email` 为 `true` 时给所有者和管理员发邮件，服务端没有配置邮件时返回 422；列表中的 `email_available` 表示能否使用。列表只返回 Webhook 的主机名 `webhook_host`。创建时可传 `webhook_url` 与 `webhook_secret`，密钥只写入服务端，不会出现在响应中。默认租户（运营方）可用 HTTPS 或本机 HTTP 地址；其他租户只能用公网 HTTPS，连接时还会校验解析出的地址，且不经过代理 |
+| `PUT /alerts/{id}` | 更新规则名称、指标、窗口、阈值、恢复值、冷却、级别、`enabled`、`email` 和 Webhook。省略 `email`、`condition`、`service`、`query` 时保持不变。省略 Webhook 字段时保留原配置，传 `clear_webhook:true` 可显式清除地址和密钥。省略 `webhook_secret` 且地址不变时保留原密钥 |
 | `DELETE /alerts/{id}` | 提交 `{"confirm":true}` 删除当前租户的规则及其告警记录，并写入审计 |
 | `GET /plan` | 本组织的套餐、订阅状态、当前生效限额和本月用量。`managed` 为 `false` 表示由运营方直接管理 |
 | `POST /billing/checkout` | 仅所有者。提交 `{"plan":"team","interval":"monthly"}`，返回 Stripe 付款页 `url`。每次调用会让上一个付款页失效；已有订阅或上一页已付款时返回 409 `ALREADY_SUBSCRIBED` |
@@ -209,14 +209,14 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `POST /organizations/{id}/restore` | 该组织的所有者在删除开始前撤销注销 |
 | `POST /organizations/{id}/leave` | 任何成员退出自己所属的组织，提交 `{"confirm":true}`。唯一的所有者返回 `409 LAST_OWNER` |
 | `DELETE /account` | 注销当前登录账号，提交 `{"confirm":"<自己的邮箱>"}`。删除邮箱、成员关系、收到的邀请和全部会话；仍是某个使用中组织唯一的所有者时返回 `409 LAST_OWNER` |
-| `GET /login/options` | 免登录。返回是否启用单点登录、可选的 `providers` 、注册方式 `signup`，条款地址 `terms_url`、`privacy_url`，以及 `admin` 是否需要动态验证码 `admin_code` |
+| `GET /login/options` | 免登录。返回是否启用单点登录、可选的 `providers` 、注册方式 `signup`，条款地址 `terms_url`、`privacy_url`，运营方联系方式 `contact`，以及 `admin` 是否需要动态验证码 `admin_code` |
 | `GET /organizations`、`POST /organizations` | 任何已登录账号。列出自己的组织;`signup` 为 `open` 时可创建组织(每个账号最多拥有 3 个),并切换到新组织 |
 | `POST /organizations/{id}/session` | 切换到自己所属的另一个组织,返回新会话 |
 | `GET /invitations`、`POST /invitations`、`DELETE /invitations/{id}` | 管理员和所有者按邮箱邀请,只有所有者能邀请所有者。创建时返回只显示一次的链接路径,7 天有效。`email` 字段表示邮件结果:空(未配置发信)、`sent`、`limited`、`failed` |
 | `POST /invitations/accept` | 提交 `{"token"}`。登录账号的已验证邮箱必须与受邀邮箱一致 |
 | `GET /login/oidc`、`GET /login/oidc/callback` | 单点登录。`provider` 参数须是配置的 `providers` 之一;`tenant` 参数指定组织，身份提供方的 `tenant_id` 声明优先；两者都没有时使用账号唯一的成员关系。回调完成后跳转到 `/console/`，失败时带 `sso_error` 代码。名为 `admin`、`viewer` 的账号不接受 |
 | `GET /members`、`PUT /members/{subject}`、`DELETE /members/{subject}` | 管理员和所有者管理本组织成员,只有所有者能增删改所有者。`subject` 是身份提供方的 `sub`。平台管理员可用 `?tenant=` 查看其他组织,并为没有所有者的组织指定第一位所有者。开启注册的实例不能用 `PUT` 直接加入新成员（`409 INVITE_REQUIRED`），只能修改已有成员的角色。移除成员时提交 `{"confirm":true,"revoke_keys":true}` 会同时吊销其创建或轮换的查询密钥；不吊销时，`remaining_keys` 返回仍然有效的数量。对方发出的邀请一并失效 |
-| `GET /alerts/events`、`POST /alerts/{id}/evaluate` | 查看当前租户的 firing、resolved、ok 事件，或手动评估一条启用规则。只在告警开始、过了冷却时间仍在告警、以及结束时产生事件；套餐不含告警时规则保留但不运行。`mail_status` 为邮件结果：`pending`、`sending`、`sent`、`failed`、`limited` 或 `no_recipient`。Webhook 内容包含 `rule_name`、`metric`、`state`、`value` 和 `occurred_at`。Webhook 使用 HMAC-SHA256 签名并在失败时重试，服务端不跟随重定向 |
+| `GET /alerts/events`、`POST /alerts/{id}/evaluate` | 查看当前租户的 firing、resolved、ok 事件，或手动评估一条启用规则。手动评估立即调用 Webhook，邮件由后台在 30 秒内发出；服务刚启动时，`below` 规则返回 `starting`。只在告警开始、过了冷却时间仍在告警、以及结束时产生事件；套餐不含告警时规则保留但不运行。`mail_status` 为邮件结果：`pending`、`sending`、`sent`、`failed`、`partial`（部分收件人未收到）、`limited` 或 `no_recipient`。Webhook 内容包含 `rule_name`、`metric`、`condition`、`service`、`query`、`threshold`、`window_minutes`、`state`、`value` 和 `occurred_at`。Webhook 使用 HMAC-SHA256 签名并在失败时重试，服务端不跟随重定向 |
 
 `type` 可用 `write`、`human_read` 或 `ai_read`。`services` 为空表示所有服务。只读密钥可指定固定起始时刻 `since` 或滚动天数 `since_days`，可设 `expires_at` 到期。浏览器专用写入令牌必须限定一个服务、1 到 10 个精确 `origins`，每分钟不超过 120 次。删除资源时提交 `{"confirm":true}`。
 

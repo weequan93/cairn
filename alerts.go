@@ -24,13 +24,26 @@ const errorLogs = "error_logs"
 
 var alertMetrics = []string{errorLogs, "ingest_events", "ingest_bytes", "query_calls"}
 
-const maxAlertRules = 50
+const (
+	maxAlertRules = 50
+	// Rules limited to a service or keyword search the logs at every check.
+	maxScopedRules   = 10
+	maxScopedMinutes = 1440
+	// After a start, logs need time to arrive before their absence means anything.
+	alertSettling = 10 * time.Minute
+)
 
 type alertRule struct {
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	Metric          string `json:"metric"`
-	WindowMinutes   int    `json:"window_minutes"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Metric        string `json:"metric"`
+	WindowMinutes int    `json:"window_minutes"`
+	// Condition is "above" (value reaches the threshold) or "below".
+	Condition string `json:"condition"`
+	// Service and Query limit a log count to one service and to messages that
+	// contain a text. Such counts go by the time in the log.
+	Service         string `json:"service"`
+	Query           string `json:"query"`
 	Threshold       int64  `json:"threshold"`
 	Recovery        int64  `json:"recovery"`
 	CooldownMinutes int    `json:"cooldown_minutes"`
@@ -42,7 +55,11 @@ type alertRule struct {
 	// Email notifies the owners and administrators of the organisation.
 	Email     bool      `json:"email"`
 	CreatedAt time.Time `json:"created_at"`
+	// LastError is why the last check of a scoped rule failed, empty if it worked.
+	LastError string `json:"last_error,omitempty"`
 }
+
+func (r alertRule) scoped() bool { return r.Service != "" || r.Query != "" }
 
 // alertRuleInput accepts the write-only webhook secret. Keep it separate from
 // alertRule so a create response can never serialize the secret back to a
@@ -54,6 +71,9 @@ type alertRuleInput struct {
 	Name            string    `json:"name"`
 	Metric          string    `json:"metric"`
 	WindowMinutes   int       `json:"window_minutes"`
+	Condition       *string   `json:"condition,omitempty"`
+	Service         *string   `json:"service,omitempty"`
+	Query           *string   `json:"query,omitempty"`
 	Threshold       int64     `json:"threshold"`
 	Recovery        int64     `json:"recovery"`
 	CooldownMinutes int       `json:"cooldown_minutes"`
@@ -64,6 +84,65 @@ type alertRuleInput struct {
 	Enabled         *bool     `json:"enabled,omitempty"`
 	Email           *bool     `json:"email,omitempty"`
 	CreatedAt       time.Time `json:"created_at"`
+}
+
+// check validates what a rule says, after omitted fields were filled in.
+func (in *alertRuleInput) check() error {
+	if in.Condition == nil || *in.Condition == "" {
+		in.Condition = new("above")
+	}
+	if in.Service == nil {
+		in.Service = new("")
+	}
+	if in.Query == nil {
+		in.Query = new("")
+	}
+	if !validName(in.Name, 100) || !validName(in.Metric, 100) || in.WindowMinutes < 1 || in.WindowMinutes > 10080 || in.Threshold < 1 || in.Recovery < 0 || in.CooldownMinutes < 0 || in.CooldownMinutes > 10080 {
+		return invalid("Invalid alert rule")
+	}
+	switch *in.Condition {
+	case "above":
+		if in.Recovery > in.Threshold {
+			return invalid("The recovery value cannot be above the threshold")
+		}
+	case "below":
+		if in.Recovery > 0 && in.Recovery < in.Threshold {
+			return invalid("The recovery value cannot be below the threshold")
+		}
+	default:
+		return invalid("Choose above or below as the condition")
+	}
+	if in.Severity != "info" && in.Severity != "warning" && in.Severity != "critical" {
+		return invalid("Invalid alert severity")
+	}
+	if *in.Service == "" && *in.Query == "" {
+		return nil
+	}
+	if in.Metric != errorLogs && in.Metric != "ingest_events" {
+		return invalid("Only log counts can be limited to a service or keyword")
+	}
+	if *in.Service != "" && !validName(*in.Service, 128) || *in.Query != "" && !validName(*in.Query, 200) {
+		return invalid("Invalid service or keyword")
+	}
+	if in.WindowMinutes > maxScopedMinutes {
+		return invalid("Rules for a service or keyword look back at most 1440 minutes")
+	}
+	return nil
+}
+
+// checkScopedRules refuses one more rule that searches the logs than allowed.
+func checkScopedRules(tx *sql.Tx, tenant, except string, rule alertRule) error {
+	if !rule.scoped() {
+		return nil
+	}
+	var n int
+	if err := tx.QueryRow("SELECT count(*) FROM alert_rules WHERE tenant_id=? AND id<>? AND (service<>'' OR query<>'')", tenant, except).Scan(&n); err != nil {
+		return err
+	}
+	if n >= maxScopedRules {
+		return failure(409, "ALERT_SCOPE_LIMIT", "This organisation has the most service and keyword rules allowed", "Delete one of them first.")
+	}
+	return nil
 }
 
 type alertEvent struct {
@@ -89,11 +168,8 @@ func (a *application) createAlertRule(_ http.ResponseWriter, r *http.Request) (a
 	if err := bodyJSON(r, &input); err != nil {
 		return nil, err
 	}
-	if !validName(input.Name, 100) || !validName(input.Metric, 100) || input.WindowMinutes < 1 || input.WindowMinutes > 10080 || input.Threshold < 1 || input.Recovery < 0 || input.Recovery > input.Threshold || input.CooldownMinutes < 0 || input.CooldownMinutes > 10080 {
-		return nil, invalid("Invalid alert rule")
-	}
-	if input.Severity != "info" && input.Severity != "warning" && input.Severity != "critical" {
-		return nil, invalid("Invalid alert severity")
+	if err := input.check(); err != nil {
+		return nil, err
 	}
 	if !slices.Contains(alertMetrics, input.Metric) {
 		return nil, invalid("Choose a supported alert metric")
@@ -106,7 +182,7 @@ func (a *application) createAlertRule(_ http.ResponseWriter, r *http.Request) (a
 	if err := a.checkAlertEmail(input.Email); err != nil {
 		return nil, err
 	}
-	in := alertRule{Email: input.Email != nil && *input.Email, Name: input.Name, Metric: input.Metric, WindowMinutes: input.WindowMinutes, Threshold: input.Threshold, Recovery: input.Recovery, CooldownMinutes: input.CooldownMinutes, Severity: input.Severity, WebhookURL: input.WebhookURL, WebhookSecret: input.WebhookSecret}
+	in := alertRule{Email: input.Email != nil && *input.Email, Name: input.Name, Metric: input.Metric, WindowMinutes: input.WindowMinutes, Condition: *input.Condition, Service: *input.Service, Query: *input.Query, Threshold: input.Threshold, Recovery: input.Recovery, CooldownMinutes: input.CooldownMinutes, Severity: input.Severity, WebhookURL: input.WebhookURL, WebhookSecret: input.WebhookSecret}
 	in.ID = newID("alert")
 	in.CreatedAt = time.Now().UTC()
 	in.Enabled = true
@@ -119,7 +195,10 @@ func (a *application) createAlertRule(_ http.ResponseWriter, r *http.Request) (a
 		if existing >= maxAlertRules {
 			return failure(409, "ALERT_LIMIT", "This organisation has the most alert rules allowed", "Delete a rule first.")
 		}
-		_, err := tx.Exec(`INSERT INTO alert_rules(id,tenant_id,name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity,enabled,webhook_url,webhook_secret,created_at,email) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, in.ID, tenant, in.Name, in.Metric, in.WindowMinutes, in.Threshold, in.Recovery, in.CooldownMinutes, in.Severity, 1, in.WebhookURL, in.WebhookSecret, in.CreatedAt.UnixMilli(), in.Email)
+		if err := checkScopedRules(tx, tenant, "", in); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO alert_rules(id,tenant_id,name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity,enabled,webhook_url,webhook_secret,created_at,email,condition,service,query) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, in.ID, tenant, in.Name, in.Metric, in.WindowMinutes, in.Threshold, in.Recovery, in.CooldownMinutes, in.Severity, 1, in.WebhookURL, in.WebhookSecret, in.CreatedAt.UnixMilli(), in.Email, in.Condition, in.Service, in.Query)
 		if err != nil {
 			return conflict(err, "Alert rule")
 		}
@@ -129,7 +208,7 @@ func (a *application) createAlertRule(_ http.ResponseWriter, r *http.Request) (a
 }
 
 func (a *application) alertRules(_ http.ResponseWriter, r *http.Request) (any, error) {
-	rows, err := a.catalog.Query(`SELECT id,name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity,enabled,webhook_url,created_at,email FROM alert_rules WHERE tenant_id=? AND metric NOT LIKE 'quota_%' ORDER BY created_at DESC,id`, identity(r.Context()).TenantID)
+	rows, err := a.catalog.Query(`SELECT id,name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity,enabled,webhook_url,created_at,email,condition,service,query,last_error FROM alert_rules WHERE tenant_id=? AND metric NOT LIKE 'quota_%' ORDER BY created_at DESC,id`, identity(r.Context()).TenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +219,7 @@ func (a *application) alertRules(_ http.ResponseWriter, r *http.Request) (any, e
 		var enabled int
 		var created int64
 		var webhook string
-		if err := rows.Scan(&v.ID, &v.Name, &v.Metric, &v.WindowMinutes, &v.Threshold, &v.Recovery, &v.CooldownMinutes, &v.Severity, &enabled, &webhook, &created, &v.Email); err != nil {
+		if err := rows.Scan(&v.ID, &v.Name, &v.Metric, &v.WindowMinutes, &v.Threshold, &v.Recovery, &v.CooldownMinutes, &v.Severity, &enabled, &webhook, &created, &v.Email, &v.Condition, &v.Service, &v.Query, &v.LastError); err != nil {
 			return nil, err
 		}
 		v.Enabled = enabled != 0
@@ -174,7 +253,8 @@ func (a *application) updateAlertRule(_ http.ResponseWriter, r *http.Request) (a
 	var enabled int
 	var createdAt int64
 	var email bool
-	if err := a.catalog.QueryRow(`SELECT name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity,enabled,webhook_url,webhook_secret,created_at,email FROM alert_rules WHERE id=? AND tenant_id=?`, id, tenant).Scan(&current.Name, &current.Metric, &current.WindowMinutes, &current.Threshold, &current.Recovery, &current.CooldownMinutes, &current.Severity, &enabled, &current.WebhookURL, &current.WebhookSecret, &createdAt, &email); err != nil {
+	var condition, service, query string
+	if err := a.catalog.QueryRow(`SELECT name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity,enabled,webhook_url,webhook_secret,created_at,email,condition,service,query FROM alert_rules WHERE id=? AND tenant_id=?`, id, tenant).Scan(&current.Name, &current.Metric, &current.WindowMinutes, &current.Threshold, &current.Recovery, &current.CooldownMinutes, &current.Severity, &enabled, &current.WebhookURL, &current.WebhookSecret, &createdAt, &email, &condition, &service, &query); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, missing()
 		}
@@ -191,11 +271,18 @@ func (a *application) updateAlertRule(_ http.ResponseWriter, r *http.Request) (a
 		input.WebhookURL = ""
 		input.WebhookSecret = ""
 	}
-	if !validName(input.Name, 100) || !validName(input.Metric, 100) || input.WindowMinutes < 1 || input.WindowMinutes > 10080 || input.Threshold < 1 || input.Recovery < 0 || input.Recovery > input.Threshold || input.CooldownMinutes < 0 || input.CooldownMinutes > 10080 {
-		return nil, invalid("Invalid alert rule")
+	// Clients that do not know these fields leave them as they are.
+	if input.Condition == nil {
+		input.Condition = &condition
 	}
-	if input.Severity != "info" && input.Severity != "warning" && input.Severity != "critical" {
-		return nil, invalid("Invalid alert severity")
+	if input.Service == nil {
+		input.Service = &service
+	}
+	if input.Query == nil {
+		input.Query = &query
+	}
+	if err := input.check(); err != nil {
+		return nil, err
 	}
 	if input.WebhookURL != "" {
 		if err := checkWebhook(identity(r.Context()).TenantID, input.WebhookURL, input.WebhookSecret); err != nil {
@@ -211,12 +298,15 @@ func (a *application) updateAlertRule(_ http.ResponseWriter, r *http.Request) (a
 		}
 		email = *input.Email
 	}
-	updated := alertRule{Email: email, ID: id, Name: input.Name, Metric: input.Metric, WindowMinutes: input.WindowMinutes, Threshold: input.Threshold, Recovery: input.Recovery, CooldownMinutes: input.CooldownMinutes, Severity: input.Severity, WebhookURL: input.WebhookURL, WebhookSecret: input.WebhookSecret, Enabled: enabled != 0, CreatedAt: time.UnixMilli(createdAt).UTC()}
+	updated := alertRule{Email: email, ID: id, Name: input.Name, Metric: input.Metric, WindowMinutes: input.WindowMinutes, Condition: *input.Condition, Service: *input.Service, Query: *input.Query, Threshold: input.Threshold, Recovery: input.Recovery, CooldownMinutes: input.CooldownMinutes, Severity: input.Severity, WebhookURL: input.WebhookURL, WebhookSecret: input.WebhookSecret, Enabled: enabled != 0, CreatedAt: time.UnixMilli(createdAt).UTC()}
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
 		if input.Enabled != nil {
 			updated.Enabled = *input.Enabled
 		}
-		if _, err := tx.Exec(`UPDATE alert_rules SET name=?,metric=?,window_minutes=?,threshold=?,recovery=?,cooldown_minutes=?,severity=?,enabled=?,webhook_url=?,webhook_secret=?,email=? WHERE id=? AND tenant_id=?`, updated.Name, updated.Metric, updated.WindowMinutes, updated.Threshold, updated.Recovery, updated.CooldownMinutes, updated.Severity, updated.Enabled, updated.WebhookURL, updated.WebhookSecret, updated.Email, id, tenant); err != nil {
+		if err := checkScopedRules(tx, tenant, id, updated); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE alert_rules SET last_error='',condition=?,service=?,query=?,name=?,metric=?,window_minutes=?,threshold=?,recovery=?,cooldown_minutes=?,severity=?,enabled=?,webhook_url=?,webhook_secret=?,email=? WHERE id=? AND tenant_id=?`, updated.Condition, updated.Service, updated.Query, updated.Name, updated.Metric, updated.WindowMinutes, updated.Threshold, updated.Recovery, updated.CooldownMinutes, updated.Severity, updated.Enabled, updated.WebhookURL, updated.WebhookSecret, updated.Email, id, tenant); err != nil {
 			return conflict(err, "Alert rule")
 		}
 		return logAction(tx, identity(r.Context()), "alert_rule_update", id, updated.Name)
@@ -250,8 +340,9 @@ func (a *application) deleteAlertRule(_ http.ResponseWriter, r *http.Request) (a
 	return map[string]bool{"deleted": true}, err
 }
 
-// evaluateAlert records a change of state and then notifies. The lock is not
-// held while the webhook answers.
+// evaluateAlert records a change of state and then calls the webhook. The lock
+// is not held meanwhile. Mail is sent apart from this (sendAlertMails), so
+// that a slow mail server never delays a webhook.
 func (a *application) evaluateAlert(tenant, ruleID string, now time.Time) (string, int64, error) {
 	if err := a.requireActiveTenant(principal{TenantID: tenant}); err != nil {
 		return "", 0, err
@@ -259,9 +350,6 @@ func (a *application) evaluateAlert(tenant, ruleID string, now time.Time) (strin
 	state, value, event, err := a.recordAlert(tenant, ruleID, now)
 	if err != nil || event == "" {
 		return state, value, err
-	}
-	if err := a.mailAlert(context.Background(), tenant, event, now); err != nil {
-		slog.Warn("alert mail failed", "tenant", tenant, "event", event, "error", err)
 	}
 	var endpoint, secret string
 	if err := a.catalog.QueryRow("SELECT webhook_url,webhook_secret FROM alert_rules WHERE id=? AND tenant_id=?", ruleID, tenant).Scan(&endpoint, &secret); err != nil {
@@ -282,27 +370,36 @@ func (a *application) evaluateAlert(tenant, ruleID string, now time.Time) (strin
 // recordAlert compares the metric with the rule. It returns an event only when
 // the alert starts, is still on after the cooldown, or ends.
 func (a *application) recordAlert(tenant, ruleID string, now time.Time) (state string, value int64, event string, err error) {
+	var r alertRule
+	if err := a.catalog.QueryRow(`SELECT metric,window_minutes,condition,service,query,threshold,recovery,cooldown_minutes,email,webhook_url,last_error FROM alert_rules WHERE id=? AND tenant_id=? AND enabled=1`, ruleID, tenant).
+		Scan(&r.Metric, &r.WindowMinutes, &r.Condition, &r.Service, &r.Query, &r.Threshold, &r.Recovery, &r.CooldownMinutes, &r.Email, &r.WebhookURL, &r.LastError); err != nil {
+		return "", 0, "", err
+	}
+	window := time.Duration(r.WindowMinutes) * time.Minute
+	below := r.Condition == "below"
+	if below && now.Sub(a.started) < min(window, alertSettling) {
+		return "starting", 0, "", nil
+	}
+	if value, err = a.measureAlert(tenant, r, now.Add(-window), now); err != nil {
+		var refused *apiError
+		if errors.As(err, &refused) && refused.body.Code != "RATE_LIMIT" && refused.body.Code != r.LastError {
+			_, failed := a.catalog.Exec("UPDATE alert_rules SET last_error=? WHERE id=? AND tenant_id=?", refused.body.Code, ruleID, tenant)
+			err = errors.Join(err, failed)
+		}
+		return "", 0, "", err
+	}
+	if r.LastError != "" {
+		if _, err := a.catalog.Exec("UPDATE alert_rules SET last_error='' WHERE id=? AND tenant_id=?", ruleID, tenant); err != nil {
+			return "", 0, "", err
+		}
+	}
 	a.alertMu.Lock()
 	defer a.alertMu.Unlock()
-	var metric string
-	var window, cooldown int
-	var threshold, recovery int64
-	var email bool
-	if err := a.catalog.QueryRow(`SELECT metric,window_minutes,threshold,recovery,cooldown_minutes,email FROM alert_rules WHERE id=? AND tenant_id=? AND enabled=1`, ruleID, tenant).Scan(&metric, &window, &threshold, &recovery, &cooldown, &email); err != nil {
-		return "", 0, "", err
-	}
-	since := now.Add(-time.Duration(window) * time.Minute).UnixMilli()
-	query, args := `SELECT COALESCE(SUM(quantity),0) FROM usage_events WHERE tenant_id=? AND metric=? AND occurred_at>=?`, []any{tenant, metric, since}
-	if metric == errorLogs {
-		query, args = `SELECT COALESCE(SUM(errors),0) FROM traffic WHERE tenant_id=? AND minute>?`, []any{tenant, since / 60000}
-	}
-	if err := a.catalog.QueryRow(query, args...).Scan(&value); err != nil {
-		return "", 0, "", err
-	}
+	recovery, cooldown := r.Recovery, r.CooldownMinutes
 	state = "ok"
-	if value >= threshold {
+	if value >= r.Threshold != below {
 		state = "firing"
-	} else if recovery > 0 && value <= recovery {
+	} else if recovery > 0 && (below && value >= recovery || !below && value <= recovery) {
 		state = "resolved"
 	}
 	var last, previous string
@@ -321,20 +418,60 @@ func (a *application) recordAlert(tenant, ruleID string, now time.Time) (state s
 	// Named after the event it follows, so that two evaluators who both saw that
 	// one record a single successor, while a new incident is never a repeat.
 	event = "alert_event_" + digest(fmt.Sprintf("%s|%s|%s|%s", tenant, ruleID, state, last))
-	detail := fmt.Sprintf("%s=%d", metric, value)
-	result, err := a.catalog.Exec(`INSERT OR IGNORE INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES(?,?,?,?,?,?,?)`, event, tenant, ruleID, state, value, now.UnixMilli(), detail)
-	if err != nil {
-		return state, value, "", err
-	}
-	if n, _ := result.RowsAffected(); n == 0 {
-		return state, value, "", nil
-	}
-	if email && a.options.Mail.enabled() {
-		if _, err := a.catalog.Exec("INSERT OR IGNORE INTO alert_mails(event_id,tenant_id,updated_at) VALUES(?,?,?)", event, tenant, now.UnixMilli()); err != nil {
-			return state, value, "", err
+	detail := fmt.Sprintf("%s=%d", r.Metric, value)
+	recorded := false
+	// What is to be delivered is kept with the event, so that a process that
+	// stops here leaves it to the retries.
+	err = inTx(a.catalog, func(tx *sql.Tx) error {
+		result, err := tx.Exec(`INSERT OR IGNORE INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES(?,?,?,?,?,?,?)`, event, tenant, ruleID, state, value, now.UnixMilli(), detail)
+		if err != nil {
+			return err
 		}
+		if n, _ := result.RowsAffected(); n == 0 {
+			return nil
+		}
+		recorded = true
+		if r.WebhookURL != "" {
+			if _, err := tx.Exec("INSERT OR IGNORE INTO alert_deliveries(event_id,tenant_id,attempts,status,last_error,updated_at) VALUES(?,?,0,'pending','',?)", event, tenant, now.UnixMilli()); err != nil {
+				return err
+			}
+		}
+		if r.Email && a.options.Mail.enabled() {
+			if _, err := tx.Exec("INSERT OR IGNORE INTO alert_mails(event_id,tenant_id,updated_at) VALUES(?,?,?)", event, tenant, now.UnixMilli()); err != nil {
+				return err
+			}
+		}
+		return logAction(tx, principal{ID: "system", TenantID: tenant}, "alert_"+state, ruleID, detail+" event="+event)
+	})
+	if err != nil || !recorded {
+		event = ""
 	}
-	return state, value, event, logAction(a.catalog, principal{ID: "system", TenantID: tenant}, "alert_"+state, ruleID, detail+" event="+event)
+	return state, value, event, err
+}
+
+// measureAlert is the value a rule compares. Whole organisations are read from
+// the counters; a service or keyword needs a search. That is not counted as one
+// of the customer's queries.
+func (a *application) measureAlert(tenant string, r alertRule, from, to time.Time) (value int64, err error) {
+	if r.scoped() {
+		in := searchRequest{From: from.UTC().Format(time.RFC3339Nano), To: to.UTC().Format(time.RFC3339Nano), Q: r.Query}
+		if r.Service != "" {
+			in.Services = []string{r.Service}
+		}
+		if r.Metric == errorLogs {
+			in.Levels = []string{"ERROR", "FATAL"}
+		}
+		// One at a time, so that alerts never take every query slot.
+		a.alertSearch.Lock()
+		defer a.alertSearch.Unlock()
+		return a.countLogs(asPrincipal(context.Background(), principal{ID: "system", TenantID: tenant}), in)
+	}
+	query, args := `SELECT COALESCE(SUM(quantity),0) FROM usage_events WHERE tenant_id=? AND metric=? AND occurred_at>=?`, []any{tenant, r.Metric, from.UnixMilli()}
+	if r.Metric == errorLogs {
+		query, args = `SELECT COALESCE(SUM(errors),0) FROM traffic WHERE tenant_id=? AND minute>?`, []any{tenant, from.UnixMilli() / 60000}
+	}
+	err = a.catalog.QueryRow(query, args...).Scan(&value)
+	return value, err
 }
 
 // enabledAlerts lists what to evaluate. It finishes reading before returning:
@@ -382,11 +519,20 @@ func (a *application) alertRound(ctx context.Context, now time.Time, work *sync.
 		})
 	}
 	start("retries", func() { a.retryAlertDeliveries(ctx, now) })
-	start("mails", func() {
-		if err := a.retryAlertMails(ctx, now); err != nil && ctx.Err() == nil {
-			slog.Warn("alert mails not retried", "error", err)
+	mail := func(tenant string) {
+		start("mail:"+tenant, func() {
+			if err := a.sendAlertMails(ctx, tenant, now); err != nil && ctx.Err() == nil {
+				slog.Warn("alert mails not sent", "tenant", tenant, "error", err)
+			}
+		})
+	}
+	if waiting, err := a.alertMailTenants(now); err != nil {
+		slog.Warn("alert mail query failed", "error", err)
+	} else {
+		for _, tenant := range waiting {
+			mail(tenant)
 		}
-	})
+	}
 	rules, err := a.enabledAlerts()
 	if err != nil {
 		slog.Warn("alert evaluation query failed", "error", err)
@@ -406,6 +552,7 @@ func (a *application) alertRound(ctx context.Context, now time.Time, work *sync.
 					slog.Warn("alert evaluation failed", "tenant", tenant, "rule", id, "error", err)
 				}
 			}
+			mail(tenant)
 		})
 	}
 }
@@ -415,7 +562,7 @@ func (a *application) retryAlertDeliveries(ctx context.Context, now time.Time) {
 FROM alert_deliveries d JOIN alert_events e ON e.id=d.event_id AND e.tenant_id=d.tenant_id
 JOIN alert_rules r ON r.id=e.rule_id AND r.tenant_id=e.tenant_id
 JOIN tenants t ON t.id=r.tenant_id AND t.status='active'
-WHERE d.status IN ('failed','retrying') AND d.attempts<9 AND r.enabled=1 AND d.updated_at<=? ORDER BY d.updated_at LIMIT 50`, now.Add(-time.Minute).UnixMilli())
+WHERE d.status IN ('pending','failed','retrying') AND d.attempts<9 AND r.enabled=1 AND r.webhook_url<>'' AND d.updated_at<=? ORDER BY d.updated_at LIMIT 50`, now.Add(-time.Minute).UnixMilli())
 	if err != nil {
 		return
 	}
@@ -440,7 +587,7 @@ WHERE d.status IN ('failed','retrying') AND d.attempts<9 AND r.enabled=1 AND d.u
 	defer work.Wait()
 	deliver := func(item retry) {
 		claimed, err := a.catalog.Exec(`UPDATE alert_deliveries SET status='retrying',updated_at=?
-WHERE event_id=? AND tenant_id=? AND attempts=? AND (status='failed' OR (status='retrying' AND updated_at<=?))`, now.UnixMilli(), item.eventID, item.tenant, item.attempts, now.Add(-time.Minute).UnixMilli())
+WHERE event_id=? AND tenant_id=? AND attempts=? AND (status IN ('pending','failed') OR (status='retrying' AND updated_at<=?))`, now.UnixMilli(), item.eventID, item.tenant, item.attempts, now.Add(-time.Minute).UnixMilli())
 		if err != nil {
 			return
 		}
@@ -463,9 +610,10 @@ func (a *application) deliverAlert(eventID, tenant, endpoint, secret, state stri
 }
 
 func (a *application) deliverAlertContext(ctx context.Context, eventID, tenant, endpoint, secret, state string, value int64, ruleID string, occurred time.Time) error {
-	var name, metric string
-	_ = a.catalog.QueryRow("SELECT name,metric FROM alert_rules WHERE id=? AND tenant_id=?", ruleID, tenant).Scan(&name, &metric)
-	body, err := json.Marshal(map[string]any{"rule_name": name, "metric": metric, "event_id": eventID, "tenant_id": tenant, "rule_id": ruleID, "state": state, "value": value, "occurred_at": occurred})
+	var r alertRule
+	_ = a.catalog.QueryRow("SELECT name,metric,condition,service,query,threshold,window_minutes FROM alert_rules WHERE id=? AND tenant_id=?", ruleID, tenant).
+		Scan(&r.Name, &r.Metric, &r.Condition, &r.Service, &r.Query, &r.Threshold, &r.WindowMinutes)
+	body, err := json.Marshal(map[string]any{"rule_name": r.Name, "metric": r.Metric, "condition": r.Condition, "service": r.Service, "query": r.Query, "threshold": r.Threshold, "window_minutes": r.WindowMinutes, "event_id": eventID, "tenant_id": tenant, "rule_id": ruleID, "state": state, "value": value, "occurred_at": occurred})
 	if err != nil {
 		return err
 	}
@@ -525,7 +673,7 @@ func (a *application) deliverAlertContext(ctx context.Context, eventID, tenant, 
 }
 
 func (a *application) alertEvents(_ http.ResponseWriter, r *http.Request) (any, error) {
-	rows, err := a.catalog.Query(`SELECT e.id,e.rule_id,e.state,e.value,e.occurred_at,e.detail,COALESCE(d.status,''),COALESCE(d.attempts,0),COALESCE(d.last_error,''),COALESCE(m.status,''),COALESCE(r.name,''),COALESCE(r.metric,'') FROM alert_events e LEFT JOIN alert_mails m ON m.event_id=e.id AND m.tenant_id=e.tenant_id LEFT JOIN alert_rules r ON r.id=e.rule_id AND r.tenant_id=e.tenant_id LEFT JOIN alert_deliveries d ON d.event_id=e.id AND d.tenant_id=e.tenant_id WHERE e.tenant_id=? ORDER BY e.occurred_at DESC,e.id DESC LIMIT 200`, identity(r.Context()).TenantID)
+	rows, err := a.catalog.Query(`SELECT e.id,e.rule_id,e.state,e.value,e.occurred_at,e.detail,COALESCE(d.status,''),COALESCE(d.attempts,0),COALESCE(d.last_error,''),CASE WHEN m.status='failed' AND m.messages>0 THEN 'partial' ELSE COALESCE(m.status,'') END,COALESCE(r.name,''),COALESCE(r.metric,'') FROM alert_events e LEFT JOIN alert_mails m ON m.event_id=e.id AND m.tenant_id=e.tenant_id LEFT JOIN alert_rules r ON r.id=e.rule_id AND r.tenant_id=e.tenant_id LEFT JOIN alert_deliveries d ON d.event_id=e.id AND d.tenant_id=e.tenant_id WHERE e.tenant_id=? ORDER BY e.occurred_at DESC,e.id DESC LIMIT 200`, identity(r.Context()).TenantID)
 	if err != nil {
 		return nil, err
 	}

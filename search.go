@@ -536,6 +536,51 @@ func (s *store) search(ctx context.Context, in searchRequest) (out searchResult,
 	return out, nil
 }
 
+// countLogs is how many records a search would find.
+func (s *store) countLogs(ctx context.Context, in searchRequest) (n int64, err error) {
+	p, err := buildSearch(in, identity(ctx))
+	if err != nil {
+		return 0, err
+	}
+	release, ok := s.acquireQuery(ctx, identity(ctx).TenantID)
+	if !ok {
+		return 0, limited()
+	}
+	defer release()
+	s.pins.RLock()
+	defer s.pins.RUnlock()
+	sc, issue := s.snapshot(p.sel)
+	if issue != nil {
+		return 0, queryError(issue)
+	}
+	if len(sc.files) == 0 {
+		return 0, nil
+	}
+	sc.project(map[string]bool{"level": true, "service": true, "message": true, "has_payload": true, "log_id": true, "record_ref": true}, p.dynamic.sql != "")
+	if p.dynamic.sql != "" {
+		sc.includeSidecars()
+	}
+	if issue = sc.budget(); issue != nil {
+		return 0, queryError(issue)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	c, done, issue := s.beginRead(ctx, sc)
+	if issue != nil {
+		return 0, queryError(issue)
+	}
+	defer done()
+	where, err := s.searchCondition(ctx, c, sc, p)
+	if err != nil {
+		return 0, err
+	}
+	src, args := sc.source()
+	if err := c.QueryRowContext(ctx, src+"SELECT count(*) FROM logs WHERE "+where.sql, append(args, where.args...)...).Scan(&n); err != nil {
+		return 0, queryError(dbError(ctx, err))
+	}
+	return n, nil
+}
+
 func (a *application) searchLogs(_ http.ResponseWriter, r *http.Request) (any, error) {
 	started := time.Now()
 	actor := identity(r.Context())
