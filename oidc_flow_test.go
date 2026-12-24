@@ -91,6 +91,38 @@ func (f *fakeProvider) signIn(t *testing.T, a *application, h http.Handler, subj
 	return done.Header().Get("Location"), nil
 }
 
+func TestProviderRefusalIsExplained(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	f := newFakeProvider(t)
+	a := newApplication(s, appOptions{OIDC: oidcConfig{Issuer: f.server.URL, Audience: "cairn", ClientID: "cairn", ClientSecret: "s", RedirectURL: "http://127.0.0.1/api/v1/login/oidc/callback"}})
+	a.oidcTransport = f.server.Client().Transport
+	h := a.routes()
+	for description, want := range map[string]string{
+		"Already found an entry for username Google_123.":   "SSO_LINKED",
+		"PreSignUp failed with error CAIRN_USE_PROVIDER.":   "SSO_USE_PROVIDER",
+		"<script>anything the link's author wrote</script>": "OIDC_REFUSED",
+	} {
+		start := httptest.NewRecorder()
+		h.ServeHTTP(start, httptest.NewRequest("GET", "http://127.0.0.1/api/v1/login/oidc", nil))
+		var out map[string]string
+		json.Unmarshal(start.Body.Bytes(), &out)
+		to, err := url.Parse(out["authorization_url"])
+		if err != nil || start.Code != 200 {
+			t.Fatal("start", start.Code, err)
+		}
+		query := url.Values{"error": {"invalid_request"}, "error_description": {description}, "state": {to.Query().Get("state")}}
+		r := httptest.NewRequest("GET", "http://127.0.0.1/api/v1/login/oidc/callback?"+query.Encode(), nil)
+		for _, c := range start.Result().Cookies() {
+			r.AddCookie(c)
+		}
+		done := httptest.NewRecorder()
+		h.ServeHTTP(done, r)
+		if got := done.Header().Get("Location"); got != "/console/?sso_error="+want {
+			t.Error(description, "landed on", got)
+		}
+	}
+}
+
 func TestSingleSignOn(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	addOtherTenant(t, s)

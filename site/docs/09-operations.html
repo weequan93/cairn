@@ -65,6 +65,9 @@ docker compose up --build</pre></div>
 }</pre></div>
 <div class="table-wrap"><table class="table"><thead><tr><th>字段</th><th>作用</th></tr></thead><tbody><tr><td><code>signup</code></td><td>省略或 <code>off</code>：成员由管理员手工添加。<code>invite</code>：可按邮箱邀请。<code>open</code>：任何邮箱已验证的账号都能创建组织</td></tr><tr><td><code>providers</code></td><td>每项在登录页显示一个按钮，作为 <code>identity_provider</code> 传给用户池。省略时只显示一个单点登录按钮</td></tr><tr><td><code>logout_url</code></td><td>退出时同时结束身份服务的会话</td></tr></tbody></table></div>
 <p><code>open</code> 会让互联网上的任何人在本实例建组织并写入日志。开放前先确认容量、监控和账单都已就绪。</p>
+<h3 id="同一邮箱只建一个账号">同一邮箱只建一个账号</h3>
+<p>成员关系按账号的 <code>subject</code> 记录。用 Google 登录过的人改用 Apple 或邮件验证码，需要落到同一个账号上，否则看不到原来的组织。<code>deploy/cognito/pre_signup.py</code> 是为此写的 Cognito 注册前触发器，接多种登录方式时必须启用。</p>
+<ul><li>部署为 Python Lambda（处理函数 <code>pre_signup.handler</code>），设为用户池的 <strong>Pre sign-up</strong> 触发器。</li><li>执行角色需要本用户池上的 <code>cognito-idp:ListUsers</code> 和 <code>cognito-idp:AdminLinkProviderForUser</code>。</li><li>Google 和 Apple 身份提供商的属性映射必须包含 <code>email</code> 和 <code>email_verified</code>，否则不会关联。</li><li>只关联双方邮箱都已验证的账号。Apple 的隐藏邮箱是另一个地址，不会关联。</li><li>首次关联时 Cognito 会拒绝这一次登录，登录页提示再点一次。</li><li>先用 Google 或 Apple 注册的人改用邮件验证码时，会被要求用原来的按钮登录。</li><li>本地测试：<code>cd deploy/cognito &amp;&amp; python3 -m unittest test_pre_signup</code>。</li></ul>
 <h2 id="套餐与支付">套餐与支付</h2>
 <p>通过注册创建的组织按套餐管理：写入量、查询次数、留存天数、成员数和是否含告警都由套餐决定。运营方手工创建的组织不受套餐影响，继续使用自己的配额和留存设置。不配置支付时，注册的组织停留在 Free。</p>
 <p>在 Stripe 建 Team 和 Business 两个产品及其按月、按年价格，然后在配置文件中填写价格 ID，并设置 <code>public_url</code>：</p>

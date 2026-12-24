@@ -74,6 +74,19 @@ func (a *application) oidcStart(w http.ResponseWriter, r *http.Request) (any, er
 	return map[string]string{"authorization_url": target}, nil
 }
 
+// providerRefusal names the two answers a user pool with the account linking
+// trigger (deploy/cognito) gives on purpose. The description is matched, never
+// shown: anyone can craft the link that carries it.
+func providerRefusal(description string) error {
+	switch {
+	case strings.Contains(description, "Already found an entry for username"):
+		return failure(409, "SSO_LINKED", "The sign-in method was added to your account", "Sign in once more.")
+	case strings.Contains(description, "CAIRN_USE_PROVIDER"):
+		return failure(409, "SSO_USE_PROVIDER", "This email already signs in with another method", "Use the method you signed up with.")
+	}
+	return failure(401, "OIDC_REFUSED", "The sign-in provider refused the request", "Restart the sign-in flow.")
+}
+
 func (a *application) oidcCallback(w http.ResponseWriter, r *http.Request) (any, error) {
 	cookie, err := r.Cookie(oidcStateCookie)
 	if err != nil {
@@ -85,6 +98,9 @@ func (a *application) oidcCallback(w http.ResponseWriter, r *http.Request) (any,
 	}
 	if r.URL.Query().Get("state") != parts[0] {
 		return nil, failure(400, "OIDC_STATE", "OIDC state mismatch", "Restart the sign-in flow.")
+	}
+	if r.URL.Query().Get("error") != "" {
+		return nil, providerRefusal(r.URL.Query().Get("error_description"))
 	}
 	code := r.URL.Query().Get("code")
 	if code == "" {

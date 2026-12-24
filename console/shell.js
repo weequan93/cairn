@@ -21,7 +21,9 @@ const ssoErrors={
   TENANT_NOT_FOUND:'没有找到这个组织。请检查组织 ID。',
   TENANT_SUSPENDED:'这个组织已暂停使用。请联系管理员。',
   RATE_LIMITED:'尝试次数过多。请稍后再试。',
-  EMAIL_UNVERIFIED:'登录服务没有确认你的邮箱。请先完成邮箱验证。'
+  EMAIL_UNVERIFIED:'登录服务没有确认你的邮箱。请先完成邮箱验证。',
+  SSO_LINKED:'新的登录方式已经并入你的账号。请再点一次登录。',
+  SSO_USE_PROVIDER:'这个邮箱已经用 Google 或 Apple 注册。请用当时的按钮登录。'
 };
 
 function login(){

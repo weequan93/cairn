@@ -105,6 +105,18 @@ docker compose up --build
 
 `open` 会让互联网上的任何人在本实例建组织并写入日志。开放前先确认容量、监控和账单都已就绪。
 
+### 同一邮箱只建一个账号
+
+成员关系按账号的 `subject` 记录。用 Google 登录过的人改用 Apple 或邮件验证码，需要落到同一个账号上，否则看不到原来的组织。`deploy/cognito/pre_signup.py` 是为此写的 Cognito 注册前触发器，接多种登录方式时必须启用。
+
+- 部署为 Python Lambda（处理函数 `pre_signup.handler`），设为用户池的 **Pre sign-up** 触发器。
+- 执行角色需要本用户池上的 `cognito-idp:ListUsers` 和 `cognito-idp:AdminLinkProviderForUser`。
+- Google 和 Apple 身份提供商的属性映射必须包含 `email` 和 `email_verified`，否则不会关联。
+- 只关联双方邮箱都已验证的账号。Apple 的隐藏邮箱是另一个地址，不会关联。
+- 首次关联时 Cognito 会拒绝这一次登录，登录页提示再点一次。
+- 先用 Google 或 Apple 注册的人改用邮件验证码时，会被要求用原来的按钮登录。
+- 本地测试：`cd deploy/cognito && python3 -m unittest test_pre_signup`。
+
 ## 套餐与支付
 
 通过注册创建的组织按套餐管理：写入量、查询次数、留存天数、成员数和是否含告警都由套餐决定。运营方手工创建的组织不受套餐影响，继续使用自己的配额和留存设置。不配置支付时，注册的组织停留在 Free。
