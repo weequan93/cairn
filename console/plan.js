@@ -42,8 +42,12 @@ export async function mount(root) {
   root.innerHTML=pageHead('套餐','本组织的套餐、用量和付款。')+'<div id="plan" class="grid">'+busy()+'</div>';
   const box=$('#plan',root);
   const leave=(button,path,body)=>task(button,null,async()=>{
-    const {url}=await api(path,'POST',body);
-    location.assign(url);
+    try{location.assign((await api(path,'POST',body)).url);}
+    catch(err){
+      // Paid on another page: show the plan that is now current.
+      if(err.code==='ALREADY_SUBSCRIBED')await load();
+      throw err;
+    }
   });
   const paid=new URLSearchParams(location.search).get('checkout')==='done';
   if(paid)history.replaceState(null,'',location.pathname);

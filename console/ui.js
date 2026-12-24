@@ -63,7 +63,7 @@ const messages = {
   INVITATION_INVALID:'邀请已失效，请索取新的邀请。', INVITATION_EMAIL:'这个邀请发给了另一个邮箱，请用受邀邮箱登录。',
   PLAN_REQUIRED:'当前套餐不支持此操作或已达上限，请到套餐页查看。', PAYMENT_OVERDUE:'付款逾期，写入已暂停。请到套餐页更新付款方式。',
   PAYMENTS_DISABLED:'本实例没有启用在线支付，请联系运营方。', NOT_ON_A_PLAN:'这个组织由运营方直接管理。', PLAN_MANAGED:'这个组织的限额由套餐决定。',
-  ALREADY_SUBSCRIBED:'已有订阅，请在账单管理里变更。', NO_CUSTOMER:'还没有购买记录，请先选择套餐。', PAYMENT_PROVIDER:'支付服务暂时没有响应，请稍后重试。',
+  ALREADY_SUBSCRIBED:'已有订阅，请在账单管理里变更。', NO_CUSTOMER:'还没有购买记录，请先选择套餐。', CHECKOUT_BUSY:'正在打开付款页，请稍后重试。', PAYMENT_PROVIDER:'支付服务暂时没有响应，请稍后重试。',
   ORGANISATION_CLOSED:'这个组织正在注销或已经删除。所有者可以在宽限期内撤销。', NOT_CLOSABLE:'运营方自己的组织不能注销。',
   BINDING_IN_USE:'该范围已有启用的规则，请先停用原规则。', TIME_RANGE_REQUIRED:'请选择有效的时间范围。', INTERNAL:'操作未完成，请查看服务日志。'
 };

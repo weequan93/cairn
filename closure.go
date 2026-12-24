@@ -97,6 +97,14 @@ func (a *application) closeOrganisation(w http.ResponseWriter, r *http.Request) 
 	}
 	// First, so that a payment service failure cannot leave a closed
 	// organisation that keeps being billed.
+	release, err := a.holdCheckout(tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	if _, err := a.endCheckout(tenant); err != nil {
+		return nil, err
+	}
 	cancelled, err := a.alreadyCancelling(tenant)
 	if err != nil {
 		return nil, err

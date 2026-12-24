@@ -82,6 +82,7 @@ type application struct {
 	stripeBase      string
 	stripeTransport http.RoundTripper
 	billingMu       sync.Mutex // applies payment events one at a time
+	checkoutBusy    sync.Map   // tenants whose payment page is being replaced
 	exports         exportSlots
 	collectionMu    sync.Mutex // changes payment collection one at a time
 }

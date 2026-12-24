@@ -197,7 +197,7 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `PUT /alerts/{id}` | 更新规则名称、指标、窗口、阈值、恢复值、冷却、级别、`enabled` 和 Webhook。省略 Webhook 字段时保留原配置，传 `clear_webhook:true` 可显式清除地址和密钥。省略 `webhook_secret` 且地址不变时保留原密钥 |
 | `DELETE /alerts/{id}` | 提交 `{"confirm":true}` 删除当前租户的规则及其告警记录，并写入审计 |
 | `GET /plan` | 本组织的套餐、订阅状态、当前生效限额和本月用量。`managed` 为 `false` 表示由运营方直接管理 |
-| `POST /billing/checkout` | 仅所有者。提交 `{"plan":"team","interval":"monthly"}`，返回 Stripe 付款页 `url`。已有订阅时返回 409 `ALREADY_SUBSCRIBED` |
+| `POST /billing/checkout` | 仅所有者。提交 `{"plan":"team","interval":"monthly"}`，返回 Stripe 付款页 `url`。每次调用会让上一个付款页失效；已有订阅或上一页已付款时返回 409 `ALREADY_SUBSCRIBED` |
 | `POST /billing/portal` | 仅所有者。返回 Stripe 客户门户 `url`，用于变更套餐、付款方式和取消 |
 | `POST /billing/stripe` | Stripe 回调，免登录，校验 `Stripe-Signature`，同一事件只处理一次 |
 | `GET /organization/export` | 仅所有者。以 NDJSON 下载本组织全部可见日志，每分钟最多 2 次；同一组织同时只能有一个（`EXPORT_RUNNING`），全实例最多 6 个（`EXPORT_BUSY`）。加 `check=true` 只检查现在能否开始。下载中断时连接直接断开 |

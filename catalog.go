@@ -474,7 +474,7 @@ CREATE TABLE IF NOT EXISTS invitations(id TEXT PRIMARY KEY, tenant_id TEXT NOT N
 CREATE TABLE IF NOT EXISTS subscriptions(tenant_id TEXT PRIMARY KEY REFERENCES tenants(id), plan TEXT NOT NULL, status TEXT NOT NULL,
  stripe_customer_id TEXT NOT NULL DEFAULT '', stripe_subscription_id TEXT NOT NULL DEFAULT '', period_end INTEGER NOT NULL DEFAULT 0,
  past_due_since INTEGER NOT NULL DEFAULT 0, cancelling INTEGER NOT NULL DEFAULT 0, keep_days INTEGER NOT NULL DEFAULT 0,
- keep_until INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, uncollected_id TEXT NOT NULL DEFAULT '');
+ keep_until INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, uncollected_id TEXT NOT NULL DEFAULT '', checkout_id TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS closures(tenant_id TEXT PRIMARY KEY REFERENCES tenants(id), requested_by TEXT NOT NULL,
  requested_at INTEGER NOT NULL, purge_after INTEGER NOT NULL, purging_at INTEGER NOT NULL DEFAULT 0, completed_at INTEGER NOT NULL DEFAULT 0,
  files INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, was_cancelled INTEGER NOT NULL DEFAULT 0,
@@ -488,7 +488,7 @@ CREATE TABLE IF NOT EXISTS console_sessions(hash TEXT PRIMARY KEY, subject TEXT 
 		return err
 	}
 	for _, column := range []string{"closures ADD COLUMN was_cancelled INTEGER NOT NULL DEFAULT 0", "closures ADD COLUMN was_suspended INTEGER NOT NULL DEFAULT 0",
-		"subscriptions ADD COLUMN uncollected_id TEXT NOT NULL DEFAULT ''"} {
+		"subscriptions ADD COLUMN uncollected_id TEXT NOT NULL DEFAULT ''", "subscriptions ADD COLUMN checkout_id TEXT NOT NULL DEFAULT ''"} {
 		if _, err := db.Exec("ALTER TABLE " + column); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return err
 		}

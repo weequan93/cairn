@@ -62,6 +62,7 @@ org_close                             ✓</pre></div>
 <h3 id="接口">接口</h3>
 <div class="table-wrap"><table class="table"><thead><tr><th>接口</th><th>作用</th></tr></thead><tbody><tr><td><code>POST /api/v1/billing/checkout</code></td><td>所有者。创建 Stripe Checkout 会话并返回跳转地址</td></tr><tr><td><code>POST /api/v1/billing/portal</code></td><td>所有者。返回 Stripe 客户门户地址</td></tr><tr><td><code>POST /api/v1/billing/stripe</code></td><td>Stripe 回调。无会话,校验签名和时间戳,按事件编号去重</td></tr></tbody></table></div>
 <p>处理事件:<code>checkout.session.completed</code>、<code>customer.subscription.created</code>、<code>customer.subscription.updated</code>、<code>customer.subscription.deleted</code>、<code>invoice.paid</code>、<code>invoice.payment_failed</code>。状态以回调内容重新向 Stripe 查询为准,不依赖事件到达顺序。</p>
+<p>一个组织同时只有一个可付款的页面,编号存在 <code>subscriptions.checkout_id</code>。新建付款页或注销组织前先处理上一个:未付款则让它过期,已付款则立即同步订阅,不等回调。Stripe 拒绝过期时不建新页面。</p>
 <p>价格 ID 在配置文件 <code>stripe.prices</code> 中。已知缺口:降级前只有门户自身的确认,Cairn 在降级生效后提示留存宽限;欠费提醒由 Cairn 发送。</p>
 <h3 id="提醒与暂停">提醒与暂停</h3>
 <ul><li>提醒(<code>notices.go</code>):<code>notices(tenant_id, kind, period, created_at, mailed_at)</code> 记录每种提醒,<code>period</code> 为月份加额度或扣款失败时间,因此同一原因只发一封邮件。写入被拒时直接记录"已用完",因为超限的整批不计入用量,单看合计判断不出。</li><li>暂停(<code>suspension.go</code>):<code>subscriptions.uncollected_id</code> 记录已停止收款的订阅,与组织状态不一致时每分钟对账一次,Stripe 故障不妨碍暂停。</li></ul>

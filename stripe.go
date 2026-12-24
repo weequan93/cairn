@@ -46,6 +46,9 @@ func (c stripeConfig) planFor(price string) string {
 	return ""
 }
 
+// errStripeMissing means Stripe does not know the object that was asked for.
+var errStripeMissing = failure(503, "PAYMENT_PROVIDER", "The payment service does not know this item", "Contact the operator.")
+
 func (a *application) stripe(method, path string, form url.Values, out any) error {
 	base := a.stripeBase
 	if base == "" {
@@ -75,6 +78,9 @@ func (a *application) stripe(method, path string, form url.Values, out any) erro
 		}
 		json.Unmarshal(raw, &refused)
 		slog.Warn("payment service refused a request", "path", path, "status", resp.StatusCode, "code", refused.Error.Code, "message", refused.Error.Message)
+		if err == nil && resp.StatusCode == http.StatusNotFound {
+			return errStripeMissing
+		}
 		return unavailable
 	}
 	return json.Unmarshal(raw, out)
@@ -105,6 +111,54 @@ type redirect struct {
 	URL string `json:"url"`
 }
 
+// holdCheckout keeps two requests from replacing one payment page at once.
+func (a *application) holdCheckout(tenant string) (func(), error) {
+	if _, busy := a.checkoutBusy.LoadOrStore(tenant, true); busy {
+		return nil, failure(409, "CHECKOUT_BUSY", "A payment page is already being opened", "Retry in a moment.")
+	}
+	return func() { a.checkoutBusy.Delete(tenant) }, nil
+}
+
+// endCheckout makes the last payment page unusable, so that only one can ever
+// be paid. If it was paid already, the subscription is applied without waiting
+// for the webhook, and paid is true. The caller holds the checkout.
+func (a *application) endCheckout(tenant string) (paid bool, err error) {
+	var id string
+	err = a.catalog.QueryRow("SELECT checkout_id FROM subscriptions WHERE tenant_id=?", tenant).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (id == "" || !a.options.Stripe.enabled()) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	path := "/v1/checkout/sessions/" + url.PathEscape(id)
+	var session struct{ Status, Subscription string }
+	if err := a.stripe(http.MethodGet, path, nil, &session); errors.Is(err, errStripeMissing) {
+		return false, nil // made with the keys of another Stripe account or mode
+	} else if err != nil {
+		return false, err
+	}
+	switch session.Status {
+	case "open":
+		// Stripe refuses this if the page was paid in the meantime.
+		var out struct{}
+		return false, a.stripe(http.MethodPost, path+"/expire", nil, &out)
+	case "complete":
+		if session.Subscription == "" {
+			return false, nil
+		}
+		a.billingMu.Lock()
+		defer a.billingMu.Unlock()
+		status, err := a.syncSubscription(session.Subscription)
+		if errors.Is(err, errStripeMissing) {
+			return false, nil
+		}
+		// An incomplete one still waits for its first payment.
+		return running(status) || status == "incomplete", err
+	}
+	return false, nil
+}
+
 func (a *application) checkout(_ http.ResponseWriter, r *http.Request) (any, error) {
 	var in struct {
 		Plan     string `json:"plan"`
@@ -121,7 +175,20 @@ func (a *application) checkout(_ http.ResponseWriter, r *http.Request) (any, err
 	if err != nil {
 		return nil, err
 	}
-	if s.ID != "" && running(s.Status) {
+	release, err := a.holdCheckout(tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	paid, err := a.endCheckout(tenant)
+	if err != nil {
+		return nil, err
+	}
+	// Read again: a payment may have arrived since.
+	if s, _, err = loadSubscription(a.catalog, tenant); err != nil {
+		return nil, err
+	}
+	if paid || s.ID != "" && running(s.Status) {
 		return nil, failure(409, "ALREADY_SUBSCRIBED", "This organisation already has a subscription", "Change it in the billing portal.")
 	}
 	page := a.options.PublicURL + "/console/plan.html"
@@ -137,11 +204,15 @@ func (a *application) checkout(_ http.ResponseWriter, r *http.Request) (any, err
 	} else if email != "" {
 		form.Set("customer_email", email)
 	}
-	var out redirect
+	var out struct{ ID, URL string }
 	if err := a.stripe(http.MethodPost, "/v1/checkout/sessions", form, &out); err != nil {
 		return nil, err
 	}
-	return out, logAction(a.catalog, identity(r.Context()), "billing_checkout", tenant, in.Plan+" "+in.Interval)
+	// Recorded before the page is handed out, so it can always be ended.
+	if _, err := a.catalog.Exec("UPDATE subscriptions SET checkout_id=? WHERE tenant_id=?", out.ID, tenant); err != nil {
+		return nil, err
+	}
+	return redirect{out.URL}, logAction(a.catalog, identity(r.Context()), "billing_checkout", tenant, in.Plan+" "+in.Interval)
 }
 
 func (a *application) billingPortal(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -244,14 +315,15 @@ func (a *application) handleStripeEvent(body []byte) error {
 	if err := a.catalog.QueryRow("SELECT count(*) FROM stripe_events WHERE id=?", event.ID).Scan(&seen); err != nil || seen > 0 {
 		return err
 	}
-	if err := a.syncSubscription(id); err != nil {
+	if _, err := a.syncSubscription(id); err != nil {
 		return err
 	}
 	_, err := a.catalog.Exec("INSERT OR IGNORE INTO stripe_events(id,type,received_at) VALUES(?,?,?)", event.ID, event.Type, time.Now().UnixMilli())
 	return err
 }
 
-func (a *application) syncSubscription(id string) error {
+// syncSubscription copies a subscription from Stripe and returns its status there.
+func (a *application) syncSubscription(id string) (string, error) {
 	var remote struct {
 		ID, Status, Customer string
 		CancelAtPeriodEnd    bool  `json:"cancel_at_period_end"`
@@ -267,21 +339,21 @@ func (a *application) syncSubscription(id string) error {
 		} `json:"items"`
 	}
 	if err := a.stripe(http.MethodGet, "/v1/subscriptions/"+url.PathEscape(id), nil, &remote); err != nil {
-		return err
+		return "", err
 	}
 	tenant := remote.Metadata["tenant"]
 	if tenant == "" || len(remote.Items.Data) == 0 {
 		slog.Warn("subscription without an organisation ignored", "subscription", id)
-		return nil
+		return remote.Status, nil
 	}
 	item := remote.Items.Data[0]
 	bought := a.options.Stripe.planFor(item.Price.ID)
 	if bought == "" {
 		slog.Error("subscription uses a price that is not configured", "subscription", id, "price", item.Price.ID)
-		return nil
+		return remote.Status, nil
 	}
 	now := time.Now()
-	return inTx(a.catalog, func(tx *sql.Tx) error {
+	return remote.Status, inTx(a.catalog, func(tx *sql.Tx) error {
 		old, planned, err := loadSubscription(tx, tenant)
 		if err != nil {
 			return err

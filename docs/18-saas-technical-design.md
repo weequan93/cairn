@@ -102,6 +102,8 @@ org_close                             ✓
 
 处理事件:`checkout.session.completed`、`customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`、`invoice.paid`、`invoice.payment_failed`。状态以回调内容重新向 Stripe 查询为准,不依赖事件到达顺序。
 
+一个组织同时只有一个可付款的页面,编号存在 `subscriptions.checkout_id`。新建付款页或注销组织前先处理上一个:未付款则让它过期,已付款则立即同步订阅,不等回调。Stripe 拒绝过期时不建新页面。
+
 价格 ID 在配置文件 `stripe.prices` 中。已知缺口:降级前只有门户自身的确认,Cairn 在降级生效后提示留存宽限;欠费提醒由 Cairn 发送。
 
 ### 提醒与暂停

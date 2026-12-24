@@ -20,6 +20,9 @@ type fakeStripe struct {
 	server *httptest.Server
 	subs   map[string]map[string]any
 	forms  []string
+	pages  []map[string]string // checkout sessions, oldest first
+	// afterPage runs once a page has been looked up.
+	afterPage func(map[string]string)
 }
 
 func newFakeStripe(t *testing.T) *fakeStripe {
@@ -33,7 +36,26 @@ func newFakeStripe(t *testing.T) *fakeStripe {
 		case r.Method == "POST":
 			r.ParseForm()
 			f.forms = append(f.forms, r.URL.Path+" "+r.PostForm.Encode())
+			if r.URL.Path == "/v1/checkout/sessions" {
+				page := map[string]string{"id": fmt.Sprintf("cs_%d", len(f.pages)+1), "status": "open"}
+				f.pages = append(f.pages, page)
+				send(w, 200, map[string]string{"id": page["id"], "url": "https://pay.example.test/" + page["id"]})
+				return
+			}
+			if page := f.page(r.URL.Path); page != nil {
+				if page["status"] != "open" {
+					w.WriteHeader(400)
+					return
+				}
+				page["status"] = "expired"
+			}
 			send(w, 200, map[string]string{"url": "https://pay.example.test" + r.URL.Path})
+		case f.page(r.URL.Path) != nil:
+			page := f.page(r.URL.Path)
+			send(w, 200, page)
+			if f.afterPage != nil {
+				f.afterPage(page)
+			}
 		case strings.HasPrefix(r.URL.Path, "/v1/subscriptions/"):
 			sub, ok := f.subs[strings.TrimPrefix(r.URL.Path, "/v1/subscriptions/")]
 			if !ok {
@@ -47,6 +69,15 @@ func newFakeStripe(t *testing.T) *fakeStripe {
 	}))
 	t.Cleanup(f.server.Close)
 	return f
+}
+
+func (f *fakeStripe) page(path string) map[string]string {
+	for _, page := range f.pages {
+		if strings.TrimSuffix(path, "/expire") == "/v1/checkout/sessions/"+page["id"] {
+			return page
+		}
+	}
+	return nil
 }
 
 func (f *fakeStripe) set(id, tenant, price, status string) {
@@ -260,5 +291,82 @@ func TestPlanManagedQuotaAndConfiguration(t *testing.T) {
 	}
 	if checkStripe(good, "") == nil {
 		t.Error("accepted a configuration without public_url")
+	}
+}
+
+func TestOnlyOnePaymentPageCanBePaid(t *testing.T) {
+	p := newPayingInstance(t)
+	buy := func(status int) string {
+		t.Helper()
+		return p.owner.call("POST", "billing/checkout", map[string]string{"plan": "team", "interval": "monthly"}, status).Body.String()
+	}
+	pay := func(page map[string]string, sub string) {
+		p.stripe.set(sub, p.tenant, "price_team", "active")
+		page["status"], page["subscription"] = "complete", sub
+	}
+	buy(200)
+	buy(200)
+	if first, second := p.stripe.pages[0]["status"], p.stripe.pages[1]["status"]; first != "expired" || second != "open" {
+		t.Fatal(first, second)
+	}
+
+	// Paid between looking and ending: no new page.
+	p.stripe.afterPage = func(page map[string]string) { pay(page, "sub_1") }
+	buy(503)
+	p.stripe.afterPage = nil
+	// Paid, but the webhook has not arrived.
+	if got := buy(409); !strings.Contains(got, "ALREADY_SUBSCRIBED") || p.limits().ID != "team" {
+		t.Error(got, p.limits().ID)
+	}
+	if len(p.stripe.pages) != 2 {
+		t.Error("another page was opened", p.stripe.pages)
+	}
+
+	// Once it has ended, buying again works, as the same customer.
+	p.stripe.set("sub_1", p.tenant, "price_team", "canceled")
+	p.announce("sub_1")
+	buy(200)
+	if last := p.stripe.forms[len(p.stripe.forms)-1]; !strings.Contains(last, "customer=cus_1") {
+		t.Error(last)
+	}
+	// The first payment is still being settled.
+	p.stripe.set("sub_2", p.tenant, "price_team", "incomplete")
+	p.stripe.pages[2]["status"], p.stripe.pages[2]["subscription"] = "complete", "sub_2"
+	buy(409)
+
+	// Pages of another Stripe account do not block buying.
+	if _, err := p.s.catalog.Exec("UPDATE subscriptions SET checkout_id='cs_test_gone'"); err != nil {
+		t.Fatal(err)
+	}
+	buy(200)
+
+	release, err := p.a.holdCheckout(p.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := buy(409); !strings.Contains(got, "CHECKOUT_BUSY") {
+		t.Error(got)
+	}
+	release()
+	buy(200)
+}
+
+func TestClosingEndsThePaymentPage(t *testing.T) {
+	for _, paid := range []bool{false, true} {
+		p := newPayingInstance(t)
+		p.owner.call("POST", "billing/checkout", map[string]string{"plan": "team", "interval": "monthly"}, 200)
+		page := p.stripe.pages[0]
+		if paid {
+			p.stripe.set("sub_1", p.tenant, "price_team", "active")
+			page["status"], page["subscription"] = "complete", "sub_1"
+		}
+		p.owner.follow("POST", "organization/close", map[string]string{"confirm": "Acme"})
+		last := p.stripe.forms[len(p.stripe.forms)-1]
+		if !paid && page["status"] != "expired" {
+			t.Error("a closed organisation can still be paid for")
+		}
+		if paid && last != "/v1/subscriptions/sub_1 cancel_at_period_end=true" {
+			t.Error("renewal not stopped:", last)
+		}
 	}
 }
