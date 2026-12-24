@@ -53,6 +53,7 @@ function login(){
       <button class="btn btn--secondary" type="submit">使用单点登录</button>
      </form>
      <div class="flow" id="providers" hidden></div>
+     <p class="login-legal muted" id="legal" hidden></p>
      <details class="login-help" id="first-login" hidden><summary>首次登录</summary>
       <p>本机首次启动时，管理员密码保存在数据目录的 <code>admin.password</code> 文件中。若部署时已指定密码，请使用部署者提供的密码。需要动态验证码时，密钥在同一目录的 <code>admin.totp</code> 中，或由部署者提供。</p>
      </details>
@@ -94,6 +95,10 @@ function login(){
       const {authorization_url}=await api('login/oidc?provider='+encodeURIComponent(b.dataset.provider));
       location.assign(authorization_url);
     }));
+    if(choices.terms_url){
+      $('#legal').hidden=false;
+      $('#legal').innerHTML=`继续即表示你同意<a href="${esc(choices.terms_url)}" target="_blank" rel="noopener">服务条款</a>，并已阅读<a href="${esc(choices.privacy_url)}" target="_blank" rel="noopener">隐私政策</a>。`;
+    }
     $('#login-hint').textContent=choices.signup==='open'?'登录或注册。':'使用受邀邮箱登录。';
   }).catch(()=>{if($('#login'))local('使用此 Cairn 实例的本地账号。');}); // the local form still works without it
 }
@@ -145,8 +150,8 @@ async function shell(){
     <nav class="side-nav" aria-label="主导航"><div class="side-nav__label">管理</div>
      ${pages.map(([id,icon,title])=>`<a class="side-link" href="/console/${id}.html" ${id===page?'aria-current="page"':''}>${ico(icon)}${title}</a>`).join('')}
     </nav>
-    <div class="app__side-foot"><div class="identity"><div class="avatar">${esc((session.role||'?')[0].toUpperCase())}</div>
-     <div><strong>${esc(session.role)}</strong><span>${roleName(session.role)}</span></div></div>
+    <div class="app__side-foot"><div class="identity"><div class="avatar">${esc((session.email||session.role||'?')[0].toUpperCase())}</div>
+     <div><strong title="${esc(session.email||session.role)}">${esc(session.email||session.role)}</strong><span>${roleName(session.role)}</span></div></div>
      ${session.email?'<button type="button" class="btn btn--ghost btn--sm" id="account">账号设置</button>':''}
      <button class="btn btn--ghost btn--sm" id="logout">退出登录 ${ico('external')}</button></div>
    </aside>

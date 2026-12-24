@@ -681,6 +681,8 @@ func (s *store) auditQuery(actor principal, entry map[string]any) error {
 		}
 		entry["input"] = s.redact.clean(params)
 	}
+	// The file is shared, so each line says whose it is: see removeAudit.
+	entry["tenant_id"] = tenantOrDefault(actor.TenantID)
 	data, err := json.Marshal(entry)
 	if err != nil {
 		return err

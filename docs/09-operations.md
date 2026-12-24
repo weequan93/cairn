@@ -53,9 +53,10 @@ docker compose up --build
 | `listen`、`port` | `CAIRN_LISTEN`、`CAIRN_PORT` | 监听 IP 和 HTTP 端口，端口 0 表示分配空闲端口 |
 | `project`、`environment` | `CAIRN_PROJECT`、`CAIRN_ENV` | 顶栏显示的名称与环境。单项目部署 |
 | `public_url` | `CAIRN_PUBLIC_URL` | 向导生成命令使用的源地址，不带路径或查询串 |
+| `terms_url`、`privacy_url` | `CAIRN_TERMS_URL`、`CAIRN_PRIVACY_URL` | 服务条款和隐私政策的完整地址，一起配置。设置后在单点登录页显示。开放注册而没有设置时，启动日志会警告 |
 | `tls_cert`、`tls_key` | `CAIRN_TLS_CERT`、`CAIRN_TLS_KEY` | 证书链与私钥文件，一起配置。支持 TLS 1.2 及以上 |
 | `allow_http` | `CAIRN_ALLOW_HTTP` | 默认关闭。非回环明文 HTTP、gRPC 和明文 Syslog 必须显式放行 |
-| `grpc_port` | `CAIRN_GRPC_PORT` | OTLP/gRPC，默认 0 关闭 |
+| `grpc_port` | `CAIRN_GRPC_PORT` | OTLP/gRPC，默认 0 关闭。先验证密钥再接收正文，单批最大 4 MiB，须在 20 秒内传完；繁忙或限流时返回 `UNAVAILABLE`，采集器会重试 |
 | `syslog_udp`、`syslog_tcp`、`syslog_tls` | `CAIRN_SYSLOG_UDP`、`CAIRN_SYSLOG_TCP`、`CAIRN_SYSLOG_TLS` | 独立端口，默认都关闭。TLS 端口需要证书 |
 | `syslog_peers` | `CAIRN_SYSLOG_PEERS` | 允许的 CIDR 数组。环境变量使用逗号分隔，非回环监听时必填 |
 | `trusted_proxies` | `CAIRN_TRUSTED_PROXIES` | 前置代理的 CIDR 数组，环境变量用逗号分隔。只采信这些网段转发的来源地址，HTTP 和 OTLP/gRPC 都适用 |
@@ -156,6 +157,10 @@ docker compose up --build
 
 用量达到额度的 80%、额度用完、扣款失败、逾期停写和逾期降级时，控制台各页顶部显示提醒（操作员及以上可见）。配置 `mail` 后还会给组织的每位所有者发一封邮件：每个额度每月各一次，每次扣款失败的每个阶段各一次。约每 5 分钟检查一次；发送失败会重试，24 小时后放弃。手工管理的组织按自己设置的额度和提醒比例执行。
 
+### 告警邮件
+
+配置 `mail` 后，告警规则可以勾选邮件通知，发给组织的所有者和管理员，新建规则时默认勾选。已有规则保持关闭，需要自行打开。每个组织 24 小时内最多发 200 封；发送失败约每 2 分钟重试，最多 5 次，超过 24 小时放弃。规则名或组织名像网址时不写进邮件。发送结果显示在告警记录中。
+
 ### 同一邮箱只建一个账号
 
 成员关系按账号的 `subject` 记录。用 Google 登录过的人改用 Apple 或邮件验证码，需要落到同一个账号上，否则看不到原来的组织。`deploy/cognito/pre_signup.py` 是为此写的 Cognito 注册前触发器，接多种登录方式时必须启用。
@@ -167,6 +172,14 @@ docker compose up --build
 - 首次关联时 Cognito 会拒绝这一次登录，登录页提示再点一次。
 - 先用 Google 或 Apple 注册的人改用邮件验证码时，会被要求用原来的按钮登录。
 - 本地测试：`cd deploy/cognito && python3 -m unittest test_pre_signup`。
+
+## 官网与法律文件
+
+`site/` 是静态官网。所有页面共用 `site/assets/js/config.js`：把 `consoleUrl` 设为控制台源地址后，导航和价格页显示登录与注册入口；留空时价格页说明云服务尚未开放。
+
+`site/terms.html` 和 `site/privacy.html` 是草稿，没有经过法律审阅，【】中的内容需要填写。开放注册前由律师定稿，去掉草稿标记和 `noindex`，再配置 `terms_url` 与 `privacy_url`。数据处理协议也需另行准备。
+
+`python3 scripts/check_docs.py` 会核对价格页与 `plans.go` 是否一致。
 
 ## 套餐与支付
 
@@ -291,10 +304,11 @@ Parquet 中的 `blob_ref` 使用 `分段/文件名#起始字节:压缩字节数:
 
 ## 组织注销
 
-所有者在成员页导出日志（NDJSON）并注销组织。每个组织同时只能导出一次，全实例最多 6 个；读取数据轮流进行，每次一个服务的一小时，以免拖慢检索。注销后会话和密钥立即失效，订阅停止续费，7 天内可撤销。到期后后台任务取消订阅，删除日志文件、归档对象和目录记录，组织状态变为 `closed`。用量数字保留用于对账，所有者的成员记录保留用于查看完成记录。运营方自己的组织不能注销。
+所有者在成员页导出日志（NDJSON）并注销组织。每个组织同时只能导出一次，全实例最多 6 个；读取数据轮流进行，每次一个服务的一小时，以免拖慢检索。注销后会话和密钥立即失效，订阅停止续费，7 天内可撤销。到期后后台任务取消订阅，删除日志文件、归档对象和目录记录，组织状态变为 `closed`。用量数字保留用于对账，所有者的成员记录保留用于查看完成记录。`audit.ndjson` 及其历史文件中属于该组织的行也会删除；旧版本写入的行没有组织编号，按该组织的密钥识别，旧版本中控制台检索留下的行无法识别，按 `audit_days` 到期删除。运营方自己的组织不能注销。
 
 程序不能改写已经生成的副本。为了在注销后 30 天内清除干净，部署时需要：
 
+- 送往其他系统的审计副本按同样期限删除该组织的记录（每行有 `tenant_id`）；
 - 独立备份和磁盘快照的保存期不超过 30 天；
 - 对象存储开启版本控制时，用生命周期规则让旧版本在 30 天内过期；
 - 从备份恢复后，重新核对 `closures` 中已注销的组织。

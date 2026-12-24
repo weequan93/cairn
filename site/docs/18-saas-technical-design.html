@@ -69,13 +69,15 @@ org_close                             ✓</pre></div>
 <p>密钥通过 <code>CAIRN_STRIPE_SECRET_KEY</code>、<code>CAIRN_STRIPE_WEBHOOK_SECRET</code>(或 <code>_FILE</code>)提供,不写入配置文件和日志。先全部在测试模式开发。</p>
 <p>现有的按单价计费页面(<code>billing.go</code>)保留给运营方做成本核算,不向客户显示。</p>
 <h2 id="组织注销">组织注销</h2>
-<p>已实现(<code>closure.go</code>,测试 <code>closure_test.go</code>):组织状态 <code>active → closing → closed</code>,记录在 <code>closures</code> 表。注销立即停用并撤销邀请,订阅设为到期不续(撤销时恢复续费,但注销前用户已自行取消的订阅保持取消);7 天后立即取消订阅、让文件退役、由现有回收流程删除本地文件和归档对象,全部删完后清目录记录并写完成记录。任一步失败下一分钟重试;开始删除后不能撤销。</p>
+<p>已实现(<code>closure.go</code>,测试 <code>closure_test.go</code>):组织状态 <code>active → closing → closed</code>,记录在 <code>closures</code> 表。注销立即停用并撤销邀请,订阅设为到期不续(撤销时恢复续费,但注销前用户已自行取消的订阅保持取消);7 天后立即取消订阅、让文件退役、由现有回收流程删除本地文件和归档对象,全部删完后从审计文件中移除该组织的行(<code>removeAudit</code>),再清目录记录并写完成记录。任一步失败下一分钟重试;开始删除后不能撤销。</p>
 <p>缺口:备份和对象旧版本靠部署配置在 30 天内过期;注销前已打开的 Stripe 付款页若之后付款,会扣一次款,订阅在清除时取消;完成记录只在控制台显示,不发邮件。</p>
 <p>个人退出组织与账号注销在 <code>account.go</code>(测试 <code>account_test.go</code>)。缺口:身份服务中的用户需运营方手工删除。</p>
 <h2 id="阶段-4-aws-部署">阶段 4:AWS 部署</h2>
 <p>首发单节点,区域 <code>ap-southeast-1</code>。</p>
 <div class="table-wrap"><table class="table"><thead><tr><th>组件</th><th>做法</th></tr></thead><tbody><tr><td>计算</td><td>一台 EC2,容器运行 Cairn;前面用 ALB 终止 TLS,<code>trusted_proxies</code> 填 ALB 子网</td></tr><tr><td>本地数据</td><td>独立 EBS 卷;另一块卷放 WAL 副本;定时快照</td></tr><tr><td>归档</td><td>S3 桶:禁止公开访问、默认加密、只允许该实例访问</td></tr><tr><td>凭证</td><td>归档用实例角色临时凭证(<code>CAIRN_S3_CREDENTIALS=role</code>,已实现,尚未在真实 AWS 上验证)</td></tr><tr><td>邮件</td><td>Amazon SES 或 SendGrid,走 SMTP(已实现,尚未用真实账号发过)</td></tr><tr><td>监控</td><td><code>/metrics</code> 仅内网抓取;积压、写入失败、磁盘、5xx 告警</td></tr><tr><td>备份</td><td>目录库和归档定期备份,按月做一次恢复演练</td></tr><tr><td>出网</td><td>安全组限制出网,作为告警 Webhook 地址检查之外的第二道防线</td></tr></tbody></table></div>
 <p>写入先接收正文再占用处理名额(<code>writes.go</code>):正文内存每组织 16 MiB、全实例 192 MiB;有多个组织时,每个组织最多占一半处理名额。攻击者仍可用十几个组织一起占满接收内存,需要靠暂停组织处理。</p>
+<p>OTLP/gRPC 注册为流式方法(<code>listeners.go</code>),线上格式不变:普通方法在正文全部进入内存后才调用处理函数,流式方法可以先验证密钥、占用同一份正文内存额度,再接收正文。流控窗口固定,限制验证前到达的数据量。</p>
+<p>告警邮件(<code>alert_mail.go</code>)每个事件在 <code>alert_mails</code> 占一行,先认领再发送,避免重复;收件人只取本组织的所有者和管理员。</p>
 <p>告警任务先读完规则再逐个组织并行评估(<code>alertRound</code>):目录库只有一个连接,遍历结果时再查询会死锁。慢的 Webhook 只拖慢自己的组织。</p>
 <p>全局维护锁只在修改目录时短暂持有。删除预估、规则样本和回测占用本组织的查询名额并固定文件(<code>pins</code>),不占维护锁;删除在扫描后才取锁,并重新核对文件。编译后的解析规则按原文缓存(<code>ruleCache</code>),编译时不占目录库连接。</p>
 <p>采集器文件(<code>downloads.go</code>)打包进可执行文件,由 <code>/console/downloads/</code> 免登录提供:采集主机没有控制台会话,文件中也没有机密。Syslog 接收器需在服务端配置,只对运营方组织显示。</p>

@@ -171,6 +171,43 @@ func (a *application) createOrganisation(w http.ResponseWriter, r *http.Request)
 	return a.enter(w, r, id, "owner")
 }
 
+// renameOrganisation changes the name only; the ID in keys and settings stays.
+func (a *application) renameOrganisation(_ http.ResponseWriter, r *http.Request) (any, error) {
+	p := identity(r.Context())
+	if err := a.limiters.check("org:"+p.ID, 5); err != nil {
+		return nil, err
+	}
+	var in struct {
+		Name string `json:"name"`
+	}
+	if err := bodyJSON(r, &in); err != nil {
+		return nil, err
+	}
+	in.Name = strings.TrimSpace(in.Name)
+	if !validName(in.Name, 100) {
+		return nil, invalid("Enter an organisation name of up to 100 bytes")
+	}
+	tenant := tenantOrDefault(p.TenantID)
+	err := inTx(a.catalog, func(tx *sql.Tx) error {
+		var before string
+		var taken int
+		if err := tx.QueryRow("SELECT name,(SELECT count(*) FROM tenants WHERE name=?1 AND id<>?2) FROM tenants WHERE id=?2", in.Name, tenant).Scan(&before, &taken); err != nil {
+			return err
+		}
+		if taken > 0 { // as when creating one
+			in.Name += " (" + tenant[max(0, len(tenant)-6):] + ")"
+		}
+		if before == in.Name {
+			return nil
+		}
+		if _, err := tx.Exec("UPDATE tenants SET name=? WHERE id=?", in.Name, tenant); err != nil {
+			return err
+		}
+		return logAction(tx, p, "organisation_rename", tenant, before+" → "+in.Name)
+	})
+	return map[string]string{"name": in.Name}, err
+}
+
 func (a *application) switchOrganisation(w http.ResponseWriter, r *http.Request) (any, error) {
 	p := identity(r.Context())
 	if localAccount(p) {

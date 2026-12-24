@@ -25,6 +25,7 @@ export async function mount(root) {
   // owner of an ownerless organisation is still named directly.
   const invitations=(await api('login/options')).signup!=='';
 
+  const renamable=can('owners');
   // The operator's own organisation cannot be closed.
   const closable=can('org_close')&&tenant!=='tenant_default';
   root.innerHTML=pageHead('成员','通过单点登录进入控制台的人，以及他们的角色。',
@@ -37,6 +38,9 @@ export async function mount(root) {
       <div id="members">${busy()}</div></section>
       <section class="panel" id="invite-panel" hidden><div class="panel__head"><div><h2>待接受的邀请</h2><p>链接 7 天内有效，只能由受邀邮箱使用。</p></div>
       <button type="button" class="btn btn--primary btn--sm" id="invite">按邮箱邀请</button></div><div id="invitations"></div></section>`+
+    (renamable?`<section class="panel"><div class="panel__head"><div><h2>组织名称</h2><p>显示在组织切换、邀请邮件和通知中。组织 ID 不变，密钥和接入配置不受影响。</p></div></div>
+      <form class="panel__body flow compact" id="rename" autocomplete="off"><label class="field">名称<input class="input" name="name" required maxlength="100"></label>
+      ${alertBox}<div><button class="btn btn--secondary btn--sm" type="submit">保存名称</button></div></form></section>`:'')+
     (closable?`<section class="panel"><div class="panel__head"><div><h2>导出与注销</h2><p>注销后本组织立即停用，7 天内所有者可以撤销，之后数据会被删除。</p></div></div>
       <div class="panel__body"><p class="muted">注销前请先导出需要保留的日志。导出文件为 NDJSON，一行一条。</p>
       <div class="actions-row"><button type="button" class="btn btn--secondary btn--sm" id="export">导出全部日志</button>
@@ -148,6 +152,20 @@ export async function mount(root) {
   };
 
   $('#add-member').onclick=()=>editor();
+  if(renamable){
+    const own=await api('tenants');
+    const field=$('#rename [name=name]');
+    field.value=own.items.find(t=>t.id===session.tenant_id)?.name||'';
+    onForm($('#rename'),async data=>{
+      const wanted=data.name.trim();
+      const {name}=await api('organization','PUT',{name:wanted});
+      field.value=name;
+      toast(name===wanted?'组织名称已更新':'名称已被使用，已加上后缀','success',name===wanted?'':name);
+      const shown=$('#organisation option:checked');
+      if(shown)shown.textContent=name;
+      if(platform){tenants=(await api('tenants')).items;drawTenants();}
+    });
+  }
   if(closable)exportButton();
   if(closable)$('#close-org').onclick=e=>task(e.currentTarget,null,async()=>{
     const {items}=await api('organizations');

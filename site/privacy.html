@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>隐私政策（草稿） · Cairn(寻迹)</title>
+  <meta name="description" content="Cairn 云服务隐私政策草稿。">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#faf9f7">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/fonts.css">
+  <script>
+    (function () {
+      var t; try { t = localStorage.getItem('cairn-theme'); } catch (e) {}
+      if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="assets/css/tokens.css">
+  <link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="nav">
+    <div class="container nav__inner">
+      <a class="brand" href="index.html" aria-label="Cairn 首页">
+        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>
+        Cairn<span class="brand__cn">寻迹</span>
+      </a>
+      <nav class="nav__links" aria-label="主导航">
+        <a class="nav__link" href="product.html">产品</a>
+        <a class="nav__link" href="index.html#ai">AI 检索</a>
+        <a class="nav__link" href="index.html#how">工作原理</a>
+        <a class="nav__link" href="index.html#ingest">接入</a>
+        <a class="nav__link" href="index.html#compare">对比</a>
+        <a class="nav__link" href="pricing.html">价格</a>
+        <a class="nav__link" href="index.html#faq">常见问题</a>
+      </nav>
+      <div class="nav__actions">
+        <button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="切换主题">
+          <svg class="i icon-sun"><use href="#i-sun"/></svg><svg class="i icon-moon"><use href="#i-moon"/></svg>
+        </button>
+        <a class="btn btn--ghost btn--sm" href="pricing.html" data-console hidden>登录</a>
+        <a class="btn btn--primary btn--sm" href="pricing.html" data-console hidden>免费注册</a>
+        <a class="btn btn--primary btn--sm" href="docs/09-operations.html" data-start data-console-off>开始使用</a>
+        <button class="icon-btn nav__toggle" type="button" data-nav-toggle aria-label="打开菜单" aria-expanded="false" aria-controls="nav-menu"></button>
+      </div>
+    </div>
+  </header>
+  <div class="nav__menu" id="nav-menu">
+    <a class="nav__link" href="product.html">产品</a>
+    <a class="nav__link" href="index.html#ai">AI 检索</a>
+    <a class="nav__link" href="index.html#how">工作原理</a>
+    <a class="nav__link" href="index.html#ingest">接入</a>
+    <a class="nav__link" href="index.html#compare">对比</a>
+    <a class="nav__link" href="pricing.html">价格</a>
+    <a class="nav__link" href="index.html#faq">常见问题</a>
+    <a class="btn btn--primary" href="pricing.html" data-console hidden style="margin-top:var(--space-3)">登录或注册</a>
+    <a class="btn btn--primary" href="docs/09-operations.html" data-start data-console-off style="margin-top:var(--space-3)">开始使用</a>
+  </div>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="container">
+        <span class="badge badge--warning">草稿，尚未生效</span>
+        <h1>隐私政策</h1>
+        <p class="lead">说明【运营主体全称】在提供 Cairn 云服务时处理哪些数据、保存多久，以及你可以怎么做。</p>
+      </div>
+    </section>
+
+    <div class="container doc-layout">
+      <aside aria-label="页面目录">
+        <nav class="toc">
+          <div class="toc__title">本页内容</div>
+          <a href="#s1">两类数据</a>
+          <a href="#s2">我们处理的内容</a>
+          <a href="#s3">用途</a>
+          <a href="#s4">AI 查询</a>
+          <a href="#s5">服务提供方</a>
+          <a href="#s6">保存时间</a>
+          <a href="#s7">你可以怎么做</a>
+          <a href="#s8">浏览器中的数据</a>
+          <a href="#s9">安全</a>
+          <a href="#s10">变更与联系方式</a>
+        </nav>
+      </aside>
+      <div>
+        <div class="callout callout--warn"><svg class="i"><use href="#i-alert"/></svg><div><p>本页是根据产品当前行为写的草稿，没有经过法律审阅，不构成任何约定。【】中的内容需要运营方填写。开放注册前，请由律师审阅并定稿。</p></div></div>
+        <section class="doc-section legal" id="s1"><h2>1. 两类数据</h2>
+          <p><strong>账号数据</strong>：我们为提供账号、计费和支持而处理，由我们决定用途。</p>
+          <p><strong>日志数据</strong>：你的组织发送给我们的内容，可能包含你的用户的个人信息。我们按你的组织的指示处理。日志中的个人希望行使权利时，请联系发送日志的组织。【数据处理协议】</p>
+        </section>
+        <section class="doc-section legal" id="s2"><h2>2. 我们处理的内容</h2>
+          <ul><li>账号：邮箱、登录服务提供的账号 ID、所属组织和角色、登录时间</li><li>使用记录：查询语句、管理操作、操作时间和来源 IP。查询语句中的敏感值会尽量隐藏</li><li>密钥：名称、权限、使用次数和来源 IP。密钥原文不保存，只保存校验值</li><li>用量：写入量、条数和查询次数</li><li>付款：套餐、订阅状态和 Stripe 的客户编号。支付卡信息由 Stripe 处理，我们不接触</li><li>日志：你的组织发送的内容</li></ul>
+        </section>
+        <section class="doc-section legal" id="s3"><h2>3. 用途</h2>
+          <p>用于提供检索和告警、执行额度和计费、保护账号与服务安全、发送邀请、告警和账单通知，以及履行法律义务。【各用途的法律依据】</p>
+          <p>我们不出售数据，不用日志投放广告，也不用日志训练模型。【请运营方确认】</p>
+        </section>
+        <section class="doc-section legal" id="s4"><h2>4. AI 查询</h2>
+          <p>只有组织管理员创建了 AI 密钥，AI 工具才能查询日志。查询结果会发送给你选择的 AI 工具，之后由该工具的提供方按其政策处理。</p>
+        </section>
+        <section class="doc-section legal" id="s5"><h2>5. 服务提供方</h2>
+          <ul><li>Amazon Web Services：运行服务和保存日志。地区：【】</li><li>Stripe：付款与订阅</li><li>Google、Apple：你选择用它们登录时，确认你的身份</li><li>【邮件服务商】：发送通知和邀请邮件</li></ul>
+          <p>【完整的分包处理方名单和变更通知方式】【跨境传输说明】</p>
+        </section>
+        <section class="doc-section legal" id="s6"><h2>6. 保存时间</h2>
+          <ul><li>日志：按套餐和组织设置的保留天数，到期后删除</li><li>审计和查询记录：【365】天</li><li>告警记录和已结束的邀请：90 天</li><li>账号：直到你注销账号</li><li>账单与每月用量汇总：【】年</li></ul>
+          <p>所有者注销组织后有 7 天可以撤销，之后开始删除日志、设置、成员、密钥和查询记录，并在注销后【30】天内完成。会保留组织名称、所有者的成员关系、删除完成记录，以及计费需要的用量和付款记录。【备份的保存时间】</p>
+        </section>
+        <section class="doc-section legal" id="s7"><h2>7. 你可以怎么做</h2>
+          <ul><li>在控制台导出组织的日志（所有者）</li><li>按条件删除日志（所有者和管理员）</li><li>退出组织，或在账号设置中注销账号</li><li>联系我们查询、更正或删除你的账号数据</li></ul>
+          <p>注销账号后，组织的审计记录中仍有你的账号 ID，以及别人邀请你时填写的邮箱，直到这些记录到期。【所在地区的其他权利与投诉方式】</p>
+        </section>
+        <section class="doc-section legal" id="s8"><h2>8. 浏览器中的数据</h2>
+          <p>登录使用一个必要的 Cookie，最长 12 小时。浏览器本地还会保存主题和你保存的检索视图。控制台不使用广告或统计跟踪。</p>
+        </section>
+        <section class="doc-section legal" id="s9"><h2>9. 安全</h2>
+          <p>数据传输使用 HTTPS，日志按组织隔离，密钥只保存校验值，管理操作有审计记录。【事故通知时限】</p>
+        </section>
+        <section class="doc-section legal" id="s10"><h2>10. 变更与联系方式</h2>
+          <p>重要变更会提前【】天通知。</p>
+          <p>联系方式：【隐私联系邮箱】【通信地址】【数据保护负责人，如适用】</p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer__grid">
+        <div class="stack">
+          <a class="brand" href="index.html"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>Cairn<span class="brand__cn">寻迹</span></a>
+          <p class="muted" style="font-size:var(--fs-sm);max-width:20rem">让人和 AI 都能顺着日志找到问题。</p>
+        </div>
+        <div><h5>产品</h5><ul><li><a href="product.html">产品详情</a></li><li><a href="pricing.html">价格</a></li><li><a href="product.html#explorer">日志控制台</a></li><li><a href="product.html#ai">AI 入口</a></li><li><a href="product.html#roadmap">路线图</a></li></ul></div>
+        <div><h5>资源</h5><ul><li><a href="docs/index.html">技术文档</a></li><li><a href="app/index.html">控制台演示</a></li><li><a href="design-system.html">设计规范</a></li><li><a href="index.html#faq">常见问题</a></li></ul></div>
+        <div><h5>状态</h5><ul><li><span class="badge badge--accent"><span class="dot dot--pulse"></span>0.2.3 单机版</span></li><li><a href="docs/13-requirements-review.html">需求复核</a></li><li><a href="terms.html">服务条款（草稿）</a></li><li><a href="privacy.html">隐私政策（草稿）</a></li></ul></div>
+      </div>
+      <div class="footer__bottom"><span>© <span data-year>2026</span> Cairn。<a href="docs/11-evaluation.html">测试结果与适用范围</a></span><span>用 Parquet 和一点耐心做成。</span></div>
+    </div>
+  </footer>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/main.js"></script>
+</body>
+</html>

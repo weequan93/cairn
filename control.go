@@ -11,7 +11,7 @@ func (a *application) controls(mux *http.ServeMux) {
 	a.api(mux, "GET /api/v1/login/oidc", capRead, a.oidcStart)
 	a.api(mux, "GET /api/v1/login/oidc/callback", capRead, a.oidcReturn)
 	a.api(mux, "GET /api/v1/login/options", capRead, func(http.ResponseWriter, *http.Request) (any, error) {
-		return map[string]any{"sso": a.options.OIDC.Issuer != "", "providers": append([]string{}, a.options.OIDC.Providers...), "signup": a.signup(), "admin_code": a.options.AdminTOTP != nil}, nil
+		return map[string]any{"sso": a.options.OIDC.Issuer != "", "providers": append([]string{}, a.options.OIDC.Providers...), "signup": a.signup(), "terms_url": a.options.TermsURL, "privacy_url": a.options.PrivacyURL, "admin_code": a.options.AdminTOTP != nil}, nil
 	})
 	a.api(mux, "POST /api/v1/logout", capAccount, a.logout)
 	a.api(mux, "GET /api/v1/session", capAccount, func(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -19,6 +19,7 @@ func (a *application) controls(mux *http.ServeMux) {
 	})
 	a.api(mux, "GET /api/v1/organizations", capAccount, a.organisations)
 	a.api(mux, "POST /api/v1/organizations", capAccount, a.createOrganisation)
+	a.api(mux, "PUT /api/v1/organization", capOwners, a.renameOrganisation)
 	a.api(mux, "POST /api/v1/organizations/{id}/session", capAccount, a.switchOrganisation)
 	a.api(mux, "POST /api/v1/organizations/{id}/leave", capAccount, a.leaveOrganisation)
 	a.api(mux, "DELETE /api/v1/account", capAccount, a.deleteAccount)

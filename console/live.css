@@ -13,7 +13,10 @@ html.menu-open, html:has(dialog[open]) { overflow: hidden; }
 .side-head, .source-row, .list-line { justify-content: space-between; }
 .side-head { min-height: 2rem; }
 .identity { border-bottom: 1px solid var(--border); padding-bottom: var(--space-3); }
-.identity strong { display: block; color: var(--text); font-size: var(--fs-sm); }
+.app__side-foot { grid-template-columns: minmax(0, 1fr); }
+.identity .avatar { flex: none; }
+.identity > :last-child { min-width: 0; }
+.identity strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: var(--fs-sm); }
 .avatar, .login-symbol { display: grid; place-items: center; border-radius: var(--radius-md); background: var(--accent-soft); color: var(--accent-text); font-weight: var(--fw-bold); }
 .avatar { width: 2rem; height: 2rem; font-size: var(--fs-sm); }
 .project-pill { min-width: 0; max-width: 65%; }
@@ -115,6 +118,7 @@ kbd { border: 1px solid var(--border); background: var(--surface-2); border-radi
 .login-intro p, .login-help { font-size: var(--fs-sm); color: var(--text-muted); }
 .login-help, .login-sso { padding-top: var(--space-5); border-top: 1px solid var(--border); }
 .login-sso[hidden] { display: none; }
+.login-legal { margin: 0; font-size: var(--fs-xs); }
 .login-help p { font-size: var(--fs-xs); }
 .instance { display: flex; gap: var(--space-2); align-items: center; justify-content: center; margin-top: var(--space-6); color: var(--text-muted); }
 .onboard { display: grid; grid-template-columns: 1fr 1fr; align-items: center; overflow: hidden; }

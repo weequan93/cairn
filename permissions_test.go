@@ -38,6 +38,7 @@ func (c *webClient) status(method, path string) int {
 var endpointRoles = map[string]string{
 	"GET session": "viewer", "GET overview": "viewer", "GET services": "viewer",
 	"POST assist/filters": "viewer",
+	"PUT organization":    "owner",
 	"GET organizations":   "viewer", "POST organizations": "viewer",
 	"POST organizations/{id}/session": "viewer", "POST organizations/{id}/restore": "viewer", "POST invitations/accept": "viewer",
 	"POST organizations/{id}/leave": "viewer", "DELETE account": "viewer",

@@ -25,9 +25,47 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-type otlpServer struct {
-	plogotlp.UnimplementedGRPCServer
-	app *application
+// otlpServer receives OTLP logs over gRPC. The service is registered as a
+// stream although each call carries one message: a unary handler would run only
+// after the whole message was in memory, before the key was looked at.
+type otlpServer struct{ app *application }
+
+const (
+	otlpService = "opentelemetry.proto.collector.logs.v1.LogsService"
+	// As long as an HTTP request may take to arrive.
+	receiveTimeout = 20 * time.Second
+)
+
+// wireCodec hands messages over as the bytes on the wire.
+type wireCodec struct{}
+
+func (wireCodec) Name() string { return "proto" }
+func (wireCodec) Marshal(v any) ([]byte, error) {
+	b, ok := v.(*[]byte)
+	if !ok {
+		return nil, fmt.Errorf("unexpected message %T", v)
+	}
+	return *b, nil
+}
+func (wireCodec) Unmarshal(data []byte, v any) error {
+	b, ok := v.(*[]byte)
+	if !ok {
+		return fmt.Errorf("unexpected message %T", v)
+	}
+	*b = data
+	return nil
+}
+
+func (g *otlpServer) serve(opts ...grpc.ServerOption) *grpc.Server {
+	server := grpc.NewServer(append([]grpc.ServerOption{
+		grpc.MaxRecvMsgSize(maxBatch), grpc.MaxConcurrentStreams(16), grpc.MaxHeaderListSize(16384), grpc.ForceServerCodec(wireCodec{}),
+		// Fixed windows bound what arrives before anyone asked for it.
+		grpc.InitialWindowSize(64 << 10), grpc.InitialConnWindowSize(1 << 20),
+	}, opts...)...)
+	server.RegisterService(&grpc.ServiceDesc{ServiceName: otlpService, Streams: []grpc.StreamDesc{{
+		StreamName: "Export", Handler: func(_ any, stream grpc.ServerStream) error { return g.export(stream) },
+	}}}, nil)
+	return server
 }
 
 func grpcFailure(err error) error {
@@ -43,18 +81,22 @@ func grpcFailure(err error) error {
 		code = codes.PermissionDenied
 	case 429, 413:
 		code = codes.ResourceExhausted
+		if e.body.Code == "RATE_LIMIT" {
+			// Collectors drop a batch on ResourceExhausted and retry on this.
+			code = codes.Unavailable
+		}
 	case 503:
 		code = codes.Unavailable
 	}
 	return status.Error(code, e.body.Message)
 }
 
-func (g *otlpServer) Export(ctx context.Context, request plogotlp.ExportRequest) (plogotlp.ExportResponse, error) {
-	resp := plogotlp.NewExportResponse()
+func (g *otlpServer) export(stream grpc.ServerStream) error {
+	ctx := stream.Context()
 	md, _ := metadata.FromIncomingContext(ctx)
 	values := md.Get("authorization")
 	if len(values) != 1 || !strings.HasPrefix(values[0], "Bearer ") {
-		return resp, status.Error(codes.Unauthenticated, "Bearer token required")
+		return status.Error(codes.Unauthenticated, "Bearer token required")
 	}
 	ip := ""
 	if remote, ok := peer.FromContext(ctx); ok && remote.Addr != nil {
@@ -62,17 +104,32 @@ func (g *otlpServer) Export(ctx context.Context, request plogotlp.ExportRequest)
 	}
 	p, err := g.app.verify(strings.TrimPrefix(values[0], "Bearer "), "write", ip)
 	if err != nil {
-		return resp, grpcFailure(err)
+		return grpcFailure(err)
+	}
+	// The size is unknown until it arrives, so room for the largest is kept.
+	free, ok := g.app.bodies.take(tenantOrDefault(p.TenantID), maxBatch)
+	if !ok {
+		g.app.stats.throttled.Add(1)
+		return grpcFailure(limited())
+	}
+	defer free()
+	raw, err := receiveOne(stream, receiveTimeout)
+	if err != nil {
+		return err
 	}
 	release, ok := g.app.acquireWrite(ctx, p.TenantID, false)
 	if !ok {
 		g.app.stats.throttled.Add(1)
-		return resp, grpcFailure(limited())
+		return grpcFailure(limited())
 	}
 	defer release()
+	request := plogotlp.NewExportRequest()
+	if err := request.UnmarshalProto(raw); err != nil {
+		return status.Error(codes.InvalidArgument, "invalid OTLP logs request")
+	}
 	b, err := fromOTLP(request, time.Now().UTC())
 	if err != nil {
-		return resp, status.Error(codes.InvalidArgument, err.Error())
+		return status.Error(codes.InvalidArgument, err.Error())
 	}
 	key := ""
 	if ids := md.Get("idempotency-key"); len(ids) == 1 {
@@ -80,13 +137,41 @@ func (g *otlpServer) Export(ctx context.Context, request plogotlp.ExportRequest)
 	}
 	rec, err := g.app.accept(b, p, key)
 	if err != nil {
-		return resp, grpcFailure(err)
+		return grpcFailure(err)
 	}
+	resp := plogotlp.NewExportResponse()
 	if rec.Rejected > 0 {
 		resp.PartialSuccess().SetRejectedLogRecords(int64(rec.Rejected))
 		resp.PartialSuccess().SetErrorMessage(strings.Join(rec.Errors, ", "))
 	}
-	return resp, nil
+	out, err := resp.MarshalProto()
+	if err != nil {
+		return err
+	}
+	return stream.SendMsg(&out)
+}
+
+// receiveOne reads the message of a call. Leaving the handler ends the stream,
+// which also ends a read that is still waiting.
+func receiveOne(stream grpc.ServerStream, limit time.Duration) ([]byte, error) {
+	type result struct {
+		raw []byte
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		var raw []byte
+		err := stream.RecvMsg(&raw)
+		done <- result{raw, err}
+	}()
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	select {
+	case r := <-done:
+		return r.raw, r.err
+	case <-timer.C:
+		return nil, status.Error(codes.DeadlineExceeded, "The batch did not arrive in time")
+	}
 }
 
 // The socket receiver uses one configured write identity. Syslog itself
@@ -341,12 +426,11 @@ func (a *application) listeners(parent context.Context, c configuration, tlsConf
 		if err != nil {
 			return nil, err
 		}
-		opts := []grpc.ServerOption{grpc.MaxRecvMsgSize(maxBatch), grpc.MaxConcurrentStreams(16), grpc.MaxHeaderListSize(16384)}
+		var opts []grpc.ServerOption
 		if tlsConfig != nil {
 			opts = append(opts, grpc.Creds(credentials.NewTLS(tlsConfig.Clone())))
 		}
-		server := grpc.NewServer(opts...)
-		plogotlp.RegisterGRPCServer(server, &otlpServer{app: a})
+		server := (&otlpServer{app: a}).serve(opts...)
 		stops = append(stops, func() {
 			done := make(chan struct{})
 			go func() { server.GracefulStop(); close(done) }()

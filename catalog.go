@@ -481,6 +481,9 @@ CREATE TABLE IF NOT EXISTS closures(tenant_id TEXT PRIMARY KEY REFERENCES tenant
  was_suspended INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS notices(tenant_id TEXT NOT NULL REFERENCES tenants(id), kind TEXT NOT NULL, period TEXT NOT NULL,
  created_at INTEGER NOT NULL, mailed_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(tenant_id,kind,period));
+CREATE TABLE IF NOT EXISTS alert_mails(event_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id), status TEXT NOT NULL DEFAULT 'pending',
+ attempts INTEGER NOT NULL DEFAULT 0, messages INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS alert_mails_by_tenant ON alert_mails(tenant_id,updated_at);
 CREATE TABLE IF NOT EXISTS banned_accounts(subject TEXT PRIMARY KEY, email TEXT NOT NULL, reason TEXT NOT NULL, banned_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS audit_by_time ON audit_log(ts);
 CREATE INDEX IF NOT EXISTS alert_events_by_time ON alert_events(occurred_at);
@@ -491,7 +494,8 @@ CREATE TABLE IF NOT EXISTS console_sessions(hash TEXT PRIMARY KEY, subject TEXT 
 		return err
 	}
 	for _, column := range []string{"closures ADD COLUMN was_cancelled INTEGER NOT NULL DEFAULT 0", "closures ADD COLUMN was_suspended INTEGER NOT NULL DEFAULT 0",
-		"subscriptions ADD COLUMN uncollected_id TEXT NOT NULL DEFAULT ''", "subscriptions ADD COLUMN checkout_id TEXT NOT NULL DEFAULT ''"} {
+		"subscriptions ADD COLUMN uncollected_id TEXT NOT NULL DEFAULT ''", "subscriptions ADD COLUMN checkout_id TEXT NOT NULL DEFAULT ''",
+		"alert_rules ADD COLUMN email INTEGER NOT NULL DEFAULT 0"} {
 		if _, err := db.Exec("ALTER TABLE " + column); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return err
 		}

@@ -20,7 +20,7 @@ const closureGrace = 7 * day
 
 // The catalog tables that hold a customer's data. usage_events stays: it is
 // quantities only and is what past invoices are checked against.
-var closedTables = []string{"alert_deliveries", "alert_events", "alert_rules", "deletion_files", "deletions",
+var closedTables = []string{"alert_mails", "alert_deliveries", "alert_events", "alert_rules", "deletion_files", "deletions",
 	"parser_traffic", "parser_versions", "parsers", "key_usage", "traffic", "api_keys", "sources", "segments",
 	"tenant_quotas", "notices", "subscriptions", "invitations", "console_sessions", "audit_log"}
 
@@ -288,6 +288,10 @@ func (a *application) purgeTenant(ctx context.Context, tenant string, now time.T
 	// The record is only complete once every object is gone.
 	var left int
 	if err := a.catalog.QueryRow("SELECT count(*) FROM files WHERE tenant_id=?", tenant).Scan(&left); err != nil || left > 0 {
+		return err
+	}
+	// Before the keys go: older lines are recognised by them.
+	if err := a.removeAudit(ctx, tenant); err != nil {
 		return err
 	}
 	return inTx(a.catalog, func(tx *sql.Tx) error {

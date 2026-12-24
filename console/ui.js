@@ -39,7 +39,7 @@ export const actionNames={
   tenant_create:'创建组织',tenant_status_update:'修改组织状态',tenant_quota_update:'修改额度',
   tenant_invite:'邀请成员',tenant_invite_accept:'接受邀请',tenant_invite_revoke:'撤销邀请',
   tenant_member_update:'修改成员角色',tenant_member_delete:'移除成员',tenant_member_leave:'成员退出',
-  organisation_export:'导出组织日志',organisation_close:'注销组织',organisation_restore:'撤销注销',organisation_purged:'组织数据已删除',
+  organisation_rename:'修改组织名称',organisation_export:'导出组织日志',organisation_close:'注销组织',organisation_restore:'撤销注销',organisation_purged:'组织数据已删除',
   account_deleted:'账号已注销',account_ban:'封禁账号',account_unban:'解除封禁',
   billing_checkout:'打开付款页',subscription_update:'订阅变更',billing_price_update:'修改计费单价',storage_price:'修改存储单价',storage_test:'测试存储连接',
   retention_update:'修改留存策略',retention_expire:'清理过期日志',deletion_register:'登记删除请求',deletion_hide:'隐藏待删日志',deletion_complete:'完成删除',

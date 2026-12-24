@@ -277,6 +277,14 @@
     map.forEach((_, id) => { const s = document.getElementById(id); if (s) sio.observe(s); });
   }
 
+  /* ---------- 云服务入口:没有配置控制台地址时不显示 ---------- */
+  const consoleUrl = (window.CAIRN_CONFIG?.consoleUrl || '').replace(/\/+$/, '');
+  $$('[data-console]').forEach((link) => {
+    link.hidden = !consoleUrl;
+    if (consoleUrl) link.href = `${consoleUrl}/console/`;
+  });
+  $$('[data-console-off]').forEach((el) => { el.hidden = !!consoleUrl; });
+
   /* ---------- 候补名单表单 ---------- */
   const form = $('#waitlist-form');
   if (form) {

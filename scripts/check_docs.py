@@ -117,6 +117,26 @@ def check_site_examples():
             errors.append(f"site/index.html: missing {name} guide")
 
 
+def check_prices():
+    """The public price list must say what the server enforces."""
+    page = (ROOT / "site/pricing.html").read_text(encoding="utf-8")
+    plans = re.findall(r'\{ID: "(\w+)", Name: "(\w+)",(.*?)\}', (ROOT / "plans.go").read_text(encoding="utf-8"))
+    shown = dict(re.findall(r'data-plan="(\w+)">(.*?)</article>', page, re.S))
+    if {plan[0] for plan in plans} != set(shown) or not plans:
+        errors.append("site/pricing.html: plans differ from plans.go")
+        return
+    for plan, name, limits in plans:
+        value = {key: int(n.replace("_", "")) for key, n in re.findall(r"(\w+): ([\d_]+)", limits)}
+        price = value.get("PriceUSD", 0)
+        expected = [f">{name}<", f"${price}<", f"写入 {value['BytesMonthly'] // 10**9} GB<", f"查询 {value['QueriesMonthly']:,} 次<",
+                    f"保留 {value['RetentionDays']} 天<", f">{value['Members']} 名成员<"]
+        if price:
+            expected.append(f"${price * 10}，")
+        errors.extend(f"site/pricing.html: {plan} should say {text!r}" for text in expected if text not in shown[plan])
+        if ("告警" in shown[plan]) != ("Alerts: true" in limits):
+            errors.append(f"site/pricing.html: {plan} is wrong about alerts")
+
+
 def check_review():
     """Ensure the traceability table still points to real code and tests."""
     review = (ROOT / "docs/13-requirements-review.md").read_text(encoding="utf-8")
@@ -503,6 +523,7 @@ def main():
     checks = check_review()
     check_fonts()
     check_site_examples()
+    check_prices()
     check_measurements()
     sources = {p.stem if p.stem != "README" else "index" for p in (ROOT / "docs").glob("*.md")}
     manual = {"10-collectors", "12-api"}  # what customers may read

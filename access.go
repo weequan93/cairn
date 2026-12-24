@@ -38,6 +38,7 @@ type appOptions struct {
 	Assistant                       assistantConfig
 	MetricsHash                     string
 	Project, Environment, PublicURL string
+	TermsURL, PrivacyURL            string
 	AdminPassword, ViewerPassword   string
 	WriteToken, ReadToken           string
 	SecureCookies                   bool

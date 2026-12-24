@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
@@ -58,8 +57,8 @@ func TestEveryEntryPointKeepsTenantsApart(t *testing.T) {
 		resource.Resource().Attributes().PutStr("service.name", "api")
 		record := resource.ScopeLogs().AppendEmpty().LogRecords().AppendEmpty()
 		record.Body().SetStr(mark(tenant, "otlpgrpc"))
-		ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "Bearer "+key, "idempotency-key", "same-grpc"))
-		if _, err := (&otlpServer{app: a}).Export(ctx, plogotlp.NewExportRequestFromLogs(logs)); err != nil {
+		ctx := metadata.AppendToOutgoingContext(t.Context(), "authorization", "Bearer "+key, "idempotency-key", "same-grpc")
+		if _, err := plogotlp.NewGRPCClient(dialOTLP(t, a)).Export(ctx, plogotlp.NewExportRequestFromLogs(logs)); err != nil {
 			t.Fatal(tenant, "gRPC:", err)
 		}
 

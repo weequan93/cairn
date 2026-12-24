@@ -15,9 +15,11 @@ const tone={info:'',warning:'warning',critical:'danger'};
 const span=m=>m%1440===0?`${m/1440} 天`:m%60===0?`${m/60} 小时`:`${m} 分钟`;
 const amount=(metric,v)=>metric==='ingest_bytes'?bytes(v):`${num(v)} ${metrics[metric]?.[1]||''}`;
 const condition=r=>`${span(r.window_minutes)}内${metrics[r.metric]?.[0]||r.metric}达到 ${amount(r.metric,r.threshold)}`;
-const deliveries={delivered:'已通知',failed:'通知失败',retrying:'重试中',pending:'等待通知'};
+const deliveries={delivered:'Webhook 已通知',failed:'Webhook 通知失败',retrying:'Webhook 重试中',pending:'等待 Webhook 通知'};
 
-function editor(rule,reload){
+const mails={sent:'邮件已发送',failed:'邮件发送失败',limited:'已达每日邮件上限',no_recipient:'没有可用的收件邮箱',pending:'等待发送邮件',sending:'正在发送邮件'};
+
+function editor(rule,mail,reload){
   const metric=rule?.metric||'error_logs';
   const d=dialog({title:rule?'编辑告警规则':'新建告警规则',wide:true,body:`<form autocomplete="off">
     <label class="field">名称<input class="input" name="name" required maxlength="33" placeholder="例如：支付服务报错过多" value="${esc(rule?.name||'')}"></label>
@@ -31,8 +33,9 @@ function editor(rule,reload){
      <label class="field">持续告警时，隔多久再提醒（分钟）<input class="input" type="number" name="cooldown" min="1" max="10080" required value="${rule?Math.max(1,rule.cooldown_minutes):60}"></label>
      <label class="field">级别<select class="select" name="severity">${options(Object.entries(severities),rule?.severity||'warning')}</select></label>
     </div>
+    ${mail?`<label class="check-row"><input type="checkbox" name="email" ${!rule||rule.email?'checked':''}>发邮件给组织的所有者和管理员</label>`:''}
     <label class="field">通知地址（Webhook，可选）<input class="input mono" type="url" name="url" placeholder="${rule?.webhook_host?'保持不变：'+esc(rule.webhook_host):'https://'}" autocapitalize="none" spellcheck="false">
-    <span class="field__hint">告警开始、持续和结束时，向这个 HTTPS 地址发送 JSON。不填则只在本页显示。</span></label>
+    <span class="field__hint">告警开始、持续和结束时，向这个 HTTPS 地址发送 JSON。可以不填。</span></label>
     <label class="field">签名密钥<input class="input mono" name="secret" maxlength="200" autocapitalize="none" spellcheck="false" placeholder="${rule?.webhook_host?'地址不变时可留空':'填写通知地址时必填'}">
     <span class="field__hint">接收方用它核对请求确实来自 Cairn。保存后不再显示。</span></label>
     ${rule?.webhook_host?'<label class="check-row"><input type="checkbox" name="clear">不再发送通知</label>':''}
@@ -61,6 +64,7 @@ function editor(rule,reload){
     const recovery=rule&&rule.metric===data.metric&&rule.recovery<=threshold?rule.recovery:0;
     const body={name:data.name.trim(),metric:data.metric,window_minutes:Number(data.window),threshold,recovery,
       cooldown_minutes:Number(data.cooldown),severity:data.severity,webhook_url:url,webhook_secret:secret};
+    if(mail)body.email=Boolean(data.email);
     if(data.clear)Object.assign(body,{webhook_url:'',webhook_secret:'',clear_webhook:true});
     await api('alerts'+(rule?'/'+rule.id:''),rule?'PUT':'POST',body);
     d.finish();toast(rule?'告警规则已更新':'告警规则已创建');await reload();
@@ -78,8 +82,8 @@ export async function mount(root){
     <button type="button" class="icon-btn" id="refresh" aria-label="刷新告警">${ico('replay')}</button></div><div id="events">${busy()}</div></section>`;
 
   async function load(){
-    let rules,events;
-    try{[{items:rules},{items:events}]=await Promise.all([api('alerts'),api('alerts/events')]);}
+    let rules,events,mail;
+    try{[{items:rules,email_available:mail},{items:events}]=await Promise.all([api('alerts'),api('alerts/events')]);}
     catch(err){loadError($('#rules'),err,load);$('#events').replaceChildren();return;}
     const last={};
     for(const e of events)last[e.rule_id]??=e;
@@ -88,13 +92,13 @@ export async function mount(root){
     $('#rules').innerHTML=rules.length?table(['名称','条件','状态','通知','操作'],rules.map((r,i)=>`<tr data-row="${i}">
       <td><span class="cell-main">${esc(r.name)}</span><span class="badge badge--${tone[r.severity]}">${severities[r.severity]||esc(r.severity)}</span></td>
       <td>${esc(condition(r))}</td><td>${state(r)}</td>
-      <td>${r.webhook_host?`<span class="mono bounded">${esc(r.webhook_host)}</span>`:'<span class="muted">仅本页显示</span>'}</td>
+      <td>${[mail&&r.email?'邮件':'',r.webhook_host?`<span class="mono bounded">${esc(r.webhook_host)}</span>`:''].filter(Boolean).join('<br>')||'<span class="muted">仅本页显示</span>'}</td>
       <td class="actions">${locked?'':`<button class="btn btn--link" data-edit>编辑</button><button class="btn btn--link" data-toggle>${r.enabled?'停用':'启用'}</button>`}<button class="btn btn--link is-danger" data-remove>删除</button></td></tr>`).join(''))
       :empty('还没有告警规则',locked?'升级到包含告警的套餐后可以创建。':'例如：5 分钟内错误日志达到 10 条时提醒。',add(),'alert');
-    $$('[data-add]',root).forEach(b=>b.onclick=()=>editor(null,load));
+    $$('[data-add]',root).forEach(b=>b.onclick=()=>editor(null,mail,load));
     $$('[data-row]',$('#rules')).forEach(tr=>{
       const r=rules[Number(tr.dataset.row)];
-      if($('[data-edit]',tr))$('[data-edit]',tr).onclick=()=>editor(r,load);
+      if($('[data-edit]',tr))$('[data-edit]',tr).onclick=()=>editor(r,mail,load);
       if($('[data-toggle]',tr))$('[data-toggle]',tr).onclick=e=>task(e.currentTarget,null,async()=>{
         const {name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity}=r;
         await api('alerts/'+r.id,'PUT',{name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity,enabled:!r.enabled});
@@ -110,7 +114,7 @@ export async function mount(root){
       return `<tr><td class="mono nowrap">${stamp(e.occurred_at)}</td><td>${esc(quota[metric]||e.rule_name||'')}</td>
       <td>${e.state==='firing'?`<span class="badge badge--danger">${quota[metric]?'提醒':'告警'}</span>`:'<span class="badge badge--success">已恢复</span>'}</td>
       <td class="num">${esc(amount(metric.replace('quota_bytes','ingest_bytes'),e.value))}</td>
-      <td>${deliveries[e.delivery_status]||'—'}${e.delivery_status==='failed'&&e.delivery_error?`<br><span class="cell-sub">${esc(e.delivery_error)}</span>`:''}</td></tr>`;
+      <td>${[mails[e.mail_status],deliveries[e.delivery_status]].filter(Boolean).join('<br>')||'—'}${e.delivery_status==='failed'&&e.delivery_error?`<br><span class="cell-sub">${esc(e.delivery_error)}</span>`:''}</td></tr>`;
     }).join('')):'<p class="muted panel__body">还没有告警记录。</p>';
   }
   $('#refresh').onclick=e=>task(e.currentTarget,null,load);

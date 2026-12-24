@@ -1,7 +1,12 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -32,6 +37,7 @@ func (s *store) pruneRecords(ctx context.Context, now time.Time) error {
 		{"DELETE FROM usage_events WHERE rowid IN (SELECT rowid FROM usage_events ORDER BY rowid LIMIT ?2) AND occurred_at<?1", []any{before(usageDays), pruneBatch}},
 		{"DELETE FROM stripe_events WHERE received_at<?", []any{before(eventDays)}},
 		{"DELETE FROM invitations WHERE expires_at<?", []any{before(eventDays)}},
+		{"DELETE FROM alert_mails WHERE updated_at<?", []any{before(eventDays)}},
 		// The newest event of a rule says whether it is firing.
 		{`DELETE FROM alert_deliveries WHERE event_id IN (SELECT e.id FROM alert_events e WHERE e.occurred_at<?
  AND EXISTS (SELECT 1 FROM alert_events n WHERE n.tenant_id=e.tenant_id AND n.rule_id=e.rule_id AND n.occurred_at>e.occurred_at))`, []any{before(eventDays)}},
@@ -90,4 +96,124 @@ func (s *store) rotateAudit(now time.Time) error {
 		}
 	}
 	return nil
+}
+
+// removeAudit takes one organisation's lines out of the audit files. The other
+// lines, and the age of each file, stay as they are.
+func (s *store) removeAudit(ctx context.Context, tenant string) error {
+	// Lines written by earlier versions name only the key.
+	keys := map[string]bool{}
+	rows, err := s.catalog.QueryContext(ctx, "SELECT id FROM api_keys WHERE tenant_id=?", tenant)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		keys[id] = true
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	theirs := func(line []byte) bool {
+		if !bytes.Contains(line, []byte(tenant)) && bytes.Contains(line, []byte(`"tenant_id":"`)) {
+			return false
+		}
+		var entry struct {
+			Tenant string `json:"tenant_id"`
+			Actor  string `json:"actor"`
+		}
+		if json.Unmarshal(line, &entry) != nil {
+			return false
+		}
+		return entry.Tenant == tenant || entry.Tenant == "" && keys[entry.Actor]
+	}
+	s.auditMu.Lock()
+	defer s.auditMu.Unlock()
+	files, err := filepath.Glob(s.path("audit-*.ndjson"))
+	if err != nil {
+		return err
+	}
+	current := s.path("audit.ndjson")
+	for _, name := range append(files, current) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		changed, err := withoutLines(name, theirs)
+		if err != nil {
+			return err
+		}
+		if !changed || name != current {
+			continue
+		}
+		next, err := os.OpenFile(current, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+		if err != nil {
+			return err
+		}
+		s.audit.Close()
+		s.audit = next
+	}
+	return nil
+}
+
+// withoutLines replaces a file by one without the lines that drop selects. It
+// reads the file twice so that nothing is written when no line matches.
+func withoutLines(name string, drop func([]byte) bool) (bool, error) {
+	source, err := os.Open(name)
+	if err != nil {
+		return false, err
+	}
+	defer source.Close()
+	info, err := source.Stat()
+	if err != nil {
+		return false, err
+	}
+	each := func(use func(line []byte) error) error {
+		if _, err := source.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		r := bufio.NewReaderSize(source, 1<<20)
+		for {
+			line, err := r.ReadBytes('\n')
+			if len(line) > 0 {
+				if err := use(line); err != nil {
+					return err
+				}
+			}
+			if err == io.EOF {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+		}
+	}
+	found := false
+	if err := each(func(line []byte) error { found = found || drop(line); return nil }); err != nil || !found {
+		return false, err
+	}
+	temporary := name + ".tmp"
+	out, err := os.OpenFile(temporary, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
+	if err != nil {
+		return false, err
+	}
+	w := bufio.NewWriterSize(out, 1<<20)
+	err = each(func(line []byte) error {
+		if drop(line) {
+			return nil
+		}
+		_, err := w.Write(line)
+		return err
+	})
+	if err = errors.Join(err, w.Flush(), out.Sync(), out.Close()); err == nil {
+		err = errors.Join(os.Chtimes(temporary, info.ModTime(), info.ModTime()), os.Rename(temporary, name))
+	}
+	if err != nil {
+		os.Remove(temporary)
+		return false, err
+	}
+	return true, nil
 }
