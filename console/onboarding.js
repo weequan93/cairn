@@ -114,7 +114,7 @@ export async function account(){
      ${alertBox}<div><button class="btn btn--danger btn--sm" type="submit">注销账号</button></div></form></section></div>`});
   $$('[data-leave]',d).forEach(b=>b.onclick=()=>task(b,$('[role=alert]',d),async()=>{
     const o=items[b.dataset.leave];
-    if(!await confirmAction('退出组织？',`你将无法再访问「${o.name}」，重新加入需要对方再次邀请。`,'退出组织'))return;
+    if(!await confirmAction('退出组织？',`你将无法再访问「${o.name}」，重新加入需要对方再次邀请。你发出的邀请会失效；你创建的密钥仍归组织使用。`,'退出组织'))return;
     await api('organizations/'+encodeURIComponent(o.id)+'/leave','POST',{confirm:true});
     if(o.current){location.replace('/console/');return;}
     d.finish();toast('已退出组织');

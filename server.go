@@ -36,25 +36,7 @@ func (a *application) routes() http.Handler {
 	mux.HandleFunc("GET /metrics", a.metrics)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { send(w, 200, map[string]bool{"ok": true}) })
 	mux.Handle("GET /v1/ping", a.authorize("write", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { send(w, 200, map[string]bool{"ok": true}) })))
-	ingest := a.authorize("write", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writes := a.writing
-		// Reserve separate slots for ordinary small, uncompressed log
-		// requests. Never infer the expanded size of a compressed body.
-		if r.ContentLength > 0 && r.ContentLength <= 64<<10 && r.Header.Get("Content-Encoding") == "" &&
-			(r.URL.Path == "/ingest/ndjson" || r.URL.Path == "/ingest/text") && r.URL.Query().Get("history") != "true" {
-			writes = a.smallWrites
-		}
-		select {
-		case writes <- struct{}{}:
-			defer func() { <-writes }()
-		default:
-			a.stats.throttled.Add(1)
-			w.Header().Set("Retry-After", "1")
-			send(w, 429, problem{"BUSY", "Ingestion busy", "Retry shortly"})
-			return
-		}
-		s.receive(w, r)
-	}))
+	ingest := a.authorize("write", http.HandlerFunc(a.receiveWrite))
 	mux.Handle("POST /ingest/ndjson", ingest)
 	mux.Handle("POST /v1/logs", ingest)
 	for _, pattern := range []string{"POST /ingest/text", "POST /_bulk", "PUT /_bulk", "POST /{index}/_bulk", "PUT /{index}/_bulk", "POST /loki/api/v1/push"} {

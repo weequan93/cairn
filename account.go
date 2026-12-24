@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // What a person can do about their own membership and account, whatever their
@@ -34,6 +35,9 @@ func (a *application) leaveOrganisation(w http.ResponseWriter, r *http.Request) 
 			return failure(409, "LAST_OWNER", "A tenant must retain an owner", "Make someone else an owner, or close the organisation.")
 		}
 		if _, err := tx.Exec("DELETE FROM tenant_memberships WHERE tenant_id=? AND subject=?", tenant, p.ID); err != nil {
+			return err
+		}
+		if err := withdrawInvitations(tx, tenant, p.ID, ""); err != nil {
 			return err
 		}
 		actor := p
@@ -88,6 +92,9 @@ func (a *application) deleteAccount(w http.ResponseWriter, r *http.Request) (any
 			if _, err := tx.Exec(statement, p.ID); err != nil {
 				return err
 			}
+		}
+		if _, err := tx.Exec("UPDATE invitations SET revoked_at=? WHERE invited_by=? AND accepted_at=0 AND revoked_at=0", time.Now().UnixMilli(), p.ID); err != nil {
+			return err
 		}
 		if email != "" {
 			if _, err := tx.Exec("DELETE FROM invitations WHERE email=?", email); err != nil {

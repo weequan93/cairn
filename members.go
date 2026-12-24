@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"fmt"
 	"net/http"
 	"time"
 )
@@ -94,6 +95,11 @@ func (a *application) addMember(_ http.ResponseWriter, r *http.Request) (any, er
 			return conflict(err, "Tenant member")
 		}
 		changed = oldRole != "" && oldRole != in.Role
+		if changed {
+			if err := withdrawInvitations(tx, tenant, in.Subject, in.Role); err != nil {
+				return err
+			}
+		}
 		return logAction(tx, actor, "tenant_member_update", in.Subject, in.Role)
 	})
 	if err == nil && changed {
@@ -104,8 +110,15 @@ func (a *application) addMember(_ http.ResponseWriter, r *http.Request) (any, er
 }
 
 func (a *application) removeMember(_ http.ResponseWriter, r *http.Request) (any, error) {
-	if err := confirm(r); err != nil {
+	var in struct {
+		Confirm    bool `json:"confirm"`
+		RevokeKeys bool `json:"revoke_keys"`
+	}
+	if err := bodyJSON(r, &in); err != nil {
 		return nil, err
+	}
+	if !in.Confirm {
+		return nil, invalid("Explicit confirmation is required")
 	}
 	tenant, err := a.managedTenant(r)
 	if err != nil {
@@ -116,6 +129,8 @@ func (a *application) removeMember(_ http.ResponseWriter, r *http.Request) (any,
 		return nil, forbidden()
 	}
 	actor.TenantID = tenant
+	var revoked, left int64
+	now := time.Now().UnixMilli()
 	err = inTx(a.catalog, func(tx *sql.Tx) error {
 		var role string
 		if err := tx.QueryRow("SELECT role FROM tenant_memberships WHERE tenant_id=? AND subject=?", tenant, subject).Scan(&role); err != nil {
@@ -139,10 +154,44 @@ func (a *application) removeMember(_ http.ResponseWriter, r *http.Request) (any,
 		if _, err := tx.Exec("DELETE FROM tenant_memberships WHERE tenant_id=? AND subject=?", tenant, subject); err != nil {
 			return err
 		}
-		return logAction(tx, actor, "tenant_member_delete", subject, "Removed tenant member")
+		if err := withdrawInvitations(tx, tenant, subject, ""); err != nil {
+			return err
+		}
+		detail := "Removed tenant member"
+		if in.RevokeKeys {
+			res, err := tx.Exec("UPDATE api_keys SET revoked_at=? WHERE "+liveQueryKeys, now, tenant, subject, now, now)
+			if err != nil {
+				return err
+			}
+			revoked, _ = res.RowsAffected()
+			detail += fmt.Sprintf(", revoked %d query keys", revoked)
+		} else if err := tx.QueryRow("SELECT count(*) FROM api_keys WHERE "+liveQueryKeys, tenant, subject, now, now).Scan(&left); err != nil {
+			return err
+		}
+		return logAction(tx, actor, "tenant_member_delete", subject, detail)
 	})
 	if err == nil {
 		a.endSessions(tenant, subject)
 	}
-	return map[string]bool{"deleted": true}, err
+	return map[string]any{"deleted": true, "revoked_keys": revoked, "remaining_keys": left}, err
+}
+
+// liveQueryKeys selects the working keys that read data and whose secret this
+// member has seen. A key outlives its maker's membership unless it is revoked.
+const liveQueryKeys = `tenant_id=? AND created_by=? AND type<>'write' AND revoked_at=0
+ AND (expires_at=0 OR expires_at>?) AND (grace_until=0 OR grace_until>?)`
+
+// withdrawInvitations revokes what a member sent and may no longer send, so
+// that nobody returns, or lets anyone in, through a link made before.
+func withdrawInvitations(tx *sql.Tx, tenant, subject, role string) error {
+	still := principal{Type: role}
+	if still.can(capOwners) {
+		return nil
+	}
+	query := "UPDATE invitations SET revoked_at=? WHERE tenant_id=? AND invited_by=? AND accepted_at=0 AND revoked_at=0"
+	if still.can(capMembers) {
+		query += " AND role='owner'"
+	}
+	_, err := tx.Exec(query, time.Now().UnixMilli(), tenant, subject)
+	return err
 }

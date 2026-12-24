@@ -6,7 +6,7 @@ const requestedPage=location.pathname.split('/').pop().replace(/\.html$/,'') || 
 // id, icon, title, capability needed to open the page
 const navigation=[
   ['index','layers','概览','read'],['sources','database','数据源','ingest_config'],['logs','search','日志','read'],
-  ['keys','lock','密钥','ingest_config'],['parsers','filter','解析规则','ingest_config'],['storage','box','存储与留存','usage_read'],
+  ['keys','lock','密钥','ingest_config'],['parsers','filter','解析规则','ingest_config'],['alerts','alert','告警','ingest_config'],['storage','box','存储与留存','usage_read'],
   ['plan','bolt','套餐','usage_read'],['members','lock','成员','members'],['compliance','shield','合规与审计','data_policy'],['platform','shield','平台运营','platform']
 ];
 const brand=`<a class="brand" href="/console/" aria-label="Cairn 控制台">

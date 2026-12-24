@@ -93,6 +93,7 @@ function rotate(key,reload){
 async function usage(key,reload){
   const {sources,key:k}=await api('keys/'+key.id+'/usage');
   const entries=[['密钥',mask(k)],['ID',k.id],['状态',label[k.status]],['服务',scopes(k)],['每分钟上限',num(k.rate_limit)],['创建时间',stamp(k.created_at)],['到期时间',k.expires_at?stamp(k.expires_at):'未设置']];
+  if(k.created_by)entries.push(['创建或轮换人',(k.created_by_email||k.created_by)+(k.created_by_gone?'（已不是成员）':'')]);
   if(k.type!=='write')entries.push(['可读范围',windowText(k)]);
   if(k.origins?.length)entries.push(['网页来源',k.origins.join('、')]);
   if(k.source_id)entries.push(['数据源 ID',k.source_id]);
@@ -109,7 +110,7 @@ async function usage(key,reload){
 
 function row(k,i){
   return `<tr data-row="${i}">
-    <td><span class="cell-main">${esc(k.name)}${k.origins?.length?' <span class="badge">浏览器</span>':''}</span><span class="cell-sub mono nowrap">${esc(mask(k))}</span></td>
+    <td><span class="cell-main">${esc(k.name)}${k.origins?.length?' <span class="badge">浏览器</span>':''}${k.type!=='write'&&k.created_by_gone&&['active','grace'].includes(k.status)?' <span class="badge badge--warning">创建人已离开</span>':''}</span><span class="cell-sub mono nowrap">${esc(mask(k))}</span></td>
     <td><span class="bounded mono">${esc(scopes(k))}</span><span class="cell-sub">${k.type!=='write'?esc(windowText(k))+' · ':''}${num(k.rate_limit)} 次/分</span></td>
     <td><span class="badge badge--${style[k.status]}">${label[k.status]}</span>${k.status==='grace'||k.expires_at?`<br><span class="cell-sub nowrap">${stamp(k.grace_until||k.expires_at)}</span>`:''}</td>
     <td class="nowrap" title="${stamp(k.last_used_at)}">${k.last_used_at?ago(k.last_used_at):'尚未使用'}<br><span class="cell-sub mono">${esc(k.last_ip||'—')}</span></td>

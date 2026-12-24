@@ -59,7 +59,7 @@ func allowOrigin(w http.ResponseWriter, r *http.Request) {
 
 func (a *application) preflight(w http.ResponseWriter, r *http.Request) {
 	origin := r.Header.Get("Origin")
-	if err := a.limiters.check("cors:"+ipOf(r.RemoteAddr), 120); err != nil {
+	if err := a.visitors.check("cors:"+visitor(r.RemoteAddr), 120); err != nil {
 		writeFailure(w, err)
 		return
 	}

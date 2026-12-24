@@ -8,7 +8,8 @@ import (
 
 // Queries share a few slots (store.queries). With one tenant, a request that
 // finds them taken is refused at once. With several, each tenant may hold one
-// slot and briefly queues for it, so no tenant can lock the others out.
+// slot and briefly queues for it, so no tenant can lock the others out. Writes
+// share theirs the same way (writes.go).
 
 const (
 	queryWait       = 2 * time.Second
@@ -42,47 +43,54 @@ func (s *store) acquireQuery(ctx context.Context, tenant string) (release func()
 			return nil, false
 		}
 	}
+	return s.querySlots.acquire(ctx, s.queries, tenant, 1, maxQueryWaiters, queryWait)
+}
 
-	q := &s.querySlots
-	name := tenantOrDefault(tenant)
-	q.mu.Lock()
-	if q.entries == nil {
-		q.entries = map[string]*tenantSlot{}
-	}
-	slot := q.entries[name]
-	if slot == nil {
-		slot = &tenantSlot{held: make(chan struct{}, 1)}
-		q.entries[name] = slot
-	}
-	if slot.waiting >= maxQueryWaiters {
-		q.mu.Unlock()
-		return nil, false
-	}
-	slot.waiting++
-	q.mu.Unlock()
-	defer func() {
-		q.mu.Lock()
-		slot.waiting--
-		q.mu.Unlock()
-	}()
-
-	timer := time.NewTimer(queryWait)
+// acquire waits for one of the shared slots, of which the tenant may hold each
+// at a time (0 for no such limit) while up to waiters of its requests queue.
+func (q *tenantSlots) acquire(ctx context.Context, shared chan struct{}, tenant string, each, waiters int, wait time.Duration) (release func(), ok bool) {
+	timer := time.NewTimer(wait)
 	defer timer.Stop()
-	// Own slot first: a tenant queuing behind itself holds nothing shared.
-	select {
-	case slot.held <- struct{}{}:
-	case <-timer.C:
-		return nil, false
-	case <-ctx.Done():
-		return nil, false
+	free := func() {}
+	if each > 0 {
+		name := tenantOrDefault(tenant)
+		q.mu.Lock()
+		if q.entries == nil {
+			q.entries = map[string]*tenantSlot{}
+		}
+		slot := q.entries[name]
+		if slot == nil {
+			slot = &tenantSlot{held: make(chan struct{}, each)}
+			q.entries[name] = slot
+		}
+		if slot.waiting >= waiters {
+			q.mu.Unlock()
+			return nil, false
+		}
+		slot.waiting++
+		q.mu.Unlock()
+		defer func() {
+			q.mu.Lock()
+			slot.waiting--
+			q.mu.Unlock()
+		}()
+		// Own slot first: a tenant queuing behind itself holds nothing shared.
+		select {
+		case slot.held <- struct{}{}:
+		case <-timer.C:
+			return nil, false
+		case <-ctx.Done():
+			return nil, false
+		}
+		free = func() { <-slot.held }
 	}
 	select {
-	case s.queries <- struct{}{}:
-		return func() { <-s.queries; <-slot.held }, true
+	case shared <- struct{}{}:
+		return func() { <-shared; free() }, true
 	case <-timer.C:
 	case <-ctx.Done():
 	}
-	<-slot.held
+	free()
 	return nil, false
 }
 

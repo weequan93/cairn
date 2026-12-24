@@ -62,10 +62,18 @@ type application struct {
 	// adminCodeStep is the last sign-in code used, guarded by sessionMu.
 	adminCodeStep int64
 	limiters      quotas
-	writing       chan struct{}
-	smallWrites   chan struct{}
-	alertMu       sync.Mutex
-	alertClient   *http.Client
+	// visitors limits callers known only by address. Anyone can fill it, so it
+	// is kept apart from the limits on accounts and keys.
+	visitors    quotas
+	adminCodes  quotas
+	writing     chan struct{}
+	smallWrites chan struct{}
+	writeTurns  tenantSlots
+	smallTurns  tenantSlots
+	bodies      bodyBudget
+	alertMu     sync.Mutex
+	alertBusy   sync.Map // what the alert worker is still doing
+	alertClient *http.Client
 	// oidcTransport replaces the default connection to the identity provider.
 	oidcTransport http.RoundTripper
 	// publicAlertClient serves tenants other than the operator's own.
@@ -191,6 +199,39 @@ type quotas struct {
 	entries map[string]*quota
 }
 
+const maxQuotas = 8192
+
+// dropOldest makes room by forgetting the least recently used of a few entries.
+// Refusing instead would let whoever fills the table turn everyone else away.
+func (q *quotas) dropOldest() {
+	var oldest string
+	var last time.Time
+	seen := 0
+	for id, entry := range q.entries { // starts at a random place
+		if seen == 0 || entry.last.Before(last) {
+			oldest, last = id, entry.last
+		}
+		if seen++; seen == 16 {
+			break
+		}
+	}
+	delete(q.entries, oldest)
+}
+
+// visitor names the network a caller comes from. One IPv6 customer holds at
+// least a /64, so its addresses count as one.
+func visitor(remote string) string {
+	host := ipOf(remote)
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	if ip = ip.Unmap().WithZone(""); ip.Is6() {
+		return netip.PrefixFrom(ip, 64).Masked().String()
+	}
+	return ip.String()
+}
+
 func (q *quotas) check(id string, rpm int) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -200,15 +241,8 @@ func (q *quotas) check(id string, rpm int) error {
 	now := time.Now()
 	current := q.entries[id]
 	if current == nil || current.rpm != rpm {
-		if len(q.entries) >= 8192 {
-			for k, v := range q.entries {
-				if now.Sub(v.last) > 2*time.Minute {
-					delete(q.entries, k)
-				}
-			}
-			if len(q.entries) >= 8192 {
-				return limited()
-			}
+		if current == nil && len(q.entries) >= maxQuotas {
+			q.dropOldest()
 		}
 		current = &quota{l: rate.NewLimiter(rate.Limit(rpm)/60, min(500, rpm)), rpm: rpm}
 		q.entries[id] = current
@@ -335,7 +369,7 @@ func (a *application) cookie(r *http.Request, id string, maxAge int) *http.Cooki
 
 func (a *application) login(w http.ResponseWriter, r *http.Request) (any, error) {
 	ip := ipOf(r.RemoteAddr)
-	if err := a.limiters.check("login:"+ip, 12); err != nil {
+	if err := a.visitors.check("login:"+visitor(r.RemoteAddr), 12); err != nil {
 		return nil, err
 	}
 	var in struct {
@@ -353,7 +387,7 @@ func (a *application) login(w http.ResponseWriter, r *http.Request) (any, error)
 	now := time.Now()
 	if in.Username == "admin" && a.options.AdminTOTP != nil {
 		// Shared by all addresses: the password is known at this point.
-		if err := a.limiters.check("admin-code", 10); err != nil {
+		if err := a.adminCodes.check("admin", 10); err != nil {
 			return nil, err
 		}
 		if !a.adminCode(in.Code, now) {

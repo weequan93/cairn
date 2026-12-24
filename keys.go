@@ -22,6 +22,7 @@ type keySpec struct {
 	Rate      int        `json:"rate_limit"`
 	Expires   *time.Time `json:"expires_at,omitempty"`
 	TenantID  string     `json:"-"`
+	Creator   string     `json:"-"`
 }
 
 type apiKey struct {
@@ -38,6 +39,11 @@ type apiKey struct {
 	LastIP      string     `json:"last_ip"`
 	Uses        int64      `json:"uses24h"`
 	Status      string     `json:"status"`
+	// Who last saw the secret: the person who created or rotated the key.
+	// Empty for keys older than this record. Gone means no longer a member.
+	CreatedBy   string `json:"created_by,omitempty"`
+	CreatorMail string `json:"created_by_email,omitempty"`
+	CreatorGone bool   `json:"created_by_gone,omitempty"`
 }
 
 func timestamp(ms int64) *time.Time {
@@ -116,7 +122,9 @@ func (in *keySpec) validate() error {
 }
 
 const keyFields = `id,tenant_id,name,type,prefix,last4,services,since,since_days,rate_limit,created_at,expires_at,source_id,revoked_at,rotated_from,grace_until,last_used_at,last_ip,origins,
- COALESCE((SELECT SUM(calls) FROM key_usage WHERE key_id=api_keys.id AND minute>unixepoch()/60-1440),0)`
+ COALESCE((SELECT SUM(calls) FROM key_usage WHERE key_id=api_keys.id AND minute>unixepoch()/60-1440),0),
+ created_by,COALESCE((SELECT email FROM users WHERE subject=created_by),''),
+ created_by<>'' AND NOT EXISTS(SELECT 1 FROM tenant_memberships m WHERE m.tenant_id=api_keys.tenant_id AND m.subject=created_by)`
 
 type scanner interface{ Scan(...any) error }
 
@@ -124,7 +132,7 @@ func scanKey(row scanner) (apiKey, error) {
 	var k apiKey
 	var services, origins string
 	var since, created, expires, revoked, grace, used int64
-	if err := row.Scan(&k.ID, &k.TenantID, &k.Name, &k.Type, &k.Prefix, &k.Last4, &services, &since, &k.SinceDays, &k.Rate, &created, &expires, &k.SourceID, &revoked, &k.RotatedFrom, &grace, &used, &k.LastIP, &origins, &k.Uses); err != nil {
+	if err := row.Scan(&k.ID, &k.TenantID, &k.Name, &k.Type, &k.Prefix, &k.Last4, &services, &since, &k.SinceDays, &k.Rate, &created, &expires, &k.SourceID, &revoked, &k.RotatedFrom, &grace, &used, &k.LastIP, &origins, &k.Uses, &k.CreatedBy, &k.CreatorMail, &k.CreatorGone); err != nil {
 		return k, err
 	}
 	if err := json.Unmarshal([]byte(origins), &k.Origins); err != nil {
@@ -178,13 +186,13 @@ func issueKey(tx *sql.Tx, in keySpec, source, old string) (apiKey, string, error
 	if in.TenantID == "" {
 		in.TenantID = "tenant_default"
 	}
-	k := apiKey{keySpec: in, ID: newID("key"), TenantID: in.TenantID, Prefix: secret[:12], Last4: secret[len(secret)-4:], SourceID: source, RotatedFrom: old, Status: "active", Created: time.Now().UTC()}
+	k := apiKey{keySpec: in, ID: newID("key"), TenantID: in.TenantID, Prefix: secret[:12], Last4: secret[len(secret)-4:], SourceID: source, RotatedFrom: old, CreatedBy: in.Creator, Status: "active", Created: time.Now().UTC()}
 	services, err := json.Marshal(k.Services)
 	if err != nil {
 		return apiKey{}, "", err
 	}
-	_, err = tx.Exec(`INSERT INTO api_keys(id,tenant_id,name,type,prefix,last4,hash,services,since,since_days,rate_limit,created_at,expires_at,source_id,rotated_from,origins)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, k.ID, k.TenantID, k.Name, k.Type, k.Prefix, k.Last4, digest(secret), string(services), millis(k.Since), k.SinceDays, k.Rate, k.Created.UnixMilli(), millis(k.Expires), source, old, asText(append([]string{}, k.Origins...)))
+	_, err = tx.Exec(`INSERT INTO api_keys(id,tenant_id,name,type,prefix,last4,hash,services,since,since_days,rate_limit,created_at,expires_at,source_id,rotated_from,origins,created_by)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, k.ID, k.TenantID, k.Name, k.Type, k.Prefix, k.Last4, digest(secret), string(services), millis(k.Since), k.SinceDays, k.Rate, k.Created.UnixMilli(), millis(k.Expires), source, old, asText(append([]string{}, k.Origins...)), in.Creator)
 	return k, secret, err
 }
 
@@ -196,7 +204,7 @@ func (a *application) createKey(_ http.ResponseWriter, r *http.Request) (any, er
 	if err := allowKey(identity(r.Context()), in.Type); err != nil {
 		return nil, err
 	}
-	in.TenantID = identity(r.Context()).TenantID
+	in.TenantID, in.Creator = identity(r.Context()).TenantID, identity(r.Context()).ID
 	var out any
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
 		k, secret, err := issueKey(tx, in, "", "")
@@ -238,7 +246,7 @@ func (a *application) rotateKey(_ http.ResponseWriter, r *http.Request) (any, er
 		if k.Status != "active" {
 			return invalid("Only active keys can be rotated")
 		}
-		k.keySpec.TenantID = k.TenantID
+		k.keySpec.TenantID, k.keySpec.Creator = k.TenantID, identity(r.Context()).ID
 		replacement, secret, err := issueKey(tx, k.keySpec, k.SourceID, k.ID)
 		if err != nil {
 			return err

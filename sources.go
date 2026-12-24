@@ -74,7 +74,7 @@ func (a *application) createSource(_ http.ResponseWriter, r *http.Request) (any,
 	src := source{sourceSpec: in, ID: newID("src"), Created: time.Now().UTC(), Status: "silent", TokenStatus: "active"}
 	var token string
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
-		k, secret, err := issueKey(tx, keySpec{Name: src.Name + " write", Type: "write", Services: []string{in.Service}, Origins: origins, TenantID: identity(r.Context()).TenantID}, src.ID, "")
+		k, secret, err := issueKey(tx, keySpec{Name: src.Name + " write", Type: "write", Services: []string{in.Service}, Origins: origins, TenantID: identity(r.Context()).TenantID, Creator: identity(r.Context()).ID}, src.ID, "")
 		if err != nil {
 			return err
 		}
@@ -145,7 +145,7 @@ func (a *application) reissueSource(_ http.ResponseWriter, r *http.Request) (any
 		if old.Status != "revoked" && old.Status != "expired" {
 			return failure(409, "KEY_ACTIVE", "This source already has an active token", "Rotate the active token from Keys.")
 		}
-		old.Expires = nil
+		old.Expires, old.Creator = nil, identity(r.Context()).ID
 		newKey, secret, err := issueKey(tx, old.keySpec, id, old.ID)
 		if err != nil {
 			return err

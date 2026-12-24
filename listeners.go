@@ -64,13 +64,12 @@ func (g *otlpServer) Export(ctx context.Context, request plogotlp.ExportRequest)
 	if err != nil {
 		return resp, grpcFailure(err)
 	}
-	select {
-	case g.app.writing <- struct{}{}:
-		defer func() { <-g.app.writing }()
-	default:
+	release, ok := g.app.acquireWrite(ctx, p.TenantID, false)
+	if !ok {
 		g.app.stats.throttled.Add(1)
 		return resp, grpcFailure(limited())
 	}
+	defer release()
 	b, err := fromOTLP(request, time.Now().UTC())
 	if err != nil {
 		return resp, status.Error(codes.InvalidArgument, err.Error())

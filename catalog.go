@@ -493,6 +493,16 @@ CREATE TABLE IF NOT EXISTS console_sessions(hash TEXT PRIMARY KEY, subject TEXT 
 			return err
 		}
 	}
+	if _, err := db.Exec("ALTER TABLE api_keys ADD COLUMN created_by TEXT NOT NULL DEFAULT ''"); err == nil {
+		// The audit log says who made the keys that are already there.
+		if _, err := db.Exec(`UPDATE api_keys SET created_by=COALESCE((SELECT l.actor FROM audit_log l WHERE l.tenant_id=api_keys.tenant_id
+ AND (l.action='key_create' AND l.object=api_keys.id OR l.action='key_rotate' AND l.object=api_keys.rotated_from AND instr(l.detail,api_keys.id)>0)
+ ORDER BY l.id DESC LIMIT 1),'') WHERE revoked_at=0`); err != nil {
+			return err
+		}
+	} else if !strings.Contains(err.Error(), "duplicate column") {
+		return err
+	}
 	if err := createUsageMonths(db); err != nil {
 		return err
 	}

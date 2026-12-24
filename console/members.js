@@ -69,10 +69,26 @@ export async function mount(root) {
       const edit=$('[data-edit]',tr),remove=$('[data-remove]',tr);
       if(edit)edit.onclick=()=>editor(m);
       if(remove)remove.onclick=e=>task(e.currentTarget,null,async()=>{
-        if(!await confirmAction('移除成员？',`「${m.subject}」将无法再访问「${label()}」，当前登录立即结束。`,'移除成员'))return;
-        await api('members/'+encodeURIComponent(m.subject)+query(),'DELETE',{confirm:true});
-        toast('成员已移除');await load();
+        await removal(m);
       });
+    });
+  }
+
+  // Someone who has seen a query key can read logs with it after leaving.
+  async function removal(m){
+    const lists=await Promise.all(['ai_read','human_read'].map(type=>api('keys?limit=200&type='+type)));
+    const keys=lists.flatMap(l=>l.items).filter(k=>k.created_by===m.subject&&['active','grace'].includes(k.status));
+    const d=dialog({title:'移除成员？',desc:m.email||m.subject,body:`<form autocomplete="off">
+      <p class="muted">对方的登录立即结束，发出的邀请失效，不能再进入${other()?`「${esc(label())}」`:'本组织'}。</p>
+      ${keys.length?`<label class="check-row"><input type="checkbox" name="revoke" checked>同时吊销对方创建或轮换的 ${keys.length} 个查询密钥</label>
+       <p class="field__hint">${esc(keys.map(k=>k.name).join('、'))}。保留的密钥仍可读取日志；吊销后，正在使用它们的工具会停止工作。</p>`:''}
+      <p class="field__hint">写入密钥不受影响。</p>
+      ${alertBox}<div class="modal__foot"><button data-close type="button" class="btn btn--ghost">取消</button>
+      <button class="btn btn--danger" type="submit">移除成员</button></div></form>`});
+    onForm($('form',d),async data=>{
+      const {revoked_keys:n}=await api('members/'+encodeURIComponent(m.subject)+query(),'DELETE',{confirm:true,revoke_keys:Boolean(data.revoke)});
+      d.finish();toast(n?`成员已移除，吊销了 ${n} 个密钥`:'成员已移除');
+      await Promise.all([load(),loadInvitations()]);
     });
   }
 

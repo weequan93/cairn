@@ -44,7 +44,7 @@ func (a *application) oidcDiscovery() (oidcDiscovery, error) {
 }
 
 func (a *application) oidcStart(w http.ResponseWriter, r *http.Request) (any, error) {
-	if err := a.limiters.check("login:"+ipOf(r.RemoteAddr), 12); err != nil {
+	if err := a.visitors.check("login:"+visitor(r.RemoteAddr), 12); err != nil {
 		return nil, err
 	}
 	// Which tenant to sign in to, when the provider does not say.
@@ -180,7 +180,7 @@ func (a *application) oidcCallback(w http.ResponseWriter, r *http.Request) (any,
 // which explains a refusal from its code.
 func (a *application) oidcReturn(w http.ResponseWriter, r *http.Request) (any, error) {
 	target := "/console/"
-	err := a.limiters.check("login-return:"+ipOf(r.RemoteAddr), 24)
+	err := a.visitors.check("login-return:"+visitor(r.RemoteAddr), 24)
 	if err == nil {
 		_, err = a.oidcCallback(w, r)
 	}

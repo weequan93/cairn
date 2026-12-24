@@ -193,9 +193,9 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `POST /deletions/estimate`、`POST /deletions` | 预估后确认删除，详见下文 |
 | `GET /deletions`、`GET /deletions/{id}` | 查询请求及其处理进度 |
 | `GET /audit` | 支持 `type`、`actor`、`from`、`to`、`limit`、`cursor` 及 `format=csv` |
-| `GET /alerts`、`POST /alerts` | 按当前租户列出或创建指标告警。创建时可传 `webhook_url` 与 `webhook_secret`，密钥只写入服务端，不会出现在响应中。默认租户（运营方）可用 HTTPS 或本机 HTTP 地址；其他租户只能用公网 HTTPS，连接时还会校验解析出的地址，且不经过代理 |
+| `GET /alerts`、`POST /alerts` | 按当前租户列出或创建指标告警，每个组织最多 50 条。`metric` 为 `error_logs`（ERROR 和 FATAL 日志条数，按收到的分钟统计）、`ingest_events`、`ingest_bytes` 或 `query_calls`。列表只返回 Webhook 的主机名 `webhook_host`。创建时可传 `webhook_url` 与 `webhook_secret`，密钥只写入服务端，不会出现在响应中。默认租户（运营方）可用 HTTPS 或本机 HTTP 地址；其他租户只能用公网 HTTPS，连接时还会校验解析出的地址，且不经过代理 |
 | `PUT /alerts/{id}` | 更新规则名称、指标、窗口、阈值、恢复值、冷却、级别、`enabled` 和 Webhook。省略 Webhook 字段时保留原配置，传 `clear_webhook:true` 可显式清除地址和密钥。省略 `webhook_secret` 且地址不变时保留原密钥 |
-| `DELETE /alerts/{id}` | 提交 `{"confirm":true}` 删除当前租户的规则并写入审计 |
+| `DELETE /alerts/{id}` | 提交 `{"confirm":true}` 删除当前租户的规则及其告警记录，并写入审计 |
 | `GET /plan` | 本组织的套餐、订阅状态、当前生效限额和本月用量。`managed` 为 `false` 表示由运营方直接管理 |
 | `POST /billing/checkout` | 仅所有者。提交 `{"plan":"team","interval":"monthly"}`，返回 Stripe 付款页 `url`。已有订阅时返回 409 `ALREADY_SUBSCRIBED` |
 | `POST /billing/portal` | 仅所有者。返回 Stripe 客户门户 `url`，用于变更套餐、付款方式和取消 |
@@ -212,8 +212,8 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `GET /invitations`、`POST /invitations`、`DELETE /invitations/{id}` | 管理员和所有者按邮箱邀请,只有所有者能邀请所有者。创建时返回只显示一次的链接路径,7 天有效。`email` 字段表示邮件结果:空(未配置发信)、`sent`、`limited`、`failed` |
 | `POST /invitations/accept` | 提交 `{"token"}`。登录账号的已验证邮箱必须与受邀邮箱一致 |
 | `GET /login/oidc`、`GET /login/oidc/callback` | 单点登录。`provider` 参数须是配置的 `providers` 之一;`tenant` 参数指定组织，身份提供方的 `tenant_id` 声明优先；两者都没有时使用账号唯一的成员关系。回调完成后跳转到 `/console/`，失败时带 `sso_error` 代码。名为 `admin`、`viewer` 的账号不接受 |
-| `GET /members`、`PUT /members/{subject}`、`DELETE /members/{subject}` | 管理员和所有者管理本组织成员,只有所有者能增删改所有者。`subject` 是身份提供方的 `sub`。平台管理员可用 `?tenant=` 查看其他组织,并为没有所有者的组织指定第一位所有者。开启注册的实例不能用 `PUT` 直接加入新成员（`409 INVITE_REQUIRED`），只能修改已有成员的角色 |
-| `GET /alerts/events`、`POST /alerts/{id}/evaluate` | 查看当前租户的 firing、resolved、ok 事件，或手动评估一条启用规则。Webhook 使用 HMAC-SHA256 签名并在失败时重试，服务端不跟随重定向 |
+| `GET /members`、`PUT /members/{subject}`、`DELETE /members/{subject}` | 管理员和所有者管理本组织成员,只有所有者能增删改所有者。`subject` 是身份提供方的 `sub`。平台管理员可用 `?tenant=` 查看其他组织,并为没有所有者的组织指定第一位所有者。开启注册的实例不能用 `PUT` 直接加入新成员（`409 INVITE_REQUIRED`），只能修改已有成员的角色。移除成员时提交 `{"confirm":true,"revoke_keys":true}` 会同时吊销其创建或轮换的查询密钥；不吊销时，`remaining_keys` 返回仍然有效的数量。对方发出的邀请一并失效 |
+| `GET /alerts/events`、`POST /alerts/{id}/evaluate` | 查看当前租户的 firing、resolved、ok 事件，或手动评估一条启用规则。只在告警开始、过了冷却时间仍在告警、以及结束时产生事件；套餐不含告警时规则保留但不运行。通知内容包含 `rule_name`、`metric`、`state`、`value` 和 `occurred_at`。Webhook 使用 HMAC-SHA256 签名并在失败时重试，服务端不跟随重定向 |
 
 `type` 可用 `write`、`human_read` 或 `ai_read`。`services` 为空表示所有服务。只读密钥可指定固定起始时刻 `since` 或滚动天数 `since_days`，可设 `expires_at` 到期。浏览器专用写入令牌必须限定一个服务、1 到 10 个精确 `origins`，每分钟不超过 120 次。删除资源时提交 `{"confirm":true}`。
 
@@ -248,7 +248,7 @@ JSON 错误包含 `code`、`message` 和 `hint`。MCP 工具错误在 `isError` 
 - **401 或 403**　核对凭据类型、服务范围、来源和登录状态；控制台写请求还要检查 CSRF。
 - **409**　刷新对象、重新预估影响或更换冲突的名称。
 - **413**　拆小批次，对单条超大事件在上游拆分或明确处理。
-- **429 或 503**　按 `Retry-After` 或退避策略重试瞬时错误，保持事件 ID 和幂等键稳定。
+- **429 或 503**　每个组织正在接收的请求正文合计最多 16 MiB，处理名额也按组织分配，超出时返回 `BUSY`。按 `Retry-After` 或退避策略重试瞬时错误，保持事件 ID 和幂等键稳定。
 - **504**　减小扫描范围再查。
 ### 账单导出
 
