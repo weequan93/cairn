@@ -87,17 +87,12 @@ func (s *store) run(ctx context.Context, caller string, input any) (data any, is
 	if actor.ID == "" && (caller == "mcp" || caller == "http") {
 		return nil, &problem{"UNAUTHORIZED", "Missing request identity", "Check the Bearer token"}
 	}
-	if actor.TenantID != "" {
-		defer s.lockConfiguredQuota(actor.TenantID, true)()
-	}
-	if actor.TenantID != "" {
-		if quotaErr := s.checkQueryQuota(actor.TenantID); quotaErr != nil {
-			var apiErr *apiError
-			if errors.As(quotaErr, &apiErr) {
-				return nil, &apiErr.body
-			}
-			return nil, internalError
+	if err := s.countQuery(actor.TenantID, caller); err != nil {
+		var refused *apiError
+		if errors.As(err, &refused) {
+			return nil, &refused.body
 		}
+		return nil, internalError
 	}
 	s.pins.RLock()
 	defer s.pins.RUnlock()
@@ -120,11 +115,6 @@ func (s *store) run(ctx context.Context, caller string, input any) (data any, is
 		if err != nil {
 			data = nil
 			issue = internalError
-		}
-		if actor.TenantID != "" {
-			if usageErr := s.recordUsage(actor.TenantID, "query_calls", 1, caller); usageErr != nil && issue == nil {
-				issue = internalError
-			}
 		}
 	}()
 	var q plan

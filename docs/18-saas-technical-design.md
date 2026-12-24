@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 1 | 租户隔离 | 已完成 |
 | 2 | 权限、账号与组织 | Cairn 侧已完成;Cognito 尚未开通和联调 |
-| 3 | 套餐、Stripe、运营后台 | 套餐与支付已实现,尚未对接真实 Stripe;运营后台未做 |
+| 3 | 套餐、Stripe、运营后台 | 套餐、支付和运营后台已实现;尚未对接真实 Stripe |
 | 4 | AWS 部署、备份恢复演练、监控 | 未开始 |
 
 建设顺序:阶段 1 收尾 → 权限 → 登录与注册 → 套餐与支付 → 部署。每一步单独提交、单独通过测试。
@@ -86,6 +86,7 @@ org_close                             ✓
 - `plans`(代码内常量,`plans.go`):写入字节、查询次数、最长留存、成员数、是否含告警。
 - `subscriptions(tenant_id, plan, status, stripe_customer_id, stripe_subscription_id, period_end, past_due_since, cancelling, keep_days, keep_until)`。只有注册创建的组织有记录,有记录才按套餐限制。
 - `stripe_events(id, type, received_at)` 用于去重。
+- `usage_months(tenant_id, month, metric, quantity, last_at)`:由 `usage_events` 上的触发器累加,额度检查、套餐页、账单和运营页都读它,不再汇总全部明细。
 - 限额在检查时由套餐实时计算,不回写 `tenant_quotas`,因此欠费、到期等随时间变化的状态不需要定时任务。限制项:写入字节、查询次数、留存天数、成员数、告警。
 - 额度周期:所有组织按 UTC 自然月。按订阅周期计量留作后续。
 - 留存缩短(降级、取消、长期欠费)后,原天数再保留 7 天。
@@ -100,7 +101,12 @@ org_close                             ✓
 
 处理事件:`checkout.session.completed`、`customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`、`invoice.paid`、`invoice.payment_failed`。状态以回调内容重新向 Stripe 查询为准,不依赖事件到达顺序。
 
-价格 ID 在配置文件 `stripe.prices` 中。已知缺口:降级前只有门户自身的确认,Cairn 在降级生效后提示留存宽限;欠费提醒邮件依赖 Stripe。
+价格 ID 在配置文件 `stripe.prices` 中。已知缺口:降级前只有门户自身的确认,Cairn 在降级生效后提示留存宽限;欠费提醒由 Cairn 发送。
+
+### 提醒与暂停
+
+- 提醒(`notices.go`):`notices(tenant_id, kind, period, created_at, mailed_at)` 记录每种提醒,`period` 为月份加额度或扣款失败时间,因此同一原因只发一封邮件。写入被拒时直接记录"已用完",因为超限的整批不计入用量,单看合计判断不出。
+- 暂停(`suspension.go`):`subscriptions.uncollected_id` 记录已停止收款的订阅,与组织状态不一致时每分钟对账一次,Stripe 故障不妨碍暂停。
 
 密钥通过 `CAIRN_STRIPE_SECRET_KEY`、`CAIRN_STRIPE_WEBHOOK_SECRET`(或 `_FILE`)提供,不写入配置文件和日志。先全部在测试模式开发。
 
@@ -108,7 +114,7 @@ org_close                             ✓
 
 ## 组织注销
 
-已实现(`closure.go`,测试 `closure_test.go`):组织状态 `active → closing → closed`,记录在 `closures` 表。注销立即停用并撤销邀请,订阅设为到期不续;7 天后立即取消订阅、让文件退役、由现有回收流程删除本地文件和归档对象,全部删完后清目录记录并写完成记录。任一步失败下一分钟重试;开始删除后不能撤销。
+已实现(`closure.go`,测试 `closure_test.go`):组织状态 `active → closing → closed`,记录在 `closures` 表。注销立即停用并撤销邀请,订阅设为到期不续(撤销时恢复续费,但注销前用户已自行取消的订阅保持取消);7 天后立即取消订阅、让文件退役、由现有回收流程删除本地文件和归档对象,全部删完后清目录记录并写完成记录。任一步失败下一分钟重试;开始删除后不能撤销。
 
 缺口:备份和对象旧版本靠部署配置在 30 天内过期;注销前已打开的 Stripe 付款页若之后付款,会扣一次款,订阅在清除时取消;完成记录只在控制台显示,不发邮件。
 
@@ -118,7 +124,7 @@ org_close                             ✓
 
 | 组件 | 做法 |
 | --- | --- |
-| 计算 | 一台 EC2,容器运行 Cairn;前面用 ALB 终止 TLS |
+| 计算 | 一台 EC2,容器运行 Cairn;前面用 ALB 终止 TLS,`trusted_proxies` 填 ALB 子网 |
 | 本地数据 | 独立 EBS 卷;另一块卷放 WAL 副本;定时快照 |
 | 归档 | S3 桶:禁止公开访问、默认加密、只允许该实例访问 |
 | 凭证 | 归档用实例角色临时凭证(`CAIRN_S3_CREDENTIALS=role`,已实现,尚未在真实 AWS 上验证) |

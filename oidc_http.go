@@ -164,7 +164,7 @@ func (a *application) oidcCallback(w http.ResponseWriter, r *http.Request) (any,
 	// only create or join one.
 	var role string
 	if tenant != "" || a.signup() == "" {
-		if role, err = a.oidcMembershipRole(tenant, claims.Subject); err != nil {
+		if role, err = a.consoleRole(tenant, claims.Subject); err != nil {
 			return nil, err
 		}
 	}
@@ -207,7 +207,8 @@ func (a *application) oidcTenant(subject, claim, hint string) (string, error) {
 	if hint != "" {
 		return hint, nil
 	}
-	rows, err := a.catalog.Query("SELECT m.tenant_id FROM tenant_memberships m JOIN tenants t ON t.id=m.tenant_id AND t.status='active' WHERE m.subject=? ORDER BY m.created_at DESC,m.tenant_id LIMIT 2", subject)
+	rows, err := a.catalog.Query(`SELECT m.tenant_id,t.status='active' FROM tenant_memberships m JOIN tenants t ON t.id=m.tenant_id AND t.status IN ('active','suspended')
+ WHERE m.subject=? ORDER BY t.status='active' DESC,m.created_at DESC,m.tenant_id LIMIT 2`, subject)
 	if err != nil {
 		return "", err
 	}
@@ -215,10 +216,14 @@ func (a *application) oidcTenant(subject, claim, hint string) (string, error) {
 	found := []string{}
 	for rows.Next() {
 		var id string
-		if err := rows.Scan(&id); err != nil {
+		var active bool
+		if err := rows.Scan(&id, &active); err != nil {
 			return "", err
 		}
-		found = append(found, id)
+		// A suspended organisation is only entered when there is no other.
+		if active || len(found) == 0 {
+			found = append(found, id)
+		}
 	}
 	switch {
 	case len(found) == 0:

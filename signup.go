@@ -181,7 +181,7 @@ func (a *application) switchOrganisation(w http.ResponseWriter, r *http.Request)
 		return nil, err
 	}
 	tenant := r.PathValue("id")
-	role, err := a.oidcMembershipRole(tenant, p.ID)
+	role, err := a.consoleRole(tenant, p.ID)
 	if err != nil {
 		return nil, err
 	}

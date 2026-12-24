@@ -41,6 +41,7 @@ type configuration struct {
 	SyslogTCP      int             `json:"syslog_tcp"`
 	SyslogTLS      int             `json:"syslog_tls"`
 	SyslogPeers    []string        `json:"syslog_peers"`
+	Proxies        []string        `json:"trusted_proxies"`
 	Archive        archiveConfig   `json:"storage"`
 	Output         string          `json:"-"`
 	Selection      string          `json:"-"`
@@ -137,6 +138,9 @@ func parseConfig(command string, args []string) (configuration, error) {
 	if peers := env("SYSLOG_PEERS", ""); peers != "" {
 		cfg.SyslogPeers = strings.Split(peers, ",")
 	}
+	if proxies := env("TRUSTED_PROXIES", ""); proxies != "" {
+		cfg.Proxies = strings.Split(proxies, ",")
+	}
 	flags := configFlags(command, &cfg)
 	if err := flags.Parse(args); err != nil {
 		return cfg, err
@@ -145,6 +149,9 @@ func parseConfig(command string, args []string) (configuration, error) {
 		return cfg, fmt.Errorf("unexpected argument %q", flags.Arg(0))
 	}
 	if err := cfg.Assistant.validate(); err != nil {
+		return cfg, err
+	}
+	if _, err := parseProxies(cfg.Proxies); err != nil {
 		return cfg, err
 	}
 	if cfg.LateMinutes < 1 || cfg.LateMinutes > 525600 {
@@ -305,12 +312,7 @@ func localPassword(dir string) (string, string, error) {
 	data, err := os.ReadFile(file)
 	if os.IsNotExist(err) {
 		data = []byte(randomText(24) + "\n")
-		f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-		if err != nil {
-			return "", "", err
-		}
-		_, err = f.Write(data)
-		if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+		if err := writeSecret(file, data); err != nil {
 			return "", "", err
 		}
 	} else if err != nil {
@@ -331,6 +333,11 @@ func (c configuration) accounts() (appOptions, string, error) {
 		}
 		*to = v
 	}
+	proxies, err := parseProxies(c.Proxies)
+	if err != nil {
+		return opts, "", err
+	}
+	opts.Proxies = proxies
 	opts.Stripe = c.Stripe
 	for name, to := range map[string]*string{"STRIPE_SECRET_KEY": &opts.Stripe.SecretKey, "STRIPE_WEBHOOK_SECRET": &opts.Stripe.WebhookSecret} {
 		v, err := secret(name)
@@ -358,6 +365,21 @@ func (c configuration) accounts() (appOptions, string, error) {
 		}
 		opts.AdminPassword, path, err = localPassword(c.Data)
 		if err != nil {
+			return opts, "", err
+		}
+	}
+	code, err := secret("ADMIN_TOTP_SECRET")
+	if err != nil {
+		return opts, "", err
+	}
+	// Customers reach the sign-in page, so the operator needs a second factor.
+	if code == "" && (c.OIDC.Signup == "invite" || c.OIDC.Signup == "open") {
+		if code, opts.AdminTOTPFile, err = localTOTP(c.Data); err != nil {
+			return opts, "", err
+		}
+	}
+	if code != "" {
+		if opts.AdminTOTP, err = decodeTOTP(code); err != nil {
 			return opts, "", err
 		}
 	}

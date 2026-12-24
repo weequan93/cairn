@@ -39,17 +39,19 @@ func (s *store) checkQueryQuota(tenant string) error {
 	if err != nil || q.QueriesMonthly == 0 {
 		return err
 	}
-	month := time.Now().UTC().Format("2006-01")
-	var used int64
-	if err := s.catalog.QueryRow(`SELECT COALESCE(SUM(quantity),0) FROM usage_events WHERE tenant_id=? AND metric='query_calls' AND strftime('%Y-%m',occurred_at/1000,'unixepoch')=?`, tenant, month).Scan(&used); err != nil {
+	month := usageMonth(time.Now())
+	total, err := s.monthUsage(tenant, month)
+	if err != nil {
 		return err
 	}
+	used := total["query_calls"]
 	if q.QueriesMonthly > 0 && used >= q.QueriesMonthly*q.QueriesSoftPercent/100 {
 		if err := s.recordQuotaSoftAlert(tenant, "queries", used, q.QueriesMonthly, month); err != nil {
 			return err
 		}
 	}
 	if used >= q.QueriesMonthly {
+		s.noteLimitReached(tenant, "queries", q.QueriesMonthly)
 		return failure(429, "QUOTA_QUERIES", "Monthly query quota exceeded", "Increase the tenant quota or retry next month.")
 	}
 	return nil
@@ -67,12 +69,15 @@ func (s *store) checkQuota(tenant string, events, bytes int64) error {
 	if err != nil {
 		return err
 	}
-	month := time.Now().UTC().Format("2006-01")
-	var usedEvents, usedBytes int64
-	err = s.catalog.QueryRow(`SELECT COALESCE(SUM(CASE WHEN metric='ingest_events' THEN quantity ELSE 0 END),0), COALESCE(SUM(CASE WHEN metric='ingest_bytes' THEN quantity ELSE 0 END),0) FROM usage_events WHERE tenant_id=? AND strftime('%Y-%m',occurred_at/1000,'unixepoch')=?`, tenant, month).Scan(&usedEvents, &usedBytes)
+	if q.EventsMonthly == 0 && q.BytesMonthly == 0 {
+		return nil
+	}
+	month := usageMonth(time.Now())
+	total, err := s.monthUsage(tenant, month)
 	if err != nil {
 		return err
 	}
+	usedEvents, usedBytes := total["ingest_events"], total["ingest_bytes"]
 	if q.EventsMonthly > 0 && usedEvents+events >= q.EventsMonthly*q.EventsSoftPercent/100 {
 		if err := s.recordQuotaSoftAlert(tenant, "events", usedEvents+events, q.EventsMonthly, month); err != nil {
 			return err
@@ -84,9 +89,11 @@ func (s *store) checkQuota(tenant string, events, bytes int64) error {
 		}
 	}
 	if q.EventsMonthly > 0 && usedEvents+events > q.EventsMonthly {
+		s.noteLimitReached(tenant, "events", q.EventsMonthly)
 		return failure(429, "QUOTA_EVENTS", "Monthly event quota exceeded", "Increase the tenant quota or retry next month.")
 	}
 	if q.BytesMonthly > 0 && usedBytes+bytes > q.BytesMonthly {
+		s.noteLimitReached(tenant, "bytes", q.BytesMonthly)
 		return failure(429, "QUOTA_BYTES", "Monthly ingest byte quota exceeded", "Increase the tenant quota or retry next month.")
 	}
 	return nil

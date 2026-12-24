@@ -17,6 +17,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,6 +44,9 @@ type appOptions struct {
 	OIDC                            oidcConfig
 	Stripe                          stripeConfig
 	Mail                            mailConfig
+	Proxies                         []netip.Prefix
+	AdminTOTP                       []byte // needed besides the admin password when set
+	AdminTOTPFile                   string
 }
 
 type application struct {
@@ -50,16 +54,18 @@ type application struct {
 	inference      chan struct{}
 	confirmKey     []byte
 	*store
-	options     appOptions
-	passwords   map[string]string
-	bootstrap   map[string]principal
-	sessionMu   sync.Mutex
-	sessions    map[string]*session
-	limiters    quotas
-	writing     chan struct{}
-	smallWrites chan struct{}
-	alertMu     sync.Mutex
-	alertClient *http.Client
+	options   appOptions
+	passwords map[string]string
+	bootstrap map[string]principal
+	sessionMu sync.Mutex
+	sessions  map[string]*session
+	// adminCodeStep is the last sign-in code used, guarded by sessionMu.
+	adminCodeStep int64
+	limiters      quotas
+	writing       chan struct{}
+	smallWrites   chan struct{}
+	alertMu       sync.Mutex
+	alertClient   *http.Client
 	// oidcTransport replaces the default connection to the identity provider.
 	oidcTransport http.RoundTripper
 	// publicAlertClient serves tenants other than the operator's own.
@@ -68,6 +74,7 @@ type application struct {
 	stripeBase      string
 	stripeTransport http.RoundTripper
 	billingMu       sync.Mutex // applies payment events one at a time
+	collectionMu    sync.Mutex // changes payment collection one at a time
 }
 
 func newApplication(s *store, o appOptions) *application {
@@ -314,7 +321,11 @@ func (a *application) sessionInfo(p principal) map[string]any {
 	if err != nil {
 		slog.Warn("account email not read", "error", err)
 	}
-	return map[string]any{"role": p.Type, "tenant_id": tenant, "email": email, "csrf": p.CSRF, "project": a.options.Project, "environment": a.options.Environment, "public_url": a.options.PublicURL, "local_model": a.options.Assistant.Model != "", "platform_admin": p.PlatformAdmin, "can": append([]capability{}, p.capabilities()...)}
+	status, err := a.organisationStatus(tenant)
+	if err != nil {
+		slog.Warn("organisation status not read", "error", err)
+	}
+	return map[string]any{"organisation_status": status, "role": p.Type, "tenant_id": tenant, "email": email, "csrf": p.CSRF, "project": a.options.Project, "environment": a.options.Environment, "public_url": a.options.PublicURL, "local_model": a.options.Assistant.Model != "", "platform_admin": p.PlatformAdmin, "can": append([]capability{}, p.capabilities()...)}
 }
 func (a *application) cookie(r *http.Request, id string, maxAge int) *http.Cookie {
 	return &http.Cookie{Name: sessionCookie, Value: id, Path: "/api/v1/", HttpOnly: true, Secure: a.options.SecureCookies || r.TLS != nil, SameSite: http.SameSiteLaxMode, MaxAge: maxAge}
@@ -328,6 +339,7 @@ func (a *application) login(w http.ResponseWriter, r *http.Request) (any, error)
 	var in struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
+		Code     string `json:"code"`
 	}
 	if err := bodyJSON(r, &in); err != nil {
 		return nil, err
@@ -336,8 +348,21 @@ func (a *application) login(w http.ResponseWriter, r *http.Request) (any, error)
 	if !ok || subtle.ConstantTimeCompare([]byte(want), []byte(digest(in.Password))) != 1 {
 		return nil, failure(401, "INVALID_LOGIN", "Incorrect username or password", "Check your local account settings.")
 	}
-	sid := randomText(32)
 	now := time.Now()
+	if in.Username == "admin" && a.options.AdminTOTP != nil {
+		// Shared by all addresses: the password is known at this point.
+		if err := a.limiters.check("admin-code", 10); err != nil {
+			return nil, err
+		}
+		if !a.adminCode(in.Code, now) {
+			slog.Warn("administrator password accepted but sign-in code refused", "ip", ip)
+			if err := logAction(a.catalog, principal{ID: "admin", TenantID: "tenant_default", IP: ip}, "login_code_refused", "admin", "Correct password, wrong or missing code"); err != nil {
+				return nil, err
+			}
+			return nil, failure(401, "INVALID_LOGIN", "Incorrect username or password", "Check your local account settings.")
+		}
+	}
+	sid := randomText(32)
 	p := principal{ID: in.Username, Type: in.Username, TenantID: "tenant_default", CSRF: randomText(32), IP: ip, PlatformAdmin: in.Username == "admin"}
 	if err := logAction(a.catalog, p, "login", p.ID, "Signed in"); err != nil {
 		return nil, err
@@ -423,7 +448,8 @@ func (a *application) checkSession(r *http.Request, need capability) (principal,
 	p := principal{ID: cmp.Or(sess.subject, sess.role), Type: sess.role, TenantID: tenant, IP: ipOf(r.RemoteAddr), CSRF: sess.csrf, PlatformAdmin: sess.platform}
 	// Signing out or moving elsewhere must work when the organisation is suspended.
 	if need != capAccount {
-		if err := a.requireActiveTenant(p); err != nil {
+		// So must taking the data out and closing it.
+		if err := a.requireActiveTenant(p); err != nil && !(need == capOrgClose && isSuspended(err)) {
 			return principal{}, err
 		}
 	}

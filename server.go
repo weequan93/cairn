@@ -80,7 +80,7 @@ func (a *application) routes() http.Handler {
 	mux.Handle("/mcp", a.authorize("ai_read", http.MaxBytesHandler(s.mcpHandler(), 64<<10)))
 	a.controls(mux)
 	consoleRoutes(mux)
-	return a.observeHTTP(a.protect(mux, ingest))
+	return a.behindProxies(a.observeHTTP(a.protect(mux, ingest)))
 }
 
 func readBatch(w http.ResponseWriter, r *http.Request) ([]byte, error) {

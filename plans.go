@@ -156,12 +156,11 @@ func (a *application) planInfo(_ http.ResponseWriter, r *http.Request) (any, err
 		return out, nil
 	}
 	now := time.Now()
-	month := now.UTC().Format("2006-01")
-	var bytes, queries, members int64
-	if err := a.catalog.QueryRow(`SELECT COALESCE(SUM(CASE WHEN metric='ingest_bytes' THEN quantity ELSE 0 END),0), COALESCE(SUM(CASE WHEN metric='query_calls' THEN quantity ELSE 0 END),0)
- FROM usage_events WHERE tenant_id=? AND strftime('%Y-%m',occurred_at/1000,'unixepoch')=?`, tenant, month).Scan(&bytes, &queries); err != nil {
+	total, err := a.monthUsage(tenant, usageMonth(now))
+	if err != nil {
 		return nil, err
 	}
+	var members int64
 	if err := a.catalog.QueryRow("SELECT count(*) FROM tenant_memberships WHERE tenant_id=?", tenant).Scan(&members); err != nil {
 		return nil, err
 	}
@@ -174,6 +173,6 @@ func (a *application) planInfo(_ http.ResponseWriter, r *http.Request) (any, err
 	out["past_due_since"] = timestamp(s.PastDueSince)
 	out["writes_paused"] = s.writesPaused(now)
 	out["retention_days"] = s.retentionDays(now)
-	out["used"] = map[string]int64{"bytes": bytes, "queries": queries, "members": members}
+	out["used"] = map[string]int64{"bytes": total["ingest_bytes"], "queries": total["query_calls"], "members": members}
 	return out, nil
 }

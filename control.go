@@ -11,7 +11,7 @@ func (a *application) controls(mux *http.ServeMux) {
 	a.api(mux, "GET /api/v1/login/oidc", capRead, a.oidcStart)
 	a.api(mux, "GET /api/v1/login/oidc/callback", capRead, a.oidcReturn)
 	a.api(mux, "GET /api/v1/login/options", capRead, func(http.ResponseWriter, *http.Request) (any, error) {
-		return map[string]any{"sso": a.options.OIDC.Issuer != "", "providers": append([]string{}, a.options.OIDC.Providers...), "signup": a.signup()}, nil
+		return map[string]any{"sso": a.options.OIDC.Issuer != "", "providers": append([]string{}, a.options.OIDC.Providers...), "signup": a.signup(), "admin_code": a.options.AdminTOTP != nil}, nil
 	})
 	a.api(mux, "POST /api/v1/logout", capAccount, a.logout)
 	a.api(mux, "GET /api/v1/session", capAccount, func(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -25,6 +25,7 @@ func (a *application) controls(mux *http.ServeMux) {
 	a.api(mux, "POST /api/v1/invitations", capMembers, a.createInvitation)
 	a.api(mux, "DELETE /api/v1/invitations/{id}", capMembers, a.revokeInvitation)
 	a.api(mux, "GET /api/v1/plan", capUsageRead, a.planInfo)
+	a.api(mux, "GET /api/v1/notices", capUsageRead, a.currentNotices)
 	a.api(mux, "POST /api/v1/billing/checkout", capBilling, a.checkout)
 	a.api(mux, "POST /api/v1/billing/portal", capBilling, a.billingPortal)
 	mux.HandleFunc("POST /api/v1/billing/stripe", a.stripeWebhook)
@@ -53,6 +54,9 @@ func (a *application) controls(mux *http.ServeMux) {
 	a.api(mux, "GET /api/v1/members", capMembers, a.members)
 	a.api(mux, "PUT /api/v1/members/{subject}", capMembers, a.addMember)
 	a.api(mux, "DELETE /api/v1/members/{subject}", capMembers, a.removeMember)
+	a.api(mux, "GET /api/v1/platform/organizations", capRead, platformOnly(a.platformOrganisations))
+	a.api(mux, "GET /api/v1/platform/health", capRead, platformOnly(a.platformHealth))
+	a.api(mux, "GET /api/v1/platform/audit", capRead, platformOnly(a.platformAudit))
 	a.api(mux, "GET /api/v1/tenants", capMembers, a.tenants)
 	a.api(mux, "POST /api/v1/tenants", capMembers, a.createTenant)
 	a.api(mux, "PUT /api/v1/tenants/{id}", capMembers, a.updateTenant)

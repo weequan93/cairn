@@ -1,5 +1,6 @@
 import { $, $$, api, ico, esc, stamp, pageHead, empty, table, busy, toast, session, dialog, confirmAction,
   onForm, alertBox, task, options, info, loadError, roleName, can, copyText } from './ui.js';
+import { closeOrganisation } from './onboarding.js';
 
 const roles=[
   ['owner','所有者 — 全部权限，含所有者和账单'],
@@ -132,15 +133,7 @@ export async function mount(root) {
   if(closable)$('#close-org').onclick=e=>task(e.currentTarget,null,async()=>{
     const {items}=await api('organizations');
     const name=items.find(o=>o.current)?.name||'';
-    const d=dialog({title:'注销组织？',desc:'组织：'+name,body:`<form autocomplete="off">
-      <p class="muted">所有成员立即退出，写入密钥和查询密钥立即失效，订阅不再续费。7 天内可以撤销；之后日志、设置和成员会被删除，无法找回。</p>
-      <label class="field">输入组织名称确认<input class="input" name="confirm" required autocapitalize="none"></label>
-      ${alertBox}<div class="modal__foot"><button data-close type="button" class="btn btn--ghost">取消</button>
-      <button class="btn btn--danger" type="submit">注销组织</button></div></form>`});
-    onForm($('form',d),async data=>{
-      await api('organization/close','POST',{confirm:data.confirm});
-      location.replace('/console/');
-    });
+    closeOrganisation(name);
   });
   if(platform){
     $('#tenant').onchange=e=>{tenant=e.target.value;drawTenants();$('#members').innerHTML=busy();load();loadInvitations();};

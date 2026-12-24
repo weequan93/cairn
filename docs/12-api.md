@@ -137,7 +137,7 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 
 ## 控制台会话
 
-控制接口前缀为 `/api/v1`。`POST /login` 提交 `{"username":"admin","password":"本地配置的密码"}`。保留 `HttpOnly` 的 `cairn_session` Cookie，响应中的 `csrf` 用作 `X-Cairn-CSRF` 请求头。除登录外，非 GET 请求要带该头，包含检索、预览和登出。携带正文时使用 `application/json`。会话在闲置 30 分钟或总计 12 小时后到期，重启会清除全部会话。
+控制接口前缀为 `/api/v1`。`POST /login` 提交 `{"username":"admin","password":"本地配置的密码"}`，启用二次验证时 `admin` 还要提交 `code`。保留 `HttpOnly` 的 `cairn_session` Cookie，响应中的 `csrf` 用作 `X-Cairn-CSRF` 请求头。除登录外，非 GET 请求要带该头，包含检索、预览和登出。携带正文时使用 `application/json`。会话在闲置 30 分钟或总计 12 小时后到期，重启会清除全部会话。
 
 | 方法和路径 | 作用 |
 | --- | --- |
@@ -201,9 +201,10 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `POST /billing/portal` | 仅所有者。返回 Stripe 客户门户 `url`，用于变更套餐、付款方式和取消 |
 | `POST /billing/stripe` | Stripe 回调，免登录，校验 `Stripe-Signature`，同一事件只处理一次 |
 | `GET /organization/export` | 仅所有者。以 NDJSON 下载本组织全部可见日志，每分钟最多 2 次。下载中断时连接直接断开 |
-| `POST /organization/close` | 仅所有者。提交 `{"confirm":"<组织名称>"}`，立即停用组织，7 天后删除数据 |
+| `GET /notices` | 操作员及以上。当前的用量和扣款提醒：`kind` 为 `bytes`、`events`、`queries` 加 `_near` 或 `_full`，以及 `payment_failed`、`payment_writes_paused`、`payment_lapsed` |
+| `POST /organization/close` | 仅所有者。组织被暂停时也可用，导出同样。提交 `{"confirm":"<组织名称>"}`，立即停用组织，7 天后删除数据 |
 | `POST /organizations/{id}/restore` | 该组织的所有者在删除开始前撤销注销 |
-| `GET /login/options` | 免登录。返回是否启用单点登录、可选的 `providers` 和注册方式 `signup` |
+| `GET /login/options` | 免登录。返回是否启用单点登录、可选的 `providers` 、注册方式 `signup`，以及 `admin` 是否需要动态验证码 `admin_code` |
 | `GET /organizations`、`POST /organizations` | 任何已登录账号。列出自己的组织;`signup` 为 `open` 时可创建组织(每个账号最多拥有 3 个),并切换到新组织 |
 | `POST /organizations/{id}/session` | 切换到自己所属的另一个组织,返回新会话 |
 | `GET /invitations`、`POST /invitations`、`DELETE /invitations/{id}` | 管理员和所有者按邮箱邀请,只有所有者能邀请所有者。创建时返回只显示一次的链接路径,7 天有效。`email` 字段表示邮件结果:空(未配置发信)、`sent`、`limited`、`failed` |
@@ -251,7 +252,7 @@ JSON 错误包含 `code`、`message` 和 `hint`。MCP 工具错误在 `isError` 
 
 平台管理员可以使用 `GET /api/v1/billing?month=YYYY-MM` 获取 JSON 账单，也可以使用 `GET /api/v1/billing/export?month=YYYY-MM` 下载 CSV。两种响应默认针对当前会话租户,可用 `?tenant=` 指定其他租户,按其不可变用量事件，按该月的租户价格版本计算金额。CSV 含有 `tenant_id`、月份、指标、数量、单价和金额列，并附带 `TOTAL` 行。
 
-`/storage`、`/storage/test`、`PUT /storage/price`、`PUT /quota` 、`GET /billing`、`GET /billing/export` 和 `PUT /billing/prices` 仅限平台管理员。平台管理员可在配额、账单和账单单价请求上加 `?tenant=<租户 ID>` 指定目标组织。对其他组织,平台管理员只能查看成员列表,并在该组织没有所有者时指定第一位所有者。
+`/storage`、`/storage/test`、`PUT /storage/price`、`PUT /quota` 、`GET /billing`、`GET /billing/export`、`PUT /billing/prices`、`GET /platform/organizations`、`GET /platform/health` 和 `GET /platform/audit` 仅限平台管理员。平台管理员可在配额、账单和账单单价请求上加 `?tenant=<租户 ID>` 指定目标组织。对其他组织,平台管理员只能查看成员列表,并在该组织没有所有者时指定第一位所有者。
 
 按套餐管理的组织，超出套餐范围的操作返回 `402` 和 `PLAN_REQUIRED`（成员席位、告警、留存天数）；付款逾期超过 7 天时写入返回 `402` 和 `PAYMENT_OVERDUE`。这类组织的配额由套餐决定，`PUT /quota` 返回 `409` 和 `PLAN_MANAGED`。
 

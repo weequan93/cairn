@@ -40,6 +40,8 @@ docker compose up --build
 
 将服务开放给其他机器前，配置 TLS 或在受控网络内由反向代理终止 TLS。只开放确实需要的入口。对外配置 `public_url` 时使用实际访问的 HTTPS 源地址，代理需保留原始 Host 并转发 `/console/`、`/api/v1/` 及所用协议的根路径。服务采用根路径部署。代理和负载均衡器需要允许相应请求体大小及流式 HTTP。不要把调试环境中的明文参数带到公网。
 
+服务前面有反向代理或负载均衡器时，必须设置 `trusted_proxies`，填写代理所在的网段，例如 ALB 所在子网 `["10.0.1.0/24","10.0.2.0/24"]`。不设置时，所有访客都显示为代理的地址，会共用同一份登录限速，审计和密钥使用记录里的来源地址也不准确。Cairn 只在连接来自这些网段时读取 `X-Forwarded-For`，并从右往左跳过受信任的地址，访客自己写入的内容不会被采用。代理要追加而不是照搬这个头，ALB 默认就是追加。应用端口只对代理开放。
+
 ## 配置与凭证
 
 优先级从高到低为命令行、环境变量、JSON 文件、内置默认值。`-config` 或 `CAIRN_CONFIG` 选择配置文件，路径相对于工作目录。拼错字段或填写未知字段会导致启动失败。参考 `deploy/config.example.json`，不在 JSON 文件中填写密码、写入密钥或对象存储凭证。
@@ -56,6 +58,7 @@ docker compose up --build
 | `grpc_port` | `CAIRN_GRPC_PORT` | OTLP/gRPC，默认 0 关闭 |
 | `syslog_udp`、`syslog_tcp`、`syslog_tls` | `CAIRN_SYSLOG_UDP`、`CAIRN_SYSLOG_TCP`、`CAIRN_SYSLOG_TLS` | 独立端口，默认都关闭。TLS 端口需要证书 |
 | `syslog_peers` | `CAIRN_SYSLOG_PEERS` | 允许的 CIDR 数组。环境变量使用逗号分隔，非回环监听时必填 |
+| `trusted_proxies` | `CAIRN_TRUSTED_PROXIES` | 前置代理的 CIDR 数组，环境变量用逗号分隔。只采信这些网段转发的来源地址，HTTP 和 OTLP/gRPC 都适用 |
 | `late_minutes` | `CAIRN_LATE_MINUTES` | 迟到阈值，默认 60 分钟。迟到写入和历史回填共用一个受限名额 |
 | `storage.hot_minutes`、`storage.cache_mb` | `CAIRN_HOT_MINUTES`、`CAIRN_CACHE_MB` | 远端归档后保留的热窗口和额外冷缓存，默认 15 分钟和 256 MiB |
 | `assistant.model`、`assistant.endpoint` | `CAIRN_LOCAL_MODEL`、`CAIRN_LOCAL_ENDPOINT` | 可选的本机 Ollama 模型和回环地址 |
@@ -67,11 +70,12 @@ docker compose up --build
 | 变量 | 用途 |
 | --- | --- |
 | `CAIRN_ADMIN_PASSWORD` | 本地管理员。非回环地址必填 |
+| `CAIRN_ADMIN_TOTP_SECRET` | `admin` 登录用的动态验证码密钥，base32，至少 16 字节。见「运营账号的二次验证」 |
 | `CAIRN_VIEWER_PASSWORD` | 设置后开启 `viewer` 账号，可查全部服务和原文 |
 | `CAIRN_WRITE_TOKEN`、`CAIRN_READ_TOKEN` | 可选的全局引导令牌，分别只写和 AI 只读，实例重启时加载 |
 | `CAIRN_SYSLOG_TOKEN` | Syslog 接收端代表设备使用的服务端写入令牌。未设置时尝试全局写入令牌 |
 | `CAIRN_METRICS_TOKEN` | 设置后 `/metrics` 要求匹配的 Bearer 令牌。未设置时只有回环监听可访问；前面有反向代理时务必设置 |
-| `CAIRN_MAIL_PASSWORD` | 发信服务的 SMTP 密码，见「邀请邮件」 |
+| `CAIRN_MAIL_PASSWORD` | 发信服务的 SMTP 密码，见「邀请邮件」。同一配置也用来发用量和扣款提醒 |
 | `CAIRN_STRIPE_SECRET_KEY`、`CAIRN_STRIPE_WEBHOOK_SECRET` | 在线支付的接口密钥和回调签名密钥，见「套餐与支付」 |
 | `CAIRN_S3_ACCESS_KEY`、`CAIRN_S3_SECRET_KEY`、`CAIRN_S3_SESSION_TOKEN` | 对象存储访问密钥、秘密和可选的临时会话令牌 |
 | `CAIRN_S3_CREDENTIALS` | 设为 `role` 时使用 AWS 实例角色的临时凭证，不再设置访问密钥 |
@@ -106,6 +110,17 @@ docker compose up --build
 
 `open` 会让互联网上的任何人在本实例建组织并写入日志。开放前先确认容量、监控和账单都已就绪。
 
+### 运营账号的二次验证
+
+`signup` 为 `invite` 或 `open` 时，`admin` 登录除密码外还要 6 位动态验证码。
+
+- 未设置 `CAIRN_ADMIN_TOTP_SECRET` 时，首次启动在数据目录生成 `admin.totp`（权限 `0600`），启动日志的 `admin_totp_file` 给出路径。第一行是密钥，手动填进验证器应用即可；第二行是 `otpauth://` 地址，可转成二维码。不要用在线网站转换。
+- 不开放注册的实例默认只用密码，设置该变量后同样要求验证码。
+- 每个验证码只能用一次。服务器时间须准确，允许前后偏差 30 秒。
+- 密码正确而验证码错误时写入审计 `login_code_refused`。出现陌生的这类记录时应立即更换密码。
+- 丢失验证器时，从 `admin.totp` 重新添加；要更换密钥，删除该文件后重启。此文件不在备份中。
+- 配置了 `providers` 时，公开登录页不显示本地账号表单。运营方从 `/console/?operator` 进入。`viewer` 账号不要求验证码，公开服务不建议启用。
+
 ### 邀请邮件
 
 配置 `mail` 段后，邀请成员时 Cairn 通过 SMTP 把链接发给对方；不配置则由邀请人自己转发。链接用 `public_url` 拼接，必须同时设置。
@@ -134,6 +149,10 @@ docker compose up --build
 - 邮件没发出时邀请仍然有效，界面提示改用链接。「已发出」指邮件服务已接收，不代表送达。
 - 每个账号 24 小时内最多发 50 封邀请。组织名称像网址时不写进邮件。
 
+### 用量和扣款提醒
+
+用量达到额度的 80%、额度用完、扣款失败、逾期停写和逾期降级时，控制台各页顶部显示提醒（操作员及以上可见）。配置 `mail` 后还会给组织的每位所有者发一封邮件：每个额度每月各一次，每次扣款失败的每个阶段各一次。约每 5 分钟检查一次；发送失败会重试，24 小时后放弃。手工管理的组织按自己设置的额度和提醒比例执行。
+
 ### 同一邮箱只建一个账号
 
 成员关系按账号的 `subject` 记录。用 Google 登录过的人改用 Apple 或邮件验证码，需要落到同一个账号上，否则看不到原来的组织。`deploy/cognito/pre_signup.py` 是为此写的 Cognito 注册前触发器，接多种登录方式时必须启用。
@@ -149,6 +168,8 @@ docker compose up --build
 ## 套餐与支付
 
 通过注册创建的组织按套餐管理：写入量、查询次数、留存天数、成员数和是否含告警都由套餐决定。运营方手工创建的组织不受套餐影响，继续使用自己的配额和留存设置。不配置支付时，注册的组织停留在 Free。
+
+查询次数包括控制台检索和翻页、打开日志详情、`/v1/query` 与 MCP 调用，每次计一次，失败的也计入。达到上限后这些查询返回 `QUOTA_QUERIES`，次月 1 日（UTC）恢复。各月合计保存在 `usage_months` 表，随每条用量记录同步更新；升级后首次启动会从 `usage_events` 汇总一次，明细不删除。
 
 在 Stripe 建 Team 和 Business 两个产品及其按月、按年价格，然后在配置文件中填写价格 ID，并设置 `public_url`：
 
@@ -171,7 +192,7 @@ docker compose up --build
 在 Stripe 后台还要完成两项：
 
 1. 添加回调端点 `https://logs.example.com/api/v1/billing/stripe`，订阅事件 `checkout.session.completed`、`customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`、`invoice.paid`、`invoice.payment_failed`。
-2. 开启客户门户，允许更换付款方式、在上述价格间切换和取消订阅。降级和取消设为当前周期结束时生效。扣款失败的提醒邮件也在 Stripe 设置。
+2. 开启客户门户，允许更换付款方式、在上述价格间切换和取消订阅。降级和取消设为当前周期结束时生效。Cairn 会自行发送扣款失败提醒，不需要重复收到时在 Stripe 关闭对应邮件。
 
 扣款失败 7 天后暂停写入，读取照常；30 天后按 Free 限制处理。套餐缩小导致留存变短时，旧数据再保留 7 天才删除。
 
@@ -347,6 +368,10 @@ make upgrade-test OLD_BINARY=/path/to/cairn-0.2.2
 停机后用旧二进制对现有项目执行 `backup` 和 `verify`。单独保存旧程序、配置和密码文件。0.2.1 至 0.2.3 首次打开旧目录时会按顺序执行 SQLite 目录迁移，最终启用租户隔离所需的 traffic、parser traffic、key usage 复合键、账单价格版本以及租户内 source/parser 名称唯一性。已有来源按 UTC 处理无时区的时间，解析规则的接收统计从升级后开始。旧文件的 `record_ref` 由所属分段派生，重写后保留其值。启动后检查就绪状态、旧日志查询、原文、令牌和新写入。回滚时使用旧程序与升级前同一时点的备份，另行处理升级期间收到的写入。旧程序不能直接打开升级后的目录。
 
 ## 运行监控
+
+运营账号 `admin` 在控制台有「平台运营」页：实例健康（磁盘、WAL 积压、归档、告警投递失败、逾期未完成的删除）、各组织的套餐与用量、暂停与恢复、手工管理组织的额度，以及运营账号的审计记录。页面不读取任何日志内容。通过注册创建的组织额度随套餐，不能在此修改。页面只在打开时查询，不会主动通知；需要告警时抓取下面的指标。
+
+暂停组织后，写入、检索和全部密钥立即停用，数据保留。成员仍能登录，但只看到暂停说明；所有者可以导出日志或注销组织。撤销注销后组织仍是暂停状态。有付费订阅时，Cairn 让 Stripe 停止收款（`pause_collection`，期间的账单作废），恢复后继续收款；Stripe 没有响应时每分钟重试。已付的费用不会自动退还，需要时在 Stripe 处理。
 
 `/healthz` 表示进程可响应。`/readyz` 探测 SQLite、目录写入并在归档模式检查桶可达性。它无法替代完整的对象校验。`/metrics` 提供 Prometheus 文本指标。自身日志输出到标准输出，请把 Cairn 的日志从采集目标中排除。
 

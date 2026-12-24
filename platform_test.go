@@ -1,0 +1,43 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestOperatorSeesOrganisationsButNoLogs(t *testing.T) {
+	i := newPayingInstance(t)
+	i.fill(i.owner, "zebra-secret-marker")
+	admin := &webClient{t: t, h: i.h}
+	admin.login("admin")
+
+	items := admin.request("GET", "platform/organizations", nil)["items"].([]any)
+	found := map[string]map[string]any{}
+	for _, item := range items {
+		o := item.(map[string]any)
+		found[o["name"].(string)] = o
+	}
+	acme := found["Acme"]
+	if acme == nil || found["Default"] == nil {
+		t.Fatal("organisations are missing", found)
+	}
+	if acme["owners"] != "kim@example.test" || acme["plan"] != "Free" || acme["files"].(float64) < 1 || acme["stored_bytes"].(float64) == 0 || acme["month_events"].(float64) == 0 {
+		t.Fatal(acme)
+	}
+
+	health := admin.request("GET", "platform/health", nil)
+	if health["writer_lease_ok"] != true || health["accepted"].(float64) == 0 {
+		t.Fatal(health)
+	}
+
+	admin.request("PUT", "tenants/"+acme["id"].(string), map[string]string{"status": "suspended"})
+	for _, path := range []string{"platform/organizations", "platform/health", "platform/audit"} {
+		if body := admin.call("GET", path, nil, 200).Body.String(); strings.Contains(body, "zebra-secret-marker") {
+			t.Fatal(path, "exposes log content")
+		}
+	}
+	audit := admin.call("GET", "platform/audit", nil, 200).Body.String()
+	if !strings.Contains(audit, "tenant_status_update") || strings.Contains(audit, "kim-sub") {
+		t.Fatal("the platform audit must hold the operator's actions only", audit)
+	}
+}

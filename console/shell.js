@@ -1,5 +1,5 @@
-import { $, $$, api, session, can, esc, ico, dialog, copyText, roleName, task, onForm, alertBox, busy, loadError, options, toast } from './ui.js';
-import { onboarding } from './onboarding.js';
+import { $, $$, api, session, can, esc, ico, dialog, copyText, roleName, info, task, onForm, alertBox, busy, loadError, options, toast } from './ui.js';
+import { onboarding, suspended } from './onboarding.js';
 
 const root=$('#root');
 const requestedPage=location.pathname.split('/').pop().replace(/\.html$/,'') || 'index';
@@ -7,7 +7,7 @@ const requestedPage=location.pathname.split('/').pop().replace(/\.html$/,'') || 
 const navigation=[
   ['index','layers','概览','read'],['sources','database','数据源','ingest_config'],['logs','search','日志','read'],
   ['keys','lock','密钥','ingest_config'],['parsers','filter','解析规则','ingest_config'],['storage','box','存储与留存','usage_read'],
-  ['plan','bolt','套餐','usage_read'],['members','lock','成员','members'],['compliance','shield','合规与审计','data_policy']
+  ['plan','bolt','套餐','usage_read'],['members','lock','成员','members'],['compliance','shield','合规与审计','data_policy'],['platform','shield','平台运营','platform']
 ];
 const brand=`<a class="brand" href="/console/" aria-label="Cairn 控制台">
   <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="20" width="26" height="9" rx="4.5" fill="currentColor" opacity=".9"/><rect x="7" y="11.5" width="18" height="7" rx="3.5" fill="currentColor" opacity=".6"/><rect x="11.5" y="4" width="9" height="6" rx="3" fill="var(--accent)"/></svg>
@@ -36,12 +36,13 @@ function login(){
     <div class="login-card panel">
      <div class="login-intro">
       <span class="login-symbol">${ico('lock')}</span>
-      <h1>登录控制台</h1><p id="login-hint">使用此 Cairn 实例的本地账号。</p>
+      <h1>登录控制台</h1><p id="login-hint">正在读取登录方式…</p>
      </div>
      <p class="error-note" role="alert" id="sso-error" ${failed?'':'hidden'}>${failed?esc(ssoErrors[failed]||'单点登录没有完成，请重试。'):''}</p>
-     <form class="flow" id="login">
+     <form class="flow" id="login" hidden>
       <label class="field">账号<input class="input" name="username" autocomplete="username" required value="admin" autocapitalize="none"></label>
       <label class="field">密码<input class="input" type="password" name="password" autocomplete="current-password" required placeholder="输入密码"></label>
+      <label class="field" id="login-code" hidden>动态验证码<input class="input" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" placeholder="验证器应用中的 6 位数字"></label>
       ${alertBox}
       <button class="btn btn--primary" type="submit">登录 ${ico('arrow')}</button>
      </form>
@@ -51,8 +52,8 @@ function login(){
       <button class="btn btn--secondary" type="submit">使用单点登录</button>
      </form>
      <div class="flow" id="providers" hidden></div>
-     <details class="login-help"><summary>首次登录</summary>
-      <p>本机首次启动时，管理员密码保存在数据目录的 <code>admin.password</code> 文件中。若部署时已指定密码，请使用部署者提供的密码。</p>
+     <details class="login-help" id="first-login" hidden><summary>首次登录</summary>
+      <p>本机首次启动时，管理员密码保存在数据目录的 <code>admin.password</code> 文件中。若部署时已指定密码，请使用部署者提供的密码。需要动态验证码时，密钥在同一目录的 <code>admin.totp</code> 中，或由部署者提供。</p>
      </details>
     </div>
     <div class="instance mono">${ico('database')}${esc(location.host)}</div>
@@ -67,14 +68,23 @@ function login(){
     const {authorization_url}=await api('login/oidc?tenant='+encodeURIComponent(data.tenant.trim()));
     location.assign(authorization_url);
   });
+  const local=hint=>{
+    $('#login').hidden=$('#first-login').hidden=false;
+    $('#login-hint').textContent=hint;
+    $('[name=password]').focus({preventScroll:true});
+  };
   api('login/options').then(choices=>{
-    if(!choices.sso||!$('#sso'))return;
+    if(!$('#sso'))return;
+    $('#login-code').hidden=!choices.admin_code;
+    if(!choices.sso){local('使用此 Cairn 实例的本地账号。');return;}
+    // Customers never see the operator's form; it has its own address.
+    if(choices.providers.length&&new URLSearchParams(location.search).has('operator')){local('运营账号登录。');return;}
     if(!choices.providers.length){
+      local('');
       $('#sso').hidden=false;
       $('#login-hint').textContent='使用本地账号，或组织的单点登录。';
       return;
     }
-    // With a button per provider, the instance's own accounts move out of the way.
     const names={Google:'使用 Google 登录',SignInWithApple:'使用 Apple 登录',COGNITO:'使用邮箱验证码登录'};
     const box=$('#providers');
     box.hidden=false;
@@ -84,13 +94,7 @@ function login(){
       location.assign(authorization_url);
     }));
     $('#login-hint').textContent=choices.signup==='open'?'登录或注册。':'使用受邀邮箱登录。';
-    const local=document.createElement('details');
-    local.className='login-help';
-    local.innerHTML='<summary>运维账号登录</summary>';
-    box.after(local);
-    local.append($('#login'));
-  }).catch(()=>{}); // the local form still works without it
-  $('[name=password]').focus({preventScroll:true});
+  }).catch(()=>{if($('#login'))local('使用此 Cairn 实例的本地账号。');}); // the local form still works without it
 }
 
 function help(){
@@ -105,8 +109,31 @@ function help(){
   $('.secret-box button',d).onclick=e=>copyText(origin+'/mcp',e.currentTarget);
 }
 
+const noticeText={
+  payment_failed:'订阅扣款失败。逾期 7 天会暂停写入新日志。',
+  payment_writes_paused:'扣款逾期超过 7 天，新日志已暂停写入。',
+  payment_lapsed:'扣款逾期超过 30 天，现在按免费套餐的限额执行。',
+  bytes_full:'本月写入量已用完，新日志会被拒绝。',events_full:'本月写入条数已用完，新日志会被拒绝。',queries_full:'本月查询次数已用完，检索和 AI 查询会被拒绝。',
+  bytes_near:'本月写入量即将用完。用完后新日志会被拒绝。',events_near:'本月写入条数即将用完。用完后新日志会被拒绝。',queries_near:'本月查询次数即将用完。用完后不能再检索。'
+};
+// What will stop, or has stopped, working. A nearing limit can be hidden until
+// the browser is closed; anything already stopped cannot.
+function showNotices(page){
+  const key=n=>'cairn.notice.'+session.tenant_id+'.'+n.kind;
+  api('notices').then(({items})=>{
+    const box=$('#notices');
+    const shown=items.filter(n=>noticeText[n.kind]&&!sessionStorage.getItem(key(n))&&!(page==='plan'&&n.kind.startsWith('payment')));
+    if(!box||!shown.length)return;
+    box.innerHTML=shown.map((n,i)=>info(`<span>${noticeText[n.kind]}${n.kind.endsWith('_near')?`已使用 ${n.percent}%。`:''}</span>
+      ${page==='plan'?'':'<a href="/console/plan.html">查看套餐</a>'}
+      ${n.kind.endsWith('_near')?`<button type="button" class="btn btn--link btn--sm" data-hide="${i}">暂不提醒</button>`:''}`,true)).join('');
+    $$('[data-hide]',box).forEach(b=>b.onclick=()=>{sessionStorage.setItem(key(shown[b.dataset.hide]),'1');b.closest('.callout').remove();});
+  }).catch(()=>{}); // the pages themselves still report a refusal
+}
+
 async function shell(){
-  const pages=navigation.filter(([,,,need])=>can(need));
+  // Running the instance is not a role inside any organisation.
+  const pages=navigation.filter(([,,,need])=>need==='platform'?session.platform_admin:can(need));
   const active=pages.find(([id])=>id===requestedPage)||pages[0];
   const page=active[0];
   if(page!==requestedPage)history.replaceState(null,'','/console/');
@@ -128,6 +155,7 @@ async function shell(){
      <span class="project-pill"><span class="dot"></span><strong>${esc(session.project)}</strong><span class="badge">${esc(session.environment)}</span></span>
      <span class="spacer"></span><select class="select" id="organisation" aria-label="切换组织" hidden></select>${theme}<button class="icon-btn" id="help" aria-label="使用帮助">${ico('info')}</button>
     </header>
+    <div id="notices" class="app__notices" aria-live="polite"></div>
     <main id="main" class="app__content">${busy()}</main>
    </div>
   </div>`;
@@ -163,6 +191,7 @@ async function shell(){
       location.replace('/console/');
     });
   }).catch(()=>{}); // switching is a convenience; the page works without it
+  if(can('usage_read'))showNotices(page);
   $('#logout').onclick=e=>task(e.currentTarget,null,async()=>{
     const out=await api('logout','POST',{});
     location.assign(out.redirect||'/console/');
@@ -204,7 +233,8 @@ async function boot(){
   try{
     Object.assign(session,await api('session'));
     await join();
-    if(session.role)await shell();else await onboarding(root,brand,theme);
+    if(session.role&&session.organisation_status==='suspended'&&!session.platform_admin)await suspended(root,brand,theme);
+    else if(session.role)await shell();else await onboarding(root,brand,theme);
   }
   catch(err){if(err.status===401)login();else loadError(root,err,boot);}
 }

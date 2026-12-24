@@ -46,10 +46,10 @@ func (a *application) billingLines(r *http.Request, tenant string) ([]billingLin
 	if !monthPattern.MatchString(month) {
 		return nil, "", 0, invalid("Use YYYY-MM for the billing month")
 	}
-	rows, err := a.catalog.Query(`SELECT u.metric,SUM(u.quantity),COALESCE(p.unit_price,0)
-FROM usage_events u LEFT JOIN billing_price_versions p ON p.id=(SELECT v.id FROM billing_price_versions v
+	rows, err := a.catalog.Query(`SELECT u.metric,u.quantity,COALESCE(p.unit_price,0)
+FROM usage_months u LEFT JOIN billing_price_versions p ON p.id=(SELECT v.id FROM billing_price_versions v
  WHERE v.tenant_id=u.tenant_id AND v.month=? AND v.metric=u.metric ORDER BY v.created_at DESC,v.id DESC LIMIT 1)
-WHERE u.tenant_id=? AND strftime('%Y-%m',u.occurred_at/1000,'unixepoch')=? GROUP BY u.metric,p.unit_price ORDER BY u.metric`, month, tenant, month)
+WHERE u.tenant_id=? AND u.month=? ORDER BY u.metric`, month, tenant, month)
 	if err != nil {
 		return nil, "", 0, err
 	}

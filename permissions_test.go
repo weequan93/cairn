@@ -41,7 +41,7 @@ var endpointRoles = map[string]string{
 	"GET organizations":   "viewer", "POST organizations": "viewer",
 	"POST organizations/{id}/session": "viewer", "POST organizations/{id}/restore": "viewer", "POST invitations/accept": "viewer",
 	"GET organization/export": "owner", "POST organization/close": "owner",
-	"GET plan": "operator", "POST billing/checkout": "owner", "POST billing/portal": "owner",
+	"GET plan": "operator", "GET notices": "operator", "POST billing/checkout": "owner", "POST billing/portal": "owner",
 	"GET invitations": "admin", "POST invitations": "admin", "DELETE invitations/{id}": "admin", "POST logs/search": "viewer", "GET logs/{id}": "viewer",
 	"GET logs/{id}/payload": "viewer", "GET traces/{id}": "viewer", "POST logout": "viewer",
 
@@ -66,6 +66,7 @@ var endpointRoles = map[string]string{
 	"PUT quota": "platform", "GET billing": "platform", "GET billing/export": "platform",
 	"PUT billing/prices": "platform", "GET storage": "platform", "POST storage/test": "platform",
 	"PUT storage/price": "platform", "POST tenants": "platform", "PUT tenants/{id}": "platform",
+	"GET platform/organizations": "platform", "GET platform/health": "platform", "GET platform/audit": "platform",
 }
 
 // Every role tries every endpoint, so an endpoint cannot be added without

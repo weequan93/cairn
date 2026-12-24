@@ -16,7 +16,7 @@ from urllib.request import Request, urlopen
 PLATFORMS = ("darwin-arm64", "linux-arm64", "linux-amd64")
 VERSION = "0.2.3"
 SOURCE_ASSETS = (f"cairn-{VERSION}-source.tar.gz", f"cairn-{VERSION}-verification.md")
-FORBIDDEN_PARTS = (".git", ".aws", ".env", "admin.password", "secret", "token")
+FORBIDDEN_PARTS = (".git", ".aws", ".env", "admin.password", "admin.totp", "secret", "token")
 FORBIDDEN_SUFFIXES = (".pem", ".key", ".p12", ".pfx")
 
 

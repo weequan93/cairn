@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"log/slog"
 	"net/http"
 	"time"
 )
@@ -11,6 +12,8 @@ type tenantRecord struct {
 	Name      string    `json:"name"`
 	Status    string    `json:"status"`
 	CreatedAt time.Time `json:"created_at"`
+	// Stripe has not been told yet; it is tried again every minute.
+	BillingPending bool `json:"billing_pending,omitempty"`
 }
 
 func (a *application) tenants(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -94,6 +97,11 @@ func (a *application) updateTenant(_ http.ResponseWriter, r *http.Request) (any,
 	})
 	if err != nil {
 		return nil, err
+	}
+	// The status must change even while the payment service is down.
+	if err := a.syncCollection(); err != nil {
+		slog.Error("payment collection not yet changed in Stripe", "error", err)
+		out.BillingPending = true
 	}
 	return out, nil
 }

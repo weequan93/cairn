@@ -165,6 +165,9 @@ func (s *store) serve(parent context.Context, c configuration) error {
 	if adminFile != "" {
 		info = append(info, "admin_password_file", adminFile)
 	}
+	if options.AdminTOTPFile != "" {
+		info = append(info, "admin_totp_file", options.AdminTOTPFile)
+	}
 	slog.Info("cairn listening", info...)
 	workerDone := make(chan struct{})
 	go func() { defer close(workerDone); s.worker(ctx) }()

@@ -3,6 +3,8 @@ html.menu-open, html:has(dialog[open]) { overflow: hidden; }
 :where(.app,dialog) { overflow-wrap: anywhere; }
 .app__main, .dialog-content, .app__content, .modal__panel, .flow, .field, .two-fields, .parser-grid, .log-toolbar, .kv { min-width: 0; }
 .app__content { gap: var(--space-6); }
+.app__notices { display: grid; gap: var(--space-3); padding: var(--space-4) var(--gutter) 0; max-width: 80rem; width: 100%; margin-inline: auto; }
+.app__notices:empty { display: none; }
 .app__side-foot { border-style: solid; }
 .app__side-foot .btn { justify-content: space-between; padding-inline: 0; }
 .app__side-foot .btn:hover { background: transparent; color: var(--accent-text); }

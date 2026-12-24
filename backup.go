@@ -162,7 +162,7 @@ func restoreCatalog(ctx context.Context, dir string, b archive) error {
 	if pending > 0 {
 		return errUploadsPending
 	}
-	for _, table := range []string{"tenant_memberships", "tenant_quotas", "billing_prices", "billing_price_versions", "segments", "files", "traffic", "parser_traffic", "sources", "api_keys", "key_usage", "parsers", "parser_versions", "deletions", "deletion_files", "audit_log", "usage_events", "alert_rules", "alert_events", "alert_deliveries", "closures"} {
+	for _, table := range []string{"tenant_memberships", "tenant_quotas", "billing_prices", "billing_price_versions", "segments", "files", "traffic", "parser_traffic", "sources", "api_keys", "key_usage", "parsers", "parser_versions", "deletions", "deletion_files", "audit_log", "usage_events", "usage_months", "alert_rules", "alert_events", "alert_deliveries", "closures", "notices"} {
 		var orphaned int
 		query := fmt.Sprintf("SELECT count(*) FROM %s x LEFT JOIN tenants t ON t.id=x.tenant_id WHERE x.tenant_id='' OR t.id IS NULL", table)
 		if err = db.QueryRowContext(ctx, query).Scan(&orphaned); err != nil {

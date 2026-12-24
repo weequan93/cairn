@@ -1,0 +1,232 @@
+package main
+
+import (
+	"database/sql"
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+)
+
+// The operator's view across organisations: what each uses and pays for, and
+// whether the instance is healthy. It reads accounts and counters only, never
+// log content.
+
+type platformOrganisation struct {
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	Status     string     `json:"status"`
+	CreatedAt  time.Time  `json:"created_at"`
+	PurgeAfter *time.Time `json:"purge_after,omitempty"`
+
+	Owners  string `json:"owners"`
+	Members int    `json:"members"`
+
+	// Plan is empty for organisations the operator manages by hand.
+	Plan         string `json:"plan"`
+	Subscription string `json:"subscription_status"`
+	PastDue      bool   `json:"past_due"`
+	WritesPaused bool   `json:"writes_paused"`
+
+	Quota       tenantQuota `json:"quota"`
+	MonthBytes  int64       `json:"month_bytes"`
+	MonthEvents int64       `json:"month_events"`
+	MonthQuery  int64       `json:"month_queries"`
+	LastIngest  *time.Time  `json:"last_ingest,omitempty"`
+	Files       int         `json:"files"`
+	StoredBytes int64       `json:"stored_bytes"`
+}
+
+// each runs a query and hands every row to scan.
+func (a *application) each(scan func(*sql.Rows) error, query string, args ...any) error {
+	rows, err := a.catalog.Query(query, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if err := scan(rows); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+func (a *application) platformOrganisations(_ http.ResponseWriter, _ *http.Request) (any, error) {
+	items := []*platformOrganisation{}
+	byID := map[string]*platformOrganisation{}
+	err := a.each(func(rows *sql.Rows) error {
+		var o platformOrganisation
+		var created, purge, completed int64
+		if err := rows.Scan(&o.ID, &o.Name, &o.Status, &created, &purge, &completed); err != nil {
+			return err
+		}
+		o.CreatedAt = time.UnixMilli(created).UTC()
+		if completed == 0 {
+			o.PurgeAfter = timestamp(purge)
+		}
+		items = append(items, &o)
+		byID[o.ID] = &o
+		return nil
+	}, `SELECT t.id,t.name,t.status,t.created_at,COALESCE(c.purge_after,0),COALESCE(c.completed_at,0)
+ FROM tenants t LEFT JOIN closures c ON c.tenant_id=t.id ORDER BY t.created_at,t.id`)
+	if err != nil {
+		return nil, err
+	}
+	err = a.each(func(rows *sql.Rows) error {
+		var id, owners string
+		var members int
+		if err := rows.Scan(&id, &members, &owners); err != nil {
+			return err
+		}
+		if o := byID[id]; o != nil {
+			o.Members, o.Owners = members, owners
+		}
+		return nil
+	}, `SELECT m.tenant_id,count(*),COALESCE(group_concat(CASE WHEN m.role='owner' THEN COALESCE(NULLIF(u.email,''),m.subject) END,', '),'')
+ FROM tenant_memberships m LEFT JOIN users u ON u.subject=m.subject GROUP BY m.tenant_id`)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	err = a.each(func(rows *sql.Rows) error {
+		var id string
+		var bytes, events, queries, last int64
+		if err := rows.Scan(&id, &bytes, &events, &queries, &last); err != nil {
+			return err
+		}
+		if o := byID[id]; o != nil {
+			o.MonthBytes, o.MonthEvents, o.MonthQuery, o.LastIngest = bytes, events, queries, timestamp(last)
+		}
+		return nil
+	}, `SELECT tenant_id,
+ COALESCE(SUM(CASE WHEN metric='ingest_bytes' AND month=?1 THEN quantity END),0),
+ COALESCE(SUM(CASE WHEN metric='ingest_events' AND month=?1 THEN quantity END),0),
+ COALESCE(SUM(CASE WHEN metric='query_calls' AND month=?1 THEN quantity END),0),
+ COALESCE(MAX(CASE WHEN metric='ingest_events' THEN last_at END),0)
+ FROM usage_months GROUP BY tenant_id`, usageMonth(now))
+	if err != nil {
+		return nil, err
+	}
+	for _, o := range items {
+		if o.Quota, err = a.quotaFor(o.ID); errors.Is(err, sql.ErrNoRows) {
+			o.Quota = tenantQuota{TenantID: o.ID}
+		} else if err != nil {
+			return nil, err
+		}
+		s, planned, err := loadSubscription(a.catalog, o.ID)
+		if err != nil {
+			return nil, err
+		}
+		if planned {
+			o.Plan, o.Subscription = s.effective(now).Name, s.Status
+			o.PastDue, o.WritesPaused = s.overdue(now) > 0, s.writesPaused(now)
+		}
+	}
+	a.mu.RLock()
+	for _, p := range a.files {
+		if o := byID[tenantOrDefault(p.Tenant)]; o != nil {
+			o.Files++
+			o.StoredBytes += p.Bytes
+			for _, b := range p.Blobs {
+				o.StoredBytes += b.Bytes
+			}
+		}
+	}
+	a.mu.RUnlock()
+	return map[string]any{"items": items}, nil
+}
+
+type platformStatus struct {
+	Disk        *volumeUsage `json:"disk"`
+	WALBytes    int64        `json:"wal_bytes"`
+	WALCount    int          `json:"wal_segments"`
+	Archive     bool         `json:"archive"`
+	ArchiveOK   bool         `json:"archive_ok"`
+	Pending     int          `json:"pending_uploads"`
+	UploadFails uint64       `json:"upload_failures"`
+	LastUpload  *time.Time   `json:"last_upload,omitempty"`
+	Mirrored    bool         `json:"mirrored"`
+	MirrorOK    bool         `json:"mirror_ok"`
+	LeaseOK     bool         `json:"writer_lease_ok"`
+	// Counted since the process started.
+	Accepted  uint64 `json:"accepted"`
+	Rejected  uint64 `json:"rejected"`
+	ParseFail uint64 `json:"parse_errors"`
+	// Alert webhooks that gave up in the last day, and closures past due.
+	FailedAlerts int `json:"failed_alert_deliveries"`
+	StuckPurges  int `json:"overdue_purges"`
+}
+
+func (a *application) platformHealth(_ http.ResponseWriter, _ *http.Request) (any, error) {
+	out := platformStatus{
+		Disk: diskSpace(a.root), Archive: a.disk.remote != nil, ArchiveOK: a.disk.remoteOK.Load(),
+		UploadFails: a.disk.failures.Load(), LastUpload: timestamp(a.disk.uploaded.Load()),
+		Mirrored: a.mirror != nil, LeaseOK: a.assertWriterLease() == nil,
+		Accepted: a.stats.accepted.Load(), Rejected: a.stats.rejected.Load(), ParseFail: a.stats.parsedBad.Load(),
+	}
+	out.MirrorOK = out.Mirrored && a.mirror.available() == nil
+	var err error
+	if out.WALBytes, out.WALCount, err = a.backlog(); err != nil {
+		return nil, err
+	}
+	if out.Archive {
+		a.mu.RLock()
+		for _, p := range a.files {
+			if p.UploadedAt == 0 {
+				out.Pending++
+			}
+		}
+		a.mu.RUnlock()
+	}
+	// The worker runs every minute, so an hour late means it keeps failing.
+	now := time.Now()
+	err = a.catalog.QueryRow(`SELECT (SELECT count(*) FROM alert_deliveries WHERE status='failed' AND updated_at>?),
+ (SELECT count(*) FROM closures WHERE completed_at=0 AND purge_after<?)`, now.Add(-day).UnixMilli(), now.Add(-time.Hour).UnixMilli()).Scan(&out.FailedAlerts, &out.StuckPurges)
+	return out, err
+}
+
+type platformRecord struct {
+	ID           int64     `json:"id"`
+	Time         time.Time `json:"timestamp"`
+	Organisation string    `json:"organisation"`
+	Actor        string    `json:"actor"`
+	Action       string    `json:"action"`
+	Object       string    `json:"object"`
+	Detail       string    `json:"detail"`
+	IP           string    `json:"source_ip"`
+}
+
+// platformAudit lists what the operator account did, in any organisation, and
+// what the system did on its behalf. Customers' own actions are not included.
+func (a *application) platformAudit(_ http.ResponseWriter, r *http.Request) (any, error) {
+	before := int64(1<<63 - 1)
+	if cursor := r.URL.Query().Get("cursor"); cursor != "" {
+		var err error
+		if before, err = strconv.ParseInt(cursor, 10, 64); err != nil || before <= 0 {
+			return nil, invalid("Invalid audit cursor")
+		}
+	}
+	const size = 50
+	items := []platformRecord{}
+	err := a.each(func(rows *sql.Rows) error {
+		var e platformRecord
+		var ms int64
+		if err := rows.Scan(&e.ID, &ms, &e.Organisation, &e.Actor, &e.Action, &e.Object, &e.Detail, &e.IP); err != nil {
+			return err
+		}
+		e.Time = time.UnixMilli(ms).UTC()
+		items = append(items, e)
+		return nil
+	}, `SELECT l.id,l.ts,COALESCE(t.name,l.tenant_id),l.actor,l.action,l.object,l.detail,l.source_ip
+ FROM audit_log l LEFT JOIN tenants t ON t.id=l.tenant_id WHERE (l.actor='admin' OR l.action='organisation_purged') AND l.id<? ORDER BY l.id DESC LIMIT ?`, before, size+1)
+	if err != nil {
+		return nil, err
+	}
+	next := ""
+	if len(items) > size {
+		items = items[:size]
+		next = strconv.FormatInt(items[size-1].ID, 10)
+	}
+	return map[string]any{"items": items, "next_cursor": next}, nil
+}

@@ -42,17 +42,17 @@ func (s *store) trend(tenant string, n, minutes int) ([]point, error) {
 }
 
 type usage struct {
-	Rows       int64        `json:"rows"`
-	Files      int          `json:"files"`
-	Raw        int64        `json:"raw_bytes"`
-	Compressed int64        `json:"compressed_bytes"`
-	Price      float64      `json:"price_per_gb"`
-	Estimate   float64      `json:"estimated_monthly"`
-	Trend      []point      `json:"trend,omitempty"`
-	Billing    []usageMonth `json:"billing,omitempty"`
+	Rows       int64          `json:"rows"`
+	Files      int            `json:"files"`
+	Raw        int64          `json:"raw_bytes"`
+	Compressed int64          `json:"compressed_bytes"`
+	Price      float64        `json:"price_per_gb"`
+	Estimate   float64        `json:"estimated_monthly"`
+	Trend      []point        `json:"trend,omitempty"`
+	Billing    []monthMetrics `json:"billing,omitempty"`
 }
 
-type usageMonth struct {
+type monthMetrics struct {
 	Month   string           `json:"month"`
 	Metrics map[string]int64 `json:"metrics"`
 }
@@ -98,13 +98,12 @@ func (a *application) usageInfo(_ http.ResponseWriter, r *http.Request) (any, er
 	if err != nil {
 		return nil, err
 	}
-	rows, err := a.catalog.Query(`SELECT strftime('%Y-%m', occurred_at/1000, 'unixepoch'), metric, sum(quantity)
-FROM usage_events WHERE tenant_id=? GROUP BY 1,2 ORDER BY 1 DESC,2`, identity(r.Context()).TenantID)
+	rows, err := a.catalog.Query("SELECT month,metric,quantity FROM usage_months WHERE tenant_id=? ORDER BY month DESC,metric", identity(r.Context()).TenantID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	months := map[string]*usageMonth{}
+	months := map[string]*monthMetrics{}
 	var order []string
 	for rows.Next() {
 		var month, metric string
@@ -114,7 +113,7 @@ FROM usage_events WHERE tenant_id=? GROUP BY 1,2 ORDER BY 1 DESC,2`, identity(r.
 		}
 		m := months[month]
 		if m == nil {
-			m = &usageMonth{Month: month, Metrics: map[string]int64{}}
+			m = &monthMetrics{Month: month, Metrics: map[string]int64{}}
 			months[month] = m
 			order = append(order, month)
 		}

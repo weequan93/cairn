@@ -546,7 +546,11 @@ func (a *application) searchLogs(_ http.ResponseWriter, r *http.Request) (any, e
 		}
 		return nil, err
 	}
-	result, err := a.search(r.Context(), in)
+	var result searchResult
+	err := a.countQuery(actor.TenantID, "console")
+	if err == nil {
+		result, err = a.search(r.Context(), in)
+	}
 	status := "OK"
 	if err != nil {
 		status = internalError.Code

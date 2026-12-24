@@ -58,7 +58,7 @@ func (g *otlpServer) Export(ctx context.Context, request plogotlp.ExportRequest)
 	}
 	ip := ""
 	if remote, ok := peer.FromContext(ctx); ok && remote.Addr != nil {
-		ip = ipOf(remote.Addr.String())
+		ip = clientIP(g.app.options.Proxies, remote.Addr.String(), md.Get("x-forwarded-for"))
 	}
 	p, err := g.app.verify(strings.TrimPrefix(values[0], "Bearer "), "write", ip)
 	if err != nil {

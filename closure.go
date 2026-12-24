@@ -22,7 +22,22 @@ const closureGrace = 7 * day
 // quantities only and is what past invoices are checked against.
 var closedTables = []string{"alert_deliveries", "alert_events", "alert_rules", "deletion_files", "deletions",
 	"parser_traffic", "parser_versions", "parsers", "key_usage", "traffic", "api_keys", "sources", "segments",
-	"tenant_quotas", "subscriptions", "invitations", "console_sessions", "audit_log"}
+	"tenant_quotas", "notices", "subscriptions", "invitations", "console_sessions", "audit_log"}
+
+// alreadyCancelling asks Stripe whether the customer had ended the subscription
+// themself. The local copy can be behind.
+func (a *application) alreadyCancelling(tenant string) (bool, error) {
+	s, _, err := loadSubscription(a.catalog, tenant)
+	if err != nil || s.ID == "" || !running(s.Status) || !a.options.Stripe.enabled() {
+		return false, err
+	}
+	var remote struct {
+		CancelAtPeriodEnd bool  `json:"cancel_at_period_end"`
+		CancelAt          int64 `json:"cancel_at"`
+	}
+	err = a.stripe(http.MethodGet, "/v1/subscriptions/"+url.PathEscape(s.ID), nil, &remote)
+	return remote.CancelAtPeriodEnd || remote.CancelAt > 0, err
+}
 
 // setSubscriptionCancel stops or resumes renewal of a running subscription.
 func (a *application) setSubscriptionCancel(tenant string, cancel bool) error {
@@ -82,12 +97,18 @@ func (a *application) closeOrganisation(w http.ResponseWriter, r *http.Request) 
 	}
 	// First, so that a payment service failure cannot leave a closed
 	// organisation that keeps being billed.
-	if err := a.setSubscriptionCancel(tenant, true); err != nil {
+	cancelled, err := a.alreadyCancelling(tenant)
+	if err != nil {
 		return nil, err
 	}
+	if !cancelled {
+		if err := a.setSubscriptionCancel(tenant, true); err != nil {
+			return nil, err
+		}
+	}
 	now := time.Now()
-	err := inTx(a.catalog, func(tx *sql.Tx) error {
-		if _, err := tx.Exec("INSERT INTO closures(tenant_id,requested_by,requested_at,purge_after) VALUES(?,?,?,?)", tenant, p.ID, now.UnixMilli(), now.Add(closureGrace).UnixMilli()); err != nil {
+	err = inTx(a.catalog, func(tx *sql.Tx) error {
+		if _, err := tx.Exec("INSERT INTO closures(tenant_id,requested_by,requested_at,purge_after,was_cancelled,was_suspended) SELECT id,?,?,?,?,status='suspended' FROM tenants WHERE id=?", p.ID, now.UnixMilli(), now.Add(closureGrace).UnixMilli(), cancelled, tenant); err != nil {
 			return err
 		}
 		if _, err := tx.Exec("UPDATE tenants SET status='closing' WHERE id=?", tenant); err != nil {
@@ -116,8 +137,9 @@ func (a *application) restoreOrganisation(w http.ResponseWriter, r *http.Request
 	p := identity(r.Context())
 	tenant := r.PathValue("id")
 	var role string
-	err := a.catalog.QueryRow(`SELECT m.role FROM tenant_memberships m JOIN closures c ON c.tenant_id=m.tenant_id
- WHERE m.tenant_id=? AND m.subject=? AND c.purging_at=0`, tenant, p.ID).Scan(&role)
+	var cancelled, suspended bool
+	err := a.catalog.QueryRow(`SELECT m.role,c.was_cancelled,c.was_suspended FROM tenant_memberships m JOIN closures c ON c.tenant_id=m.tenant_id
+ WHERE m.tenant_id=? AND m.subject=? AND c.purging_at=0`, tenant, p.ID).Scan(&role, &cancelled, &suspended)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && (role != "owner" || localAccount(p)) {
 		return nil, forbidden()
 	}
@@ -127,8 +149,12 @@ func (a *application) restoreOrganisation(w http.ResponseWriter, r *http.Request
 	if err := a.limiters.check("switch:"+p.ID, 20); err != nil {
 		return nil, err
 	}
-	if err := a.setSubscriptionCancel(tenant, false); err != nil {
-		return nil, err
+	// Undo only what closing did: a subscription the customer had cancelled
+	// before must not start charging again.
+	if !cancelled {
+		if err := a.setSubscriptionCancel(tenant, false); err != nil {
+			return nil, err
+		}
 	}
 	err = inTx(a.catalog, func(tx *sql.Tx) error {
 		res, err := tx.Exec("DELETE FROM closures WHERE tenant_id=? AND purging_at=0", tenant)
@@ -138,7 +164,12 @@ func (a *application) restoreOrganisation(w http.ResponseWriter, r *http.Request
 		if n, _ := res.RowsAffected(); n != 1 {
 			return forbidden()
 		}
-		if _, err := tx.Exec("UPDATE tenants SET status='active' WHERE id=?", tenant); err != nil {
+		// Closing and undoing it must not lift the operator's suspension.
+		status := "active"
+		if suspended {
+			status = "suspended"
+		}
+		if _, err := tx.Exec("UPDATE tenants SET status=? WHERE id=?", status, tenant); err != nil {
 			return err
 		}
 		actor := p
@@ -151,10 +182,22 @@ func (a *application) restoreOrganisation(w http.ResponseWriter, r *http.Request
 	return a.enter(w, r, tenant, "owner")
 }
 
+// closureWorker does the periodic work on organisations: removing closed ones,
+// matching payment collection to their status and mailing notices.
 func (a *application) closureWorker(ctx context.Context) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
+	var noticed time.Time
 	for {
+		if err := a.syncCollection(); err != nil {
+			slog.Error("payment collection not yet changed in Stripe", "error", err)
+		}
+		if now := time.Now(); now.Sub(noticed) >= noticeInterval {
+			noticed = now
+			if err := a.mailNotices(ctx, now); err != nil && ctx.Err() == nil {
+				slog.Error("notices not mailed", "error", err)
+			}
+		}
 		if err := a.purgeClosed(ctx, time.Now()); err != nil && ctx.Err() == nil {
 			slog.Error("closed organisation not yet removed", "error", err)
 		}
