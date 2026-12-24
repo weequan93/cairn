@@ -42,14 +42,15 @@ func (s *store) trend(tenant string, n, minutes int) ([]point, error) {
 }
 
 type usage struct {
-	Rows       int64          `json:"rows"`
-	Files      int            `json:"files"`
-	Raw        int64          `json:"raw_bytes"`
-	Compressed int64          `json:"compressed_bytes"`
-	Price      float64        `json:"price_per_gb"`
-	Estimate   float64        `json:"estimated_monthly"`
-	Trend      []point        `json:"trend,omitempty"`
-	Billing    []monthMetrics `json:"billing,omitempty"`
+	Rows       int64 `json:"rows"`
+	Files      int   `json:"files"`
+	Raw        int64 `json:"raw_bytes"`
+	Compressed int64 `json:"compressed_bytes"`
+	// The operator's own cost, set for the platform administrator only.
+	Price    *float64       `json:"price_per_gb,omitempty"`
+	Estimate *float64       `json:"estimated_monthly,omitempty"`
+	Trend    []point        `json:"trend,omitempty"`
+	Billing  []monthMetrics `json:"billing,omitempty"`
 }
 
 type monthMetrics struct {
@@ -63,9 +64,6 @@ func (s *store) usageSummary() (usage, error) {
 
 func (s *store) usageSummaryTenant(tenant string) (usage, error) {
 	out := usage{}
-	if err := s.setting("price", &out.Price); err != nil {
-		return out, err
-	}
 	rows, err := s.catalog.Query("SELECT metadata FROM files WHERE tenant_id=? AND retired_at=0", tenant)
 	if err != nil {
 		return out, err
@@ -85,12 +83,27 @@ func (s *store) usageSummaryTenant(tenant string) (usage, error) {
 		out.Raw += p.RawBytes
 		out.Compressed += p.totalBytes()
 	}
-	out.Estimate = float64(out.Compressed) / 1e9 * out.Price
 	return out, rows.Err()
 }
 
+// usageFor is what p may see of its organisation's storage. What storage costs
+// the operator is not a customer's business: they pay for a plan.
+func (s *store) usageFor(p principal) (usage, error) {
+	out, err := s.usageSummaryTenant(p.TenantID)
+	if err != nil || !p.PlatformAdmin {
+		return out, err
+	}
+	var price float64
+	if err := s.setting("price", &price); err != nil {
+		return out, err
+	}
+	estimate := float64(out.Compressed) / 1e9 * price
+	out.Price, out.Estimate = &price, &estimate
+	return out, nil
+}
+
 func (a *application) usageInfo(_ http.ResponseWriter, r *http.Request) (any, error) {
-	out, err := a.usageSummaryTenant(identity(r.Context()).TenantID)
+	out, err := a.usageFor(identity(r.Context()))
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +160,7 @@ func (a *application) overview(_ http.ResponseWriter, r *http.Request) (any, err
 	if err != nil {
 		return nil, err
 	}
-	usage, err := a.usageSummaryTenant(identity(r.Context()).TenantID)
+	usage, err := a.usageFor(identity(r.Context()))
 	if err != nil {
 		return nil, err
 	}

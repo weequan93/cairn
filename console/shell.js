@@ -1,5 +1,5 @@
 import { $, $$, api, session, can, esc, ico, dialog, copyText, roleName, info, task, onForm, alertBox, busy, loadError, options, toast } from './ui.js';
-import { onboarding, suspended } from './onboarding.js';
+import { onboarding, suspended, account } from './onboarding.js';
 
 const root=$('#root');
 const requestedPage=location.pathname.split('/').pop().replace(/\.html$/,'') || 'index';
@@ -146,6 +146,7 @@ async function shell(){
     </nav>
     <div class="app__side-foot"><div class="identity"><div class="avatar">${esc((session.role||'?')[0].toUpperCase())}</div>
      <div><strong>${esc(session.role)}</strong><span>${roleName(session.role)}</span></div></div>
+     ${session.email?'<button type="button" class="btn btn--ghost btn--sm" id="account">账号设置</button>':''}
      <button class="btn btn--ghost btn--sm" id="logout">退出登录 ${ico('external')}</button></div>
    </aside>
    <div class="app__scrim"></div>
@@ -192,6 +193,7 @@ async function shell(){
     });
   }).catch(()=>{}); // switching is a convenience; the page works without it
   if(can('usage_read'))showNotices(page);
+  if($('#account'))$('#account').onclick=e=>task(e.currentTarget,null,account);
   $('#logout').onclick=e=>task(e.currentTarget,null,async()=>{
     const out=await api('logout','POST',{});
     location.assign(out.redirect||'/console/');

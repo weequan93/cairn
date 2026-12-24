@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -90,7 +93,7 @@ func TestPurgeRemovesOneOrganisationOnly(t *testing.T) {
 	other := neighbour.follow("POST", "organizations", map[string]string{"name": "Other"})["tenant_id"].(string)
 	p.fill(p.owner, "secret-of-acme")
 	p.fill(neighbour, "secret-of-other")
-	p.owner.call("PUT", "members/sam", tenantMember{Subject: "sam", Role: "viewer"}, 200)
+	p.join(p.owner, "sam", "sam@example.test", "viewer")
 
 	p.owner.follow("POST", "organization/close", map[string]string{"confirm": "Acme"})
 	later := time.Now().Add(closureGrace + time.Hour)
@@ -152,4 +155,58 @@ func TestOperatorOrganisationCannotBeClosed(t *testing.T) {
 	p := newPayingInstance(t)
 	owner := signIn(t, p.a, p.h, "tenant_default", "owner")
 	owner.call("POST", "organization/close", map[string]string{"confirm": "Default"}, http.StatusConflict)
+}
+
+func TestExportsAreLimited(t *testing.T) {
+	p := newPayingInstance(t)
+	p.fill(p.owner, "hello")
+	refused := func(code string) {
+		t.Helper()
+		for _, path := range []string{"organization/export?check=true", "organization/export"} {
+			if w := p.owner.call("GET", path, nil, 429); !strings.Contains(w.Body.String(), code) {
+				t.Fatal(path, w.Body.String())
+			}
+		}
+	}
+	own, err := p.a.exports.begin(p.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused("EXPORT_RUNNING")
+	own()
+	var others []func()
+	for n := range maxExports {
+		finish, err := p.a.exports.begin(fmt.Sprint("other", n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		others = append(others, finish)
+	}
+	refused("EXPORT_BUSY")
+	others[0]()
+	// Asking costs nothing, and a finished export gives its place back.
+	for range 5 {
+		p.owner.call("GET", "organization/export?check=true", nil, 200)
+	}
+	p.owner.call("GET", "organization/export", nil, 200)
+	if len(p.a.exports.running) != maxExports-1 || len(p.a.exports.reading) != 0 {
+		t.Error("a place was not given back", p.a.exports.running)
+	}
+	// Someone who leaves while waiting for a turn does not keep a place either.
+	p.a.exports.reading <- struct{}{}
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	r := httptest.NewRequest("GET", "http://127.0.0.1/api/v1/organization/export", nil).WithContext(ctx)
+	r.AddCookie(p.owner.cookie)
+	func() {
+		defer func() {
+			if recover() != http.ErrAbortHandler {
+				t.Error("the export did not stop")
+			}
+		}()
+		p.h.ServeHTTP(httptest.NewRecorder(), r)
+	}()
+	if len(p.a.exports.running) != maxExports-1 {
+		t.Error("an abandoned export kept its place")
+	}
 }

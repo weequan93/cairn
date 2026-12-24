@@ -64,7 +64,7 @@ docker compose up --build</pre></div>
     &quot;logout_url&quot;: &quot;https://&lt;域名&gt;/logout?client_id=&lt;应用客户端 ID&gt;&amp;logout_uri=https://logs.example.com/console/&quot;
   }
 }</pre></div>
-<div class="table-wrap"><table class="table"><thead><tr><th>字段</th><th>作用</th></tr></thead><tbody><tr><td><code>signup</code></td><td>省略或 <code>off</code>：成员由管理员手工添加。<code>invite</code>：可按邮箱邀请。<code>open</code>：任何邮箱已验证的账号都能创建组织</td></tr><tr><td><code>providers</code></td><td>每项在登录页显示一个按钮，作为 <code>identity_provider</code> 传给用户池。省略时只显示一个单点登录按钮</td></tr><tr><td><code>logout_url</code></td><td>退出时同时结束身份服务的会话</td></tr></tbody></table></div>
+<div class="table-wrap"><table class="table"><thead><tr><th>字段</th><th>作用</th></tr></thead><tbody><tr><td><code>signup</code></td><td>省略或 <code>off</code>：成员由管理员手工添加。<code>invite</code>：只能按邮箱邀请，对方接受后才加入。<code>open</code>：任何邮箱已验证的账号都能创建组织</td></tr><tr><td><code>providers</code></td><td>每项在登录页显示一个按钮，作为 <code>identity_provider</code> 传给用户池。省略时只显示一个单点登录按钮</td></tr><tr><td><code>logout_url</code></td><td>退出时同时结束身份服务的会话</td></tr></tbody></table></div>
 <p><code>open</code> 会让互联网上的任何人在本实例建组织并写入日志。开放前先确认容量、监控和账单都已就绪。</p>
 <h3 id="运营账号的二次验证">运营账号的二次验证</h3>
 <p><code>signup</code> 为 <code>invite</code> 或 <code>open</code> 时，<code>admin</code> 登录除密码外还要 6 位动态验证码。</p>
@@ -154,7 +154,7 @@ docker compose up --build</pre></div>
 <p>审计保留操作人、SQL、删除条件、调用来源与时长。控制台检索记录成功、缓存命中和失败，隐藏 SQL 字符串，不另存原始关键词和筛选值。包含 <code>json_extract_string</code> 或点分属性路径的查询也会隐藏 SQL 字符串。普通 SQL 应用脱敏规则。SQLite 审计表和本地 <code>audit.ndjson</code> 仍可能含有未识别的敏感字面量。控制台不能删除审计记录。独立备份、对象存储旧版本、跨区副本、外部导出和审计数据由部署方另行治理。对象锁、凭证失效和联网失败都会影响物理清理时间。需要防篡改保留时将审计副本送往独立受控存储。</p>
 <p>目录应仅供服务账号访问。程序启动后对新文件应用至少 <code>0077</code> 的权限掩码，将旧 SQLite 主文件的访问权限收紧至 <code>0600</code>。启动持有独占目录锁时，清理中断的临时查询、下载、目录快照和写入暂存文件。已提交的分段、未完成的远端替换及待确认 WAL 按恢复流程处理。请勿把其他应用的文件放到数据目录中。</p>
 <h2 id="组织注销">组织注销</h2>
-<p>所有者在成员页导出日志（NDJSON）并注销组织。注销后会话和密钥立即失效，订阅停止续费，7 天内可撤销。到期后后台任务取消订阅，删除日志文件、归档对象和目录记录，组织状态变为 <code>closed</code>。用量数字保留用于对账，所有者的成员记录保留用于查看完成记录。运营方自己的组织不能注销。</p>
+<p>所有者在成员页导出日志（NDJSON）并注销组织。每个组织同时只能导出一次，全实例最多 6 个；读取数据轮流进行，每次一个服务的一小时，以免拖慢检索。注销后会话和密钥立即失效，订阅停止续费，7 天内可撤销。到期后后台任务取消订阅，删除日志文件、归档对象和目录记录，组织状态变为 <code>closed</code>。用量数字保留用于对账，所有者的成员记录保留用于查看完成记录。运营方自己的组织不能注销。</p>
 <p>程序不能改写已经生成的副本。为了在注销后 30 天内清除干净，部署时需要：</p>
 <ul><li>独立备份和磁盘快照的保存期不超过 30 天；</li><li>对象存储开启版本控制时，用生命周期规则让旧版本在 30 天内过期；</li><li>从备份恢复后，重新核对 <code>closures</code> 中已注销的组织。</li></ul>
 <h2 id="备份-验证与恢复">备份、验证与恢复</h2>
@@ -194,6 +194,7 @@ sha256sum -c cairn-0.2.3-linux-arm64.tar.gz.sha256</pre></div>
 <h2 id="运行监控">运行监控</h2>
 <p>运营账号 <code>admin</code> 在控制台有「平台运营」页：实例健康（磁盘、WAL 积压、归档、告警投递失败、逾期未完成的删除）、各组织的套餐与用量、暂停与恢复、手工管理组织的额度，以及运营账号的审计记录。页面不读取任何日志内容。通过注册创建的组织额度随套餐，不能在此修改。页面只在打开时查询，不会主动通知；需要告警时抓取下面的指标。</p>
 <p>暂停组织后，写入、检索和全部密钥立即停用，数据保留。成员仍能登录，但只看到暂停说明；所有者可以导出日志或注销组织。撤销注销后组织仍是暂停状态。有付费订阅时，Cairn 让 Stripe 停止收款（<code>pause_collection</code>，期间的账单作废），恢复后继续收款；Stripe 没有响应时每分钟重试。已付的费用不会自动退还，需要时在 Stripe 处理。</p>
+<p>用户注销个人账号后，Cairn 删除邮箱、成员关系、收到的邀请和会话，并在平台审计写入 <code>account_deleted</code>，对象是账号 ID。Cairn 没有身份服务的管理权限，运营方需据此在 Cognito 用户池中删除该用户，否则其邮箱仍留在那里。对方再次登录会得到一个没有任何组织的新账号。各组织的审计记录保留，已有备份按备份的过期时间清除。</p>
 <p><code>/healthz</code> 表示进程可响应。<code>/readyz</code> 探测 SQLite、目录写入并在归档模式检查桶可达性。它无法替代完整的对象校验。<code>/metrics</code> 提供 Prometheus 文本指标。自身日志输出到标准输出，请把 Cairn 的日志从采集目标中排除。</p>
 <ul><li>关注 <code>cairn_wal_bytes</code>、<code>cairn_pending_uploads</code> 和 <code>cairn_upload_failures_total</code>。持续上升时检查存储连接、令牌、网络及本地余量。</li><li>当 <code>cairn_wal_mirror_enabled</code> 为 1 时，<code>cairn_wal_mirror_ready</code> 应为 1。结合 <code>/readyz</code> 检查两块盘的可写性。<code>cairn_disk_used_bytes</code> 和 <code>cairn_disk_available_bytes</code> 表示数据目录所在卷的占用与可用空间。</li><li><code>cairn_buffer_bytes</code> 表示已归一化且尚未完成提交的内容大小。<code>cairn_grouped_requests_total</code> 统计参与合写的请求数。结合 <code>cairn_truncated_total</code>、<code>cairn_http_429_total</code>、<code>cairn_http_503_total</code> 观察超长记录、限流和服务异常。</li><li>关注 <code>cairn_backpressure_total</code>、<code>cairn_throttled_total</code> 及 <code>cairn_query_errors_total</code>。建议在持续 5 分钟出现背压或磁盘用量达到 80% 时通知运维，具体数值按实际业务调整。</li><li>磁盘规划要包括目录、审计、上传期间的 WAL、热数据、冷缓存和合并临时空间。控制台存储估算以活动 Parquet 和大字段文件为基础，另计请求、出口、版本、快照和复制费用。实测见<a href="11-evaluation.html">验收记录</a>。</li></ul><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/09-operations.md</code> 生成。</p></main>
 </div>

@@ -41,3 +41,24 @@ func TestOperatorSeesOrganisationsButNoLogs(t *testing.T) {
 		t.Fatal("the platform audit must hold the operator's actions only", audit)
 	}
 }
+
+func TestStorageCostIsForTheOperatorOnly(t *testing.T) {
+	i := newPayingInstance(t)
+	i.fill(i.owner, "hello")
+	admin := &webClient{t: t, h: i.h}
+	admin.login("admin")
+	admin.request("PUT", "storage/price", map[string]any{"price_per_gb": 0.023})
+	for _, path := range []string{"overview", "usage"} {
+		if body := admin.call("GET", path, nil, 200).Body.String(); !strings.Contains(body, `"price_per_gb":0.023`) || !strings.Contains(body, "estimated_monthly") {
+			t.Error(path, "the operator lost the estimate:", body)
+		}
+		// Neither customers nor members of the operator's own organisation.
+		for _, c := range []*webClient{i.owner, signIn(t, i.a, i.h, "tenant_default", "owner")} {
+			if body := c.call("GET", path, nil, 200).Body.String(); strings.Contains(body, "price_per_gb") || strings.Contains(body, "estimated_monthly") {
+				t.Error(path, "shows the storage cost:", body)
+			}
+		}
+	}
+	i.owner.call("GET", "storage", nil, 403)
+	i.owner.call("PUT", "storage/price", map[string]any{"price_per_gb": 1}, 403)
+}

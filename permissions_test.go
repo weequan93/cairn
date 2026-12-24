@@ -40,6 +40,7 @@ var endpointRoles = map[string]string{
 	"POST assist/filters": "viewer",
 	"GET organizations":   "viewer", "POST organizations": "viewer",
 	"POST organizations/{id}/session": "viewer", "POST organizations/{id}/restore": "viewer", "POST invitations/accept": "viewer",
+	"POST organizations/{id}/leave": "viewer", "DELETE account": "viewer",
 	"GET organization/export": "owner", "POST organization/close": "owner",
 	"GET plan": "operator", "GET notices": "operator", "POST billing/checkout": "owner", "POST billing/portal": "owner",
 	"GET invitations": "admin", "POST invitations": "admin", "DELETE invitations/{id}": "admin", "POST logs/search": "viewer", "GET logs/{id}": "viewer",

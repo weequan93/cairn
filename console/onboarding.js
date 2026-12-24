@@ -1,4 +1,4 @@
-import { $, $$, api, session, can, esc, ico, dialog, task, onForm, alertBox, bytes, num, stamp } from './ui.js';
+import { $, $$, api, session, can, esc, ico, dialog, confirmAction, roleName, toast, task, onForm, alertBox, bytes, num, stamp } from './ui.js';
 
 // Shown to a signed-in account that belongs to no organisation yet.
 export async function onboarding(root, brand, theme) {
@@ -23,6 +23,7 @@ export async function onboarding(root, brand, theme) {
       ${alertBox}<button class="btn btn--primary" type="submit">创建组织 ${ico('arrow')}</button>
       <p class="field__hint">免费套餐：每月写入 1 GB、查询 1000 次。</p></form>`
     :'<p class="muted">请向组织管理员索取邀请链接，并用收到邀请的邮箱登录。</p>'}
+    <button type="button" class="btn btn--ghost" id="account">账号设置</button>
     <button type="button" class="btn btn--ghost" id="leave">退出登录</button>
    </div></div></main>`;
   enterButtons(root);
@@ -38,6 +39,7 @@ export async function onboarding(root, brand, theme) {
 }
 
 function leaveButton(){
+  $('#account').onclick=e=>task(e.currentTarget,null,account);
   $('#leave').onclick=e=>task(e.currentTarget,null,async()=>{
     const out=await api('logout','POST',{});
     location.assign(out.redirect||'/console/');
@@ -48,6 +50,16 @@ function enterButtons(root){
     await api('organizations/'+encodeURIComponent(b.dataset.org)+'/session','POST',{});
     location.replace('/console/');
   }));
+}
+
+// Asks first: a refused download would only leave an error file behind.
+export function exportButton(){
+  $('#export').onclick=e=>task(e.currentTarget,$('#export-error'),async()=>{
+    await api('organization/export?check=true');
+    const link=document.createElement('a');
+    link.href='/api/v1/organization/export';link.download='';
+    document.body.append(link);link.click();link.remove();
+  });
 }
 
 export function closeOrganisation(name){
@@ -76,12 +88,39 @@ export async function suspended(root,brand,theme){
      <h1>组织已暂停使用</h1><p>${esc(name)}</p></div>
     <p>运营方暂停了这个组织。写入、检索和所有密钥都已停用，日志仍然保留，暂停期间不会扣款。请联系运营方了解原因。</p>
     ${owner?`<div class="flow"><p class="muted">作为所有者，你仍可以导出日志，或注销组织。</p>
-     <a class="btn btn--secondary" href="/api/v1/organization/export" download>导出全部日志</a>
-     <button type="button" class="btn btn--danger" id="close-org">注销组织</button></div>`:'<p class="muted">需要导出日志时，请联系组织的所有者。</p>'}
+     <button type="button" class="btn btn--secondary" id="export">导出全部日志</button>
+     <button type="button" class="btn btn--danger" id="close-org">注销组织</button><div class="error-note" id="export-error" role="alert" hidden></div></div>`:'<p class="muted">需要导出日志时，请联系组织的所有者。</p>'}
     ${others.length?`<div class="flow">${others.map(o=>`<button type="button" class="btn btn--secondary" data-org="${esc(o.id)}">进入 ${esc(o.name)}</button>`).join('')}${alertBox}</div>`:''}
+    <button type="button" class="btn btn--ghost" id="account">账号设置</button>
     <button type="button" class="btn btn--ghost" id="leave">退出登录</button>
    </div></div></main>`;
-  if(owner)$('#close-org').onclick=()=>closeOrganisation(name);
+  if(owner){$('#close-org').onclick=()=>closeOrganisation(name);exportButton();}
   enterButtons(root);
   leaveButton();
+}
+
+// A person's own organisations and account, whatever their role.
+export async function account(){
+  const items=(await api('organizations')).items.filter(o=>o.status!=='closed');
+  const state={suspended:' · 已暂停',closing:' · 注销中'};
+  const d=dialog({title:'账号设置',desc:session.email,body:`<div class="flow">
+    <section class="flow compact"><h4>我的组织</h4>
+     ${items.length?items.map((o,i)=>`<div class="list-line"><span><strong>${esc(o.name)}</strong><br><small class="muted">${esc(roleName(o.role))}${state[o.status]||''}</small></span>
+      <span class="spacer"></span><button type="button" class="btn btn--secondary btn--sm" data-leave="${i}">退出组织</button></div>`).join(''):'<p class="muted">你没有加入任何组织。</p>'}
+     ${alertBox}</section>
+    <section class="flow compact"><h4>注销账号</h4>
+     <p class="muted">删除你的邮箱、所有组织的成员身份和登录状态，无法撤销。组织的日志和审计记录会保留，审计中仍有你的账号 ID，以及别人邀请你时填写的邮箱。你是某个组织唯一的所有者时，需要先转交或注销该组织。</p>
+     <form class="flow compact" autocomplete="off"><label class="field">输入你的邮箱确认<input class="input" name="confirm" required autocapitalize="none" spellcheck="false"></label>
+     ${alertBox}<div><button class="btn btn--danger btn--sm" type="submit">注销账号</button></div></form></section></div>`});
+  $$('[data-leave]',d).forEach(b=>b.onclick=()=>task(b,$('[role=alert]',d),async()=>{
+    const o=items[b.dataset.leave];
+    if(!await confirmAction('退出组织？',`你将无法再访问「${o.name}」，重新加入需要对方再次邀请。`,'退出组织'))return;
+    await api('organizations/'+encodeURIComponent(o.id)+'/leave','POST',{confirm:true});
+    if(o.current){location.replace('/console/');return;}
+    d.finish();toast('已退出组织');
+  }));
+  onForm($('form',d),async data=>{
+    const out=await api('account','DELETE',{confirm:data.confirm});
+    location.assign(out.redirect||'/console/');
+  });
 }

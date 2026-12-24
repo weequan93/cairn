@@ -62,12 +62,12 @@ export async function mount(root){
     <progress id="disk-usage" value="${volume.used_bytes}" max="${volume.total_bytes}"></progress>
     <span class="field__hint">所在卷可用 ${bytes(volume.available_bytes)}。已用空间包含其他应用的数据。</span></div>`:'';
   const labels={local:'本地磁盘',s3:'Amazon S3',r2:'Cloudflare R2',minio:'MinIO'};
-  root.innerHTML=pageHead('存储与留存','查看存储状态和费用估算，设置日志的自动清理时间。',`<button class="btn btn--secondary" id="refresh">${ico('replay')}刷新</button>`)+
-   `<div class="metrics">
+  root.innerHTML=pageHead('存储与留存',platform?'查看存储状态和费用估算，设置日志的自动清理时间。':'查看存储用量，设置日志的自动清理时间。',`<button class="btn btn--secondary" id="refresh">${ico('replay')}刷新</button>`)+
+   `<div class="metrics${platform?'':' metrics--three'}">
      ${metric('database','原始大小',bytes(usage.raw_bytes),num(usage.rows)+' 条可见日志')}
      ${metric('box','压缩后大小',bytes(usage.compressed_bytes),num(usage.files)+' 个 Parquet 文件及其大字段')}
      ${metric('layers','压缩比',ratio,'原始大小 ÷ 压缩后大小')}
-     ${metric('cloud','每月存储估算',usage.price_per_gb?esc(dollars(usage.estimated_monthly)):'—',usage.price_per_gb?'按当前存量估算':'请先设置单价')}
+     ${platform?metric('cloud','每月存储估算',usage.price_per_gb?esc(dollars(usage.estimated_monthly)):'—',usage.price_per_gb?'按当前存量估算':'请先设置单价'):''}
    </div>
    <div class="${platform?'cols-2':'flow'}">
     <section class="panel"><div class="panel__head"><div><h2>近 30 天的写入量</h2><p>按 24 小时汇总，含已过期和已删除的记录。</p></div>

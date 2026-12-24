@@ -1,6 +1,6 @@
 import { $, $$, api, ico, esc, stamp, pageHead, empty, table, busy, toast, session, dialog, confirmAction,
   onForm, alertBox, task, options, info, loadError, roleName, can, copyText } from './ui.js';
-import { closeOrganisation } from './onboarding.js';
+import { closeOrganisation, exportButton } from './onboarding.js';
 
 const roles=[
   ['owner','所有者 — 全部权限，含所有者和账单'],
@@ -21,24 +21,26 @@ export async function mount(root) {
   const other=()=>tenant!==session.tenant_id;
   const changeable=m=>!local[m.subject]&&!other()&&(m.role!=='owner'||can('owners'));
 
+  // With sign-up on, people join by accepting an invitation. Only the first
+  // owner of an ownerless organisation is still named directly.
+  const invitations=(await api('login/options')).signup!=='';
+
   // The operator's own organisation cannot be closed.
   const closable=can('org_close')&&tenant!=='tenant_default';
   root.innerHTML=pageHead('成员','通过单点登录进入控制台的人，以及他们的角色。',
     (platform?'<button class="btn btn--secondary" id="new-tenant">新建组织</button>':'')+
-    `<button class="btn btn--primary" id="add-member">${ico('lock')}添加成员</button>`)+
-    info('可以按邮箱邀请（需开启注册），也可以直接用账号 ID（OIDC 的 <code>sub</code>）添加。角色变更和移除会立即结束对方的登录。')+
+    `<button class="btn btn--primary" id="add-member" hidden>${ico('lock')}添加成员</button>`)+
+    info((invitations?'按邮箱邀请成员，对方接受后加入。':'用账号 ID（OIDC 的 <code>sub</code>）添加成员。')+'角色变更和移除会立即结束对方的登录。')+
     `<section class="panel">
       <div class="panel__head"><div><h2>成员列表</h2><p>组织 ID：<code id="tenant-id"></code></p></div>
       ${platform?'<select class="select" id="tenant" aria-label="组织"></select>':''}</div>
       <div id="members">${busy()}</div></section>
       <section class="panel" id="invite-panel" hidden><div class="panel__head"><div><h2>待接受的邀请</h2><p>链接 7 天内有效，只能由受邀邮箱使用。</p></div>
-      <button type="button" class="btn btn--secondary btn--sm" id="invite">按邮箱邀请</button></div><div id="invitations"></div></section>`+
+      <button type="button" class="btn btn--primary btn--sm" id="invite">按邮箱邀请</button></div><div id="invitations"></div></section>`+
     (closable?`<section class="panel"><div class="panel__head"><div><h2>导出与注销</h2><p>注销后本组织立即停用，7 天内所有者可以撤销，之后数据会被删除。</p></div></div>
       <div class="panel__body"><p class="muted">注销前请先导出需要保留的日志。导出文件为 NDJSON，一行一条。</p>
-      <div class="actions-row"><a class="btn btn--secondary btn--sm" href="/api/v1/organization/export" download>导出全部日志</a>
-      <button type="button" class="btn btn--danger btn--sm" id="close-org">注销组织</button></div></div></section>`:'');
-  const invitations=(await api('login/options')).signup!=='';
-
+      <div class="actions-row"><button type="button" class="btn btn--secondary btn--sm" id="export">导出全部日志</button>
+      <button type="button" class="btn btn--danger btn--sm" id="close-org">注销组织</button></div><div class="error-note" id="export-error" role="alert" hidden></div></div></section>`:'');
   const drawTenants=()=>{
     $('#tenant-id').textContent=tenant;
     if(platform)$('#tenant').innerHTML=options(tenants.map(t=>[t.id,t.name+(t.status==='active'?'':'（已暂停）')]),tenant);
@@ -55,7 +57,7 @@ export async function mount(root) {
     }
     if(asked!==tenant)return;
     // Elsewhere, adding is only possible while there is no owner.
-    $('#add-member').hidden=other()&&items.some(m=>m.role==='owner');
+    $('#add-member').hidden=other()?items.some(m=>m.role==='owner'):invitations;
     if(!items.length){box.innerHTML=empty('还没有成员','添加第一位所有者后，对方才能通过单点登录进入。','','lock');return;}
     box.replaceChildren();
     box.innerHTML=table(['账号','角色','加入时间','操作'],items.map((m,i)=>`<tr data-row="${i}">
@@ -130,6 +132,7 @@ export async function mount(root) {
   };
 
   $('#add-member').onclick=()=>editor();
+  if(closable)exportButton();
   if(closable)$('#close-org').onclick=e=>task(e.currentTarget,null,async()=>{
     const {items}=await api('organizations');
     const name=items.find(o=>o.current)?.name||'';

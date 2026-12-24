@@ -46,6 +46,32 @@ func (i *signupInstance) signIn(subject, email string) (*webClient, string) {
 	return c, landed
 }
 
+// join invites an account into the owner's organisation and accepts as them.
+func (i *signupInstance) join(owner *webClient, subject, email, role string) *webClient {
+	i.t.Helper()
+	token := owner.request("POST", "invitations", map[string]string{"email": email, "role": role})["token"]
+	c, _ := i.signIn(subject, email)
+	c.follow("POST", "invitations/accept", map[string]any{"token": token})
+	return c
+}
+
+func TestMembersJoinOnlyByInvitation(t *testing.T) {
+	i := newSignupInstance(t, "open")
+	kim, _ := i.signIn("kim-sub", "kim@example.test")
+	kim.follow("POST", "organizations", map[string]string{"name": "Acme"})
+	lee, _ := i.signIn("lee-sub", "lee@example.test")
+	lee.follow("POST", "organizations", map[string]string{"name": "Lee"})
+	if w := kim.call("PUT", "members/lee-sub", map[string]string{"subject": "lee-sub", "role": "viewer"}, 409); !strings.Contains(w.Body.String(), "INVITE_REQUIRED") {
+		t.Fatal(w.Body.String())
+	}
+	var joined int
+	if err := i.s.catalog.QueryRow("SELECT count(*) FROM tenant_memberships WHERE subject='lee-sub'").Scan(&joined); err != nil || joined != 1 {
+		t.Fatal("added without consent", joined, err)
+	}
+	i.join(kim, "lee-sub", "lee@example.test", "viewer")
+	kim.call("PUT", "members/lee-sub", map[string]string{"subject": "lee-sub", "role": "admin"}, 200)
+}
+
 // follow adopts the replacement session an organisation change hands out.
 func (c *webClient) follow(method, path string, in any) map[string]any {
 	c.t.Helper()

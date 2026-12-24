@@ -70,6 +70,7 @@ org_close                             ✓
 - 配置 `oidc.signup`:`off`(默认,成员手工维护)、`invite`、`open`。后两种要求 `email_verified`,未验证则拒绝。
 - 新表 `users(subject, email, created_at, last_login_at)`;成员关系仍以 `subject` 为键,界面显示邮箱。
 - 新表 `invitations(id, tenant_id, email, role, token_hash, invited_by, expires_at, accepted_at, revoked_at)`。接受时要求令牌有效**且**登录邮箱一致。配置发信后 Cairn 通过 SMTP 代发邀请链接(`mail.go`),否则由管理员自行转发。Apple 的"隐藏邮箱"会给出中转地址,登录页要说明需用受邀邮箱。
+- 开启注册后,`PUT /members/{subject}` 只能修改已有成员(否则 `INVITE_REQUIRED`):未经同意的成员关系会改变对方下次登录进入的组织。例外是平台管理员为没有所有者的组织指定第一位所有者。
 - 登录后:有邀请则接受;没有任何组织则进入创建组织页;多个组织则可切换。切换时签发新会话。
 - 创建组织:限速,每账号最多 3 个 Free 组织。
 - 单点登录会话存目录库(只存会话 ID 的摘要),重启不登出。本地密码账号的会话仍只在内存。
@@ -117,6 +118,8 @@ org_close                             ✓
 已实现(`closure.go`,测试 `closure_test.go`):组织状态 `active → closing → closed`,记录在 `closures` 表。注销立即停用并撤销邀请,订阅设为到期不续(撤销时恢复续费,但注销前用户已自行取消的订阅保持取消);7 天后立即取消订阅、让文件退役、由现有回收流程删除本地文件和归档对象,全部删完后清目录记录并写完成记录。任一步失败下一分钟重试;开始删除后不能撤销。
 
 缺口:备份和对象旧版本靠部署配置在 30 天内过期;注销前已打开的 Stripe 付款页若之后付款,会扣一次款,订阅在清除时取消;完成记录只在控制台显示,不发邮件。
+
+个人退出组织与账号注销在 `account.go`(测试 `account_test.go`)。缺口:身份服务中的用户需运营方手工删除。
 
 ## 阶段 4:AWS 部署
 

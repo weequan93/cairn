@@ -74,6 +74,7 @@ type application struct {
 	stripeBase      string
 	stripeTransport http.RoundTripper
 	billingMu       sync.Mutex // applies payment events one at a time
+	exports         exportSlots
 	collectionMu    sync.Mutex // changes payment collection one at a time
 }
 
@@ -86,6 +87,7 @@ func newApplication(s *store, o appOptions) *application {
 		o.Project = "Cairn"
 	}
 	a.smallWrites = make(chan struct{}, maxSmallWriters)
+	a.exports.reading = make(chan struct{}, 1)
 	if o.Environment == "" {
 		o.Environment = "local"
 	}

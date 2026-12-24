@@ -85,3 +85,33 @@ func (s *store) acquireQuery(ctx context.Context, tenant string) (release func()
 	<-slot.held
 	return nil, false
 }
+
+// Each export keeps an hour of logs in a private file while it is sent, so only
+// a few run at once, and one for each organisation.
+const maxExports = 6
+
+type exportSlots struct {
+	mu      sync.Mutex
+	running map[string]bool
+	reading chan struct{}
+}
+
+func (e *exportSlots) begin(tenant string) (finish func(), err error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.running[tenant] {
+		return nil, failure(429, "EXPORT_RUNNING", "An export of this organisation is already running", "Wait for it to finish.")
+	}
+	if len(e.running) >= maxExports {
+		return nil, failure(429, "EXPORT_BUSY", "Too many exports are running", "Retry in a few minutes.")
+	}
+	if e.running == nil {
+		e.running = map[string]bool{}
+	}
+	e.running[tenant] = true
+	return func() {
+		e.mu.Lock()
+		delete(e.running, tenant)
+		e.mu.Unlock()
+	}, nil
+}

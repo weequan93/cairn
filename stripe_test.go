@@ -211,8 +211,8 @@ func TestFreePlanLimits(t *testing.T) {
 	p.owner.call("POST", "invitations", map[string]string{"email": "sam@example.test", "role": "viewer"}, 200)
 	p.owner.call("POST", "invitations", map[string]string{"email": "lee@example.test", "role": "viewer"}, 402)
 	p.owner.call("POST", "invitations", map[string]string{"email": "sam@example.test", "role": "admin"}, 200) // replaces the first
-	p.owner.call("PUT", "members/a", tenantMember{Subject: "a", Role: "viewer"}, 200)
-	p.owner.call("PUT", "members/b", tenantMember{Subject: "b", Role: "viewer"}, 402)
+	p.join(p.owner, "sam-sub", "sam@example.test", "viewer")
+	p.owner.call("POST", "invitations", map[string]string{"email": "lee@example.test", "role": "viewer"}, 402)
 
 	p.owner.call("POST", "alerts", alertRule{Name: "n", Metric: "ingest_events", WindowMinutes: 1, Threshold: 1, Severity: "warning"}, 402)
 

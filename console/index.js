@@ -1,4 +1,4 @@
-import { $, api, can, ico, esc, num, bytes, dollars, ago, stamp, status, pageHead, metric, plot, table, loadError } from './ui.js';
+import { $, api, can, ico, esc, num, bytes, dollars, ago, stamp, status, pageHead, metric, plot, table, loadError, session } from './ui.js';
 
 export async function mount(root) {
   const data=await api('overview');
@@ -20,13 +20,14 @@ export async function mount(root) {
     </section>`);
     return;
   }
-  const cost=data.usage.price_per_gb?`月估算 ${esc(dollars(data.usage.estimated_monthly))}`:'未设置存储单价';
-  const ratio=data.usage.compressed_bytes?`压缩 ${(data.usage.raw_bytes/data.usage.compressed_bytes).toFixed(1)}× · `:'';
+  // What storage costs is for the operator only.
+  const cost=!session.platform_admin?'':data.usage.price_per_gb?`月估算 ${esc(dollars(data.usage.estimated_monthly))}`:'未设置存储单价';
+  const ratio=data.usage.compressed_bytes?`压缩 ${(data.usage.raw_bytes/data.usage.compressed_bytes).toFixed(1)}×`:'';
   root.insertAdjacentHTML('beforeend',`<div class="metrics">
     ${metric('bolt','过去 24 小时写入',num(data.per24h)+'<small>条</small>',`平均每小时 ${num(Math.round(data.per24h/24))} 条`)}
     ${metric('database','数据源在线',`${data.online}<small>/ ${data.source_count}</small>`,'最近 15 分钟内收到数据')}
     ${metric('alert','错误日志',`<span class="${data.errors24h?'danger-text':''}">${num(data.errors24h)}</span>`,'<a href="logs.html?levels=ERROR,FATAL&range=24h">查看错误日志 →</a>')}
-    ${metric('box','存储用量',bytes(data.usage.compressed_bytes),ratio+cost)}
+    ${metric('box','存储用量',bytes(data.usage.compressed_bytes),[ratio,cost].filter(Boolean).join(' · '))}
    </div>
    <div class="cols-2">
     <section class="panel"><div class="panel__head"><div><h2>每小时写入量</h2><p>过去 24 小时，每小时一个数据点</p></div>

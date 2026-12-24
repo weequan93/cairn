@@ -314,6 +314,14 @@ func (a *application) purgeTenant(ctx context.Context, tenant string, now time.T
 func (a *application) exportData(w http.ResponseWriter, r *http.Request) (any, error) {
 	p := identity(r.Context())
 	tenant := tenantOrDefault(p.TenantID)
+	finish, err := a.exports.begin(tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer finish()
+	if r.URL.Query().Get("check") == "true" { // lets the console explain a refusal before the browser downloads
+		return map[string]bool{"ready": true}, nil
+	}
 	if err := a.limiters.check("export:"+tenant, 2); err != nil {
 		return nil, err
 	}
@@ -354,6 +362,14 @@ func (a *application) exportData(w http.ResponseWriter, r *http.Request) (any, e
 	w.Header().Set("Content-Disposition", `attachment; filename="cairn-export.ndjson"`)
 	control := http.NewResponseController(w)
 	write := func(want slot) error {
+		// Reading is the heavy part. Exports take turns, one hour each; sending
+		// is not part of a turn, so a slow download holds nobody up.
+		select {
+		case a.exports.reading <- struct{}{}:
+			defer func() { <-a.exports.reading }()
+		case <-r.Context().Done():
+			return r.Context().Err()
+		}
 		a.pins.RLock()
 		defer a.pins.RUnlock()
 		// Files are chosen now, not at the start: a merge may have replaced them.

@@ -75,6 +75,11 @@ func (a *application) addMember(_ http.ResponseWriter, r *http.Request) (any, er
 			return forbidden()
 		}
 		if oldRole == "" {
+			// Where people sign up by themselves they also choose what to join:
+			// an unasked membership would be where their next sign-in lands.
+			if !other && a.signup() != "" {
+				return failure(409, "INVITE_REQUIRED", "People join by accepting an invitation", "Invite them by email.")
+			}
 			if err := checkSeats(tx, tenant, seats, false); err != nil {
 				return err
 			}

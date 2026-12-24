@@ -20,6 +20,8 @@ func (a *application) controls(mux *http.ServeMux) {
 	a.api(mux, "GET /api/v1/organizations", capAccount, a.organisations)
 	a.api(mux, "POST /api/v1/organizations", capAccount, a.createOrganisation)
 	a.api(mux, "POST /api/v1/organizations/{id}/session", capAccount, a.switchOrganisation)
+	a.api(mux, "POST /api/v1/organizations/{id}/leave", capAccount, a.leaveOrganisation)
+	a.api(mux, "DELETE /api/v1/account", capAccount, a.deleteAccount)
 	a.api(mux, "POST /api/v1/invitations/accept", capAccount, a.acceptInvitation)
 	a.api(mux, "GET /api/v1/invitations", capMembers, a.invitations)
 	a.api(mux, "POST /api/v1/invitations", capMembers, a.createInvitation)
