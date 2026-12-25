@@ -132,20 +132,26 @@ const noticeText={
   payment_writes_paused:'扣款逾期超过 7 天，新日志已暂停写入。',
   payment_lapsed:'扣款逾期超过 30 天，现在按免费套餐的限额执行。',
   retention_shorter:n=>`套餐变更后只保留 ${n.days} 天的日志。更早的日志会在 ${stamp(n.until)} 之后删除，无法找回。`,
+  key_expiring:n=>`写入密钥「${esc(n.name)}」将在 ${stamp(n.until)} 到期，之后用它发送的日志会被拒绝。请创建新密钥并更换到采集端。`,
   bytes_full:'本月写入量已用完，新日志会被拒绝。',events_full:'本月写入条数已用完，新日志会被拒绝。',queries_full:'本月查询次数已用完，检索和 AI 查询会被拒绝。',
   bytes_near:'本月写入量即将用完。用完后新日志会被拒绝。',events_near:'本月写入条数即将用完。用完后新日志会被拒绝。',queries_near:'本月查询次数即将用完。用完后不能再检索。'
 };
 // What will stop, or has stopped, working. A nearing limit can be hidden until
 // the browser is closed; anything already stopped cannot.
 function showNotices(page){
-  const key=n=>'cairn.notice.'+session.tenant_id+'.'+n.kind;
+  const key=n=>'cairn.notice.'+session.tenant_id+'.'+n.kind+(n.key_id?'.'+n.key_id:'');
+  const hideable=n=>n.kind.endsWith('_near')||n.kind==='key_expiring';
+  const link=n=>{
+    const [to,text]=n.kind==='key_expiring'?['keys','查看密钥']:['plan','查看套餐'];
+    return page===to?'':`<a href="/console/${to}.html">${text}</a>`;
+  };
   api('notices').then(({items})=>{
     const box=$('#notices');
     const shown=items.filter(n=>noticeText[n.kind]&&!sessionStorage.getItem(key(n))&&!(page==='plan'&&/^(payment|retention)/.test(n.kind)));
     if(!box||!shown.length)return;
     box.innerHTML=shown.map((n,i)=>info(`<span>${typeof noticeText[n.kind]==='function'?noticeText[n.kind](n):noticeText[n.kind]}${n.kind.endsWith('_near')?`已使用 ${n.percent}%。`:''}</span>
-      ${page==='plan'?'':'<a href="/console/plan.html">查看套餐</a>'}
-      ${n.kind.endsWith('_near')?`<button type="button" class="btn btn--link btn--sm" data-hide="${i}">暂不提醒</button>`:''}`,true)).join('');
+      ${link(n)}
+      ${hideable(n)?`<button type="button" class="btn btn--link btn--sm" data-hide="${i}">暂不提醒</button>`:''}`,true)).join('');
     $$('[data-hide]',box).forEach(b=>b.onclick=()=>{sessionStorage.setItem(key(shown[b.dataset.hide]),'1');b.closest('.callout').remove();});
   }).catch(()=>{}); // the pages themselves still report a refusal
 }

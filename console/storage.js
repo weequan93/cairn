@@ -1,7 +1,9 @@
 import { can, $, $$, api, esc, ico, num, stamp, bytes, dollars, pageHead, metric, plot, pairList, info, options, toast, task, onForm,
   confirmAction, alertBox, loadError, session } from './ui.js';
 
-const daysInput=days=>`<input class="input" type="number" required value="${days}" min="0" max="36500" aria-label="保留天数">`;
+// An organisation on a plan can choose up to what the plan allows.
+let most=0;
+const daysInput=days=>`<input class="input" type="number" required value="${most?Math.min(days,most):days}" min="${most?1:0}" max="${most||36500}" aria-label="保留天数">`;
 function overrideRow(service='',days=30){
   const row=document.createElement('div');
   row.className='override';
@@ -49,6 +51,7 @@ export async function mount(root){
   const platform=Boolean(session.platform_admin);
   const manage=can('data_policy');
   const [usage,{services},policy,storage={}]=await Promise.all([api('usage'),api('services'),manage?api('retention'):null,platform?api('storage'):undefined]);
+  most=policy?.max_days||0;
   const local=storage.type==='local';
   const reload=()=>mount(root).catch(e=>loadError(root,e,reload));
   const connected=ok=>`<span class="status status--${ok?'ok':'warn'}">${ok?(local?'可写入':'已连接'):'请检查连接'}</span>`;
@@ -102,7 +105,7 @@ export async function mount(root){
     </section>`:''}
    </div>
    ${manage?`<section class="panel">
-    <div class="panel__head"><div><h2>留存策略</h2><p>0 天表示永久保留。按服务指定的规则优先，以完整的 UTC 小时分区为清理单位。</p></div>
+    <div class="panel__head"><div><h2>留存策略</h2><p>${most?`当前套餐可设 1 到 ${most} 天。设为 ${most} 天时，升级套餐后会自动延长。`:'0 天表示永久保留。'}按服务指定的规则优先，以完整的 UTC 小时分区为清理单位。</p></div>
      <button id="add-rule" type="button" class="btn btn--secondary btn--sm">添加服务覆盖</button></div>
     <form id="policy" class="panel__body">
      <label id="default" class="override"><strong>默认保留期</strong>${daysInput(policy.default_days)}<span>天</span></label>

@@ -630,43 +630,17 @@ func (a *application) deliverAlertContext(ctx context.Context, eventID, tenant, 
 	if a.options.PublicURL != "" {
 		text += "\n" + a.consoleLink("alerts", tenant)
 	}
-	lastErr := ""
+	lastErr := errors.New("no attempts left")
 	var priorAttempts int
 	_ = a.catalog.QueryRow("SELECT attempts FROM alert_deliveries WHERE event_id=? AND tenant_id=?", eventID, tenant).Scan(&priorAttempts)
 	start := priorAttempts + 1
-	client := a.alertClient
-	if !ownTenant(tenant) {
-		client = a.publicAlertClient
-	}
 	for attempt := start; attempt < start+3 && attempt <= 9; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		req, reqErr := webhookRequest(ctx, endpoint, secret, body, text, time.Now())
-		if reqErr == nil {
-			resp, callErr := client.Do(req)
-			if callErr == nil {
-				refusal := webhookRefusal(req, resp)
-				resp.Body.Close()
-				if refusal == nil {
-					_, _ = a.catalog.Exec(`INSERT OR REPLACE INTO alert_deliveries(event_id,tenant_id,attempts,status,last_error,updated_at) VALUES(?,?,?,?,?,?)`, eventID, tenant, attempt, "delivered", "", time.Now().UnixMilli())
-					return nil
-				}
-				lastErr = refusal.Error()
-			} else {
-				// The address itself can be a secret; the error around it repeats it.
-				var failed *url.Error
-				if errors.As(callErr, &failed) {
-					callErr = failed.Err
-				}
-				lastErr = callErr.Error()
-				if !ownTenant(tenant) {
-					// Connection errors name resolved addresses; tenants see none of that.
-					lastErr = "webhook could not be reached"
-				}
-			}
-		} else {
-			lastErr = reqErr.Error()
+		if lastErr = a.postWebhook(ctx, tenant, endpoint, secret, body, text); lastErr == nil {
+			_, _ = a.catalog.Exec(`INSERT OR REPLACE INTO alert_deliveries(event_id,tenant_id,attempts,status,last_error,updated_at) VALUES(?,?,?,?,?,?)`, eventID, tenant, attempt, "delivered", "", time.Now().UnixMilli())
+			return nil
 		}
 		if attempt < start+2 && attempt < 9 {
 			timer := time.NewTimer(time.Duration(1<<(attempt-1)) * 25 * time.Millisecond)
@@ -682,8 +656,65 @@ func (a *application) deliverAlertContext(ctx context.Context, eventID, tenant, 
 	if attempts > 9 {
 		attempts = 9
 	}
-	_, _ = a.catalog.Exec(`INSERT OR REPLACE INTO alert_deliveries(event_id,tenant_id,attempts,status,last_error,updated_at) VALUES(?,?,?,?,?,?)`, eventID, tenant, attempts, "failed", lastErr, time.Now().UnixMilli())
-	return fmt.Errorf("alert webhook delivery failed: %s", lastErr)
+	_, _ = a.catalog.Exec(`INSERT OR REPLACE INTO alert_deliveries(event_id,tenant_id,attempts,status,last_error,updated_at) VALUES(?,?,?,?,?,?)`, eventID, tenant, attempts, "failed", lastErr.Error(), time.Now().UnixMilli())
+	return fmt.Errorf("alert webhook delivery failed: %w", lastErr)
+}
+
+// postWebhook makes one attempt. Its error is fit to show to the tenant.
+func (a *application) postWebhook(ctx context.Context, tenant, endpoint, secret string, body []byte, text string) error {
+	req, err := webhookRequest(ctx, endpoint, secret, body, text, time.Now())
+	if err != nil {
+		return err
+	}
+	client := a.alertClient
+	if !ownTenant(tenant) {
+		client = a.publicAlertClient
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		if !ownTenant(tenant) {
+			// Connection errors name resolved addresses; tenants see none of that.
+			return errors.New("webhook could not be reached")
+		}
+		// The address itself can be a secret; the error around it repeats it.
+		var failed *url.Error
+		if errors.As(err, &failed) {
+			return failed.Err
+		}
+		return err
+	}
+	defer resp.Body.Close()
+	return webhookRefusal(req, resp)
+}
+
+// testAlertRule sends a message marked as a test to the address of a rule, so
+// that a wrong one is found before an alert needs it. It is no alert event.
+func (a *application) testAlertRule(_ http.ResponseWriter, r *http.Request) (any, error) {
+	p, id := identity(r.Context()), r.PathValue("id")
+	tenant := tenantOrDefault(p.TenantID)
+	if err := a.requireAlerts(tenant); err != nil {
+		return nil, err
+	}
+	var name, metric, endpoint, secret string
+	if err := a.catalog.QueryRow("SELECT name,metric,webhook_url,webhook_secret FROM alert_rules WHERE id=? AND tenant_id=?", id, tenant).Scan(&name, &metric, &endpoint, &secret); err != nil {
+		return nil, err
+	}
+	if endpoint == "" {
+		return nil, invalid("This rule has no notification address")
+	}
+	if err := a.limiters.check("alert-test:"+tenant, 6); err != nil {
+		return nil, err
+	}
+	body, err := json.Marshal(map[string]any{"test": true, "state": "test", "rule_name": name, "metric": metric, "event_id": newID("alert_test"), "tenant_id": tenant, "rule_id": id, "occurred_at": time.Now().UTC()})
+	if err != nil {
+		return nil, err
+	}
+	sent := a.postWebhook(r.Context(), tenant, endpoint, secret, body, "Cairn 测试消息\n告警规则「"+name+"」的通知会发到这里。现在没有发生告警。")
+	out, detail := map[string]any{"delivered": sent == nil}, "Delivered"
+	if sent != nil {
+		out["error"], detail = sent.Error(), "Not delivered: "+sent.Error()
+	}
+	return out, logAction(a.catalog, p, "alert_rule_test", id, detail)
 }
 
 func (a *application) alertEvents(_ http.ResponseWriter, r *http.Request) (any, error) {

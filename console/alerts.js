@@ -27,6 +27,8 @@ const chatNotes={
   飞书:'消息会发到这个飞书群。机器人开启了签名校验时，请在下面填写密钥。',Lark:'消息会发到这个 Lark 群。机器人开启了签名校验时，请在下面填写密钥。',
   钉钉:'消息会发到这个钉钉群。机器人的安全设置选「加签」时，请在下面填写密钥；选「自定义关键词」时，关键词填 Cairn。'
 };
+const deliveryError=text=>text.replace('the chat refused the message:','群机器人拒收：').replace('unexpected answer from the chat','对方没有返回预期的结果')
+  .replace('webhook could not be reached','连不上这个地址').replace(/^webhook status (\d+)$/,'对方返回状态码 $1');
 const chatOf=address=>{try{const u=new URL(address);return u.protocol==='https:'?chats[u.host]:undefined;}catch{return undefined;}};
 
 const mails={sent:'邮件已发送',failed:'邮件发送失败',partial:'部分收件人未收到邮件',limited:'已达每日邮件上限',no_recipient:'没有可用的收件邮箱',pending:'等待发送邮件',sending:'正在发送邮件'};
@@ -135,7 +137,7 @@ export async function mount(root){
       <td><span class="cell-main">${esc(r.name)}</span><span class="badge badge--${tone[r.severity]}">${severities[r.severity]||esc(r.severity)}</span></td>
       <td>${esc(condition(r))}${scope(r)?`<br><span class="cell-sub">${esc(scope(r))}</span>`:''}</td><td>${state(r)}</td>
       <td>${[mail&&r.email?'邮件':'',r.webhook_host?chats[r.webhook_host]||`<span class="mono bounded">${esc(r.webhook_host)}</span>`:''].filter(Boolean).join('<br>')||'<span class="muted">仅本页显示</span>'}</td>
-      <td class="actions">${locked?'':`<button class="btn btn--link" data-edit>编辑</button><button class="btn btn--link" data-toggle>${r.enabled?'停用':'启用'}</button>`}<button class="btn btn--link is-danger" data-remove>删除</button></td></tr>`).join(''))
+      <td class="actions">${locked?'':`<button class="btn btn--link" data-edit>编辑</button><button class="btn btn--link" data-toggle>${r.enabled?'停用':'启用'}</button>${r.webhook_host?'<button class="btn btn--link" data-test>测试通知</button>':''}`}<button class="btn btn--link is-danger" data-remove>删除</button></td></tr>`).join(''))
       :empty('还没有告警规则',locked?'升级到包含告警的套餐后可以创建。':'例如：5 分钟内错误日志达到 10 条时提醒。',add(),'alert');
     $$('[data-add]',root).forEach(b=>b.onclick=()=>editor(null,mail,services,load));
     $$('[data-row]',$('#rules')).forEach(tr=>{
@@ -145,6 +147,11 @@ export async function mount(root){
         const {name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity}=r;
         await api('alerts/'+r.id,'PUT',{name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity,enabled:!r.enabled});
         toast(r.enabled?'告警规则已停用':'告警规则已启用');await load();
+      });
+      if($('[data-test]',tr))$('[data-test]',tr).onclick=e=>task(e.currentTarget,null,async()=>{
+        const out=await api('alerts/'+r.id+'/test','POST',{});
+        if(!out.delivered)throw new Error('测试消息没有送达：'+deliveryError(out.error));
+        toast('测试消息已发出','success','请到群里或接收端确认收到。');
       });
       $('[data-remove]',tr).onclick=e=>task(e.currentTarget,null,async()=>{
         if(!await confirmAction('删除告警规则？',`「${r.name}」将不再检查，它的告警记录也会删除。只想暂停请用「停用」。`,'删除规则'))return;
@@ -156,7 +163,7 @@ export async function mount(root){
       return `<tr><td class="mono nowrap">${stamp(e.occurred_at)}</td><td>${esc(quota[metric]||e.rule_name||'')}</td>
       <td>${e.state==='firing'?`<span class="badge badge--danger">${quota[metric]?'提醒':'告警'}</span>`:'<span class="badge badge--success">已恢复</span>'}</td>
       <td class="num">${esc(amount(metric.replace('quota_bytes','ingest_bytes'),e.value))}</td>
-      <td>${[mails[e.mail_status],deliveries[e.delivery_status]].filter(Boolean).join('<br>')||'—'}${e.delivery_status==='failed'&&e.delivery_error?`<br><span class="cell-sub">${esc(e.delivery_error.replace('the chat refused the message:','群机器人拒收：').replace('unexpected answer from the chat','对方没有返回预期的结果'))}</span>`:''}</td></tr>`;
+      <td>${[mails[e.mail_status],deliveries[e.delivery_status]].filter(Boolean).join('<br>')||'—'}${e.delivery_status==='failed'&&e.delivery_error?`<br><span class="cell-sub">${esc(deliveryError(e.delivery_error))}</span>`:''}</td></tr>`;
     }).join('')):'<p class="muted panel__body">还没有告警记录。</p>';
   }
   $('#refresh').onclick=e=>task(e.currentTarget,null,load);

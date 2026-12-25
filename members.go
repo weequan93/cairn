@@ -38,7 +38,10 @@ func (a *application) members(_ http.ResponseWriter, r *http.Request) (any, erro
 }
 
 func (a *application) addMember(_ http.ResponseWriter, r *http.Request) (any, error) {
-	var in tenantMember
+	var in struct {
+		tenantMember
+		RevokeKeys bool `json:"revoke_keys"`
+	}
 	if err := bodyJSON(r, &in); err != nil {
 		return nil, err
 	}
@@ -58,6 +61,7 @@ func (a *application) addMember(_ http.ResponseWriter, r *http.Request) (any, er
 	}
 	now := time.Now().UTC()
 	var changed bool
+	var revoked, left int64
 	err = inTx(a.catalog, func(tx *sql.Tx) error {
 		var oldRole string
 		if err := tx.QueryRow("SELECT role FROM tenant_memberships WHERE tenant_id=? AND subject=?", tenant, in.Subject).Scan(&oldRole); err != nil && err != sql.ErrNoRows {
@@ -100,13 +104,41 @@ func (a *application) addMember(_ http.ResponseWriter, r *http.Request) (any, er
 				return err
 			}
 		}
-		return logAction(tx, actor, "tenant_member_update", in.Subject, in.Role)
+		detail := in.Role
+		// Someone who may no longer make query keys has still seen the old ones.
+		if changed && !(principal{Type: in.Role}).can(capReadKeys) {
+			if revoked, left, err = settleQueryKeys(tx, tenant, in.Subject, in.RevokeKeys, now.UnixMilli()); err != nil {
+				return err
+			}
+			if revoked > 0 {
+				detail += fmt.Sprintf(", revoked %d query keys", revoked)
+			}
+		}
+		return logAction(tx, actor, "tenant_member_update", in.Subject, detail)
 	})
 	if err == nil && changed {
 		a.endSessions(tenant, in.Subject)
 	}
 	in.CreatedAt = now
-	return in, err
+	return struct {
+		tenantMember
+		Revoked int64 `json:"revoked_keys"`
+		Left    int64 `json:"remaining_keys"`
+	}{in.tenantMember, revoked, left}, err
+}
+
+// settleQueryKeys revokes the query keys a member has seen, or counts them.
+func settleQueryKeys(tx *sql.Tx, tenant, subject string, revoke bool, now int64) (revoked, left int64, err error) {
+	if !revoke {
+		err = tx.QueryRow("SELECT count(*) FROM api_keys WHERE "+liveQueryKeys, tenant, subject, now, now).Scan(&left)
+		return 0, left, err
+	}
+	res, err := tx.Exec("UPDATE api_keys SET revoked_at=? WHERE "+liveQueryKeys, now, tenant, subject, now, now)
+	if err != nil {
+		return 0, 0, err
+	}
+	revoked, err = res.RowsAffected()
+	return revoked, 0, err
 }
 
 func (a *application) removeMember(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -158,15 +190,12 @@ func (a *application) removeMember(_ http.ResponseWriter, r *http.Request) (any,
 			return err
 		}
 		detail := "Removed tenant member"
-		if in.RevokeKeys {
-			res, err := tx.Exec("UPDATE api_keys SET revoked_at=? WHERE "+liveQueryKeys, now, tenant, subject, now, now)
-			if err != nil {
-				return err
-			}
-			revoked, _ = res.RowsAffected()
-			detail += fmt.Sprintf(", revoked %d query keys", revoked)
-		} else if err := tx.QueryRow("SELECT count(*) FROM api_keys WHERE "+liveQueryKeys, tenant, subject, now, now).Scan(&left); err != nil {
+		var err error
+		if revoked, left, err = settleQueryKeys(tx, tenant, subject, in.RevokeKeys, now); err != nil {
 			return err
+		}
+		if in.RevokeKeys {
+			detail += fmt.Sprintf(", revoked %d query keys", revoked)
 		}
 		return logAction(tx, actor, "tenant_member_delete", subject, detail)
 	})

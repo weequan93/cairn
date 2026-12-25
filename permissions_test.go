@@ -49,7 +49,7 @@ var endpointRoles = map[string]string{
 
 	"POST assist/parser": "operator", "GET usage": "operator", "GET quota": "operator",
 	"GET alerts": "operator", "POST alerts": "operator", "PUT alerts/{id}": "operator",
-	"DELETE alerts/{id}": "operator", "GET alerts/events": "operator", "POST alerts/{id}/evaluate": "operator",
+	"DELETE alerts/{id}": "operator", "GET alerts/events": "operator", "POST alerts/{id}/evaluate": "operator", "POST alerts/{id}/test": "operator",
 	"POST parsers/detect": "operator", "POST parsers/preview": "operator", "GET parsers": "operator",
 	"GET parsers/{id}": "operator", "GET parsers/{id}/failures": "operator", "POST parsers": "operator",
 	"PUT parsers/{id}": "operator", "DELETE parsers/{id}": "operator", "POST parsers/{id}/backtest": "operator",

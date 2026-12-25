@@ -34,7 +34,7 @@ export const actionNames={
   key_create:'创建密钥',key_rotate:'轮换密钥',key_revoke:'吊销密钥',key_limit:'修改密钥限额',
   source_create:'新建数据源',source_delete:'删除数据源',source_timezone:'修改数据源时区',
   parser_save:'保存解析规则',parser_activate:'启用解析规则',parser_deactivate:'停用解析规则',parser_rollback:'回退解析规则',parser_backtest:'测试解析规则',parser_delete:'删除解析规则',
-  alert_rule_create:'新建告警规则',alert_rule_update:'修改告警规则',alert_rule_delete:'删除告警规则',
+  alert_rule_create:'新建告警规则',alert_rule_update:'修改告警规则',alert_rule_delete:'删除告警规则',alert_rule_test:'测试告警通知',
   alert_firing:'告警触发',alert_resolved:'告警恢复',alert_ok:'告警恢复',alert_delivery_succeeded:'告警通知成功',alert_delivery_failed:'告警通知失败',quota_soft_limit:'用量提醒',
   tenant_create:'创建组织',tenant_status_update:'修改组织状态',tenant_quota_update:'修改额度',
   tenant_invite:'邀请成员',tenant_invite_accept:'接受邀请',tenant_invite_decline:'拒绝邀请',tenant_invite_revoke:'撤销邀请',

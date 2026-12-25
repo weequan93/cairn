@@ -13,7 +13,7 @@ const local={admin:'本地管理员账号',viewer:'本地只读账号'};
 export async function mount(root) {
   // Only the platform administrator sees, and switches between, other tenants.
   const platform=Boolean(session.platform_admin);
-  let tenants=platform?(await api('tenants')).items:[];
+  let tenants=(await api('tenants')).items; // others see only their own
   let tenant=session.tenant_id;
   const query=()=>tenant===session.tenant_id?'':'?tenant='+encodeURIComponent(tenant);
   const label=()=>tenants.find(t=>t.id===tenant)?.name||tenant;
@@ -37,7 +37,7 @@ export async function mount(root) {
       ${platform?'<select class="select" id="tenant" aria-label="组织"></select>':''}</div>
       <div id="members">${busy()}</div></section>
       <section class="panel" id="invite-panel" hidden><div class="panel__head"><div><h2>待接受的邀请</h2><p>链接 7 天内有效，只能由受邀邮箱使用。</p></div>
-      <button type="button" class="btn btn--primary btn--sm" id="invite">按邮箱邀请</button></div><div id="invitations"></div></section>`+
+      <button type="button" class="btn btn--primary btn--sm" id="invite">按邮箱邀请</button></div><div id="sent-invitations"></div></section>`+
     (renamable?`<section class="panel"><div class="panel__head"><div><h2>组织名称</h2><p>显示在组织切换、邀请邮件和通知中。组织 ID 不变，密钥和接入配置不受影响。</p></div></div>
       <form class="panel__body flow compact" id="rename" autocomplete="off"><label class="field">名称<input class="input" name="name" required maxlength="100"></label>
       ${alertBox}<div><button class="btn btn--secondary btn--sm" type="submit">保存名称</button></div></form></section>`:'')+
@@ -71,21 +71,34 @@ export async function mount(root) {
     $$('[data-row]',box).forEach(tr=>{
       const m=items[Number(tr.dataset.row)];
       const edit=$('[data-edit]',tr),remove=$('[data-remove]',tr);
-      if(edit)edit.onclick=()=>editor(m);
+      if(edit)edit.onclick=e=>task(e.currentTarget,null,async()=>editor(m,await queryKeys(m)));
       if(remove)remove.onclick=e=>task(e.currentTarget,null,async()=>{
         await removal(m);
       });
     });
   }
 
-  // Someone who has seen a query key can read logs with it after leaving.
+  // Someone who has seen a query key can read logs with it after leaving, or
+  // with a role that may not make one.
+  async function queryKeys(m){
+    const all=await Promise.all(['ai_read','human_read'].map(async type=>{
+      const found=[];
+      for(let cursor='';;){
+        const {items,next_cursor}=await api('keys?limit=200&type='+type+'&cursor='+encodeURIComponent(cursor));
+        found.push(...items);
+        if(!(cursor=next_cursor))return found;
+      }
+    }));
+    return all.flat().filter(k=>k.created_by===m.subject&&['active','grace'].includes(k.status));
+  }
+  const revokeChoice=keys=>`<label class="check-row"><input type="checkbox" name="revoke" checked>同时吊销对方创建或轮换的 ${keys.length} 个查询密钥</label>
+       <p class="field__hint">${esc(keys.map(k=>k.name).join('、'))}。保留的密钥仍可读取日志；吊销后，正在使用它们的工具会停止工作。</p>`;
+
   async function removal(m){
-    const lists=await Promise.all(['ai_read','human_read'].map(type=>api('keys?limit=200&type='+type)));
-    const keys=lists.flatMap(l=>l.items).filter(k=>k.created_by===m.subject&&['active','grace'].includes(k.status));
+    const keys=await queryKeys(m);
     const d=dialog({title:'移除成员？',desc:m.email||m.subject,body:`<form autocomplete="off">
       <p class="muted">对方的登录立即结束，发出的邀请失效，不能再进入${other()?`「${esc(label())}」`:'本组织'}。</p>
-      ${keys.length?`<label class="check-row"><input type="checkbox" name="revoke" checked>同时吊销对方创建或轮换的 ${keys.length} 个查询密钥</label>
-       <p class="field__hint">${esc(keys.map(k=>k.name).join('、'))}。保留的密钥仍可读取日志；吊销后，正在使用它们的工具会停止工作。</p>`:''}
+      ${keys.length?revokeChoice(keys):''}
       <p class="field__hint">写入密钥不受影响。</p>
       ${alertBox}<div class="modal__foot"><button data-close type="button" class="btn btn--ghost">取消</button>
       <button class="btn btn--danger" type="submit">移除成员</button></div></form>`});
@@ -96,24 +109,28 @@ export async function mount(root) {
     });
   }
 
-  function editor(member){
+  function editor(member,keys=[]){
     const d=dialog({title:member?'修改角色':'添加成员',desc:'组织：'+label(),body:`<form autocomplete="off">
       <label class="field">账号 ID<input class="input mono" name="subject" required maxlength="200" autocapitalize="none" value="${esc(member?.subject||'')}" ${member?'readonly':''}></label>
       <label class="field">角色<select class="select" name="role">${options(other()?roles.slice(0,1):roles.filter(([id])=>id!=='owner'||can('owners')),member?.role||(other()?'owner':'viewer'))}</select></label>
+      ${keys.length?`<div id="old-keys" class="flow compact" hidden>${revokeChoice(keys)}</div>`:''}
       ${alertBox}<div class="modal__foot"><button data-close type="button" class="btn btn--ghost">取消</button>
       <button class="btn btn--primary" type="submit">保存</button></div></form>`});
+    const role=$('[name=role]',d);
+    const lower=()=>['operator','viewer'].includes(role.value)&&role.value!==member?.role;
+    if(keys.length)role.onchange=()=>{$('#old-keys',d).hidden=!lower();};
     onForm($('form',d),async data=>{
       const subject=data.subject.trim();
       if(local[subject])throw new Error('admin 和 viewer 是本地账号的名称，单点登录不接受。');
-      await api('members/'+encodeURIComponent(subject)+query(),'PUT',{subject,role:data.role});
-      d.finish();toast(member?'角色已更新':'成员已添加');await load();
+      const {revoked_keys:n}=await api('members/'+encodeURIComponent(subject)+query(),'PUT',{subject,role:data.role,revoke_keys:lower()&&Boolean(data.revoke)});
+      d.finish();toast(n?`角色已更新，吊销了 ${n} 个密钥`:member?'角色已更新':'成员已添加');await load();
     });
   }
 
   async function loadInvitations(){
     if(!invitations)return;
     $('#invite-panel').hidden=false;
-    const box=$('#invitations');
+    const box=$('#sent-invitations');
     let items;
     try{({items}=await api('invitations'+query()));}
     catch(err){loadError(box,err,loadInvitations);return;}
@@ -153,9 +170,9 @@ export async function mount(root) {
 
   $('#add-member').onclick=()=>editor();
   if(renamable){
-    const own=await api('tenants');
+    const own=tenants.find(t=>t.id===session.tenant_id);
     const field=$('#rename [name=name]');
-    field.value=own.items.find(t=>t.id===session.tenant_id)?.name||'';
+    field.value=own?.name||'';
     onForm($('#rename'),async data=>{
       const wanted=data.name.trim();
       const {name}=await api('organization','PUT',{name:wanted});
@@ -163,7 +180,8 @@ export async function mount(root) {
       toast('组织名称已更新');
       const shown=$('#organisation option:checked');
       if(shown)shown.textContent=name;
-      if(platform){tenants=(await api('tenants')).items;drawTenants();}
+      if(own)own.name=name;
+      drawTenants();
     });
   }
   if(closable)exportButton();

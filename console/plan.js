@@ -14,6 +14,9 @@ function current(p){
   if(p.writes_paused)warnings.push('付款逾期超过 7 天，新日志已暂停写入；已有数据仍可查询。更新付款方式后恢复。');
   else if(p.past_due_since)warnings.push(`${stamp(p.past_due_since)} 起扣款失败。逾期 7 天暂停写入，30 天后降为免费版。`);
   if(p.retention_days>p.plan.retention_days)warnings.push(`历史数据暂时仍保留 ${p.retention_days} 天。${p.keep_until?stamp(p.keep_until)+' 之后':'宽限期结束后'}只保留 ${p.plan.retention_days} 天，更早的数据会被删除，无法找回。`);
+  if(p.used.members>p.plan.members)warnings.push(`现有 ${p.used.members} 名成员，超过套餐的 ${p.plan.members} 名。现有成员仍可使用，减少到上限以下或升级套餐后才能再邀请。`);
+  // The organisation's own setting can be shorter than what it pays for.
+  const shorter=p.kept_days<p.retention_days?`<p class="muted">留存策略设为默认保留 ${p.kept_days} 天，比套餐允许的短。${can('data_policy')?'<a href="/console/storage.html">调整留存策略</a>':'需要更久请联系组织的管理员。'}</p>`:'';
   const end=p.period_end?`<p class="muted">${p.cancelling?'订阅已取消，有效期至':'当前账期至'} ${stamp(p.period_end)}</p>`:'';
   return `<section class="panel"><div class="panel__head"><div><h2>当前套餐：${esc(p.plan.name)}</h2><p>状态：${esc(statusNames[p.status]||p.status)}。用量按自然月（UTC）计算。每次检索、翻页、自动刷新、下载检索结果、打开日志详情和 AI 查询各计一次查询。</p></div>
     ${p.billed&&p.payments&&can('billing')?`<button type="button" class="btn btn--secondary btn--sm" id="portal">账单与付款方式 ${ico('external')}</button>`:''}</div>
@@ -21,7 +24,7 @@ function current(p){
       ${usage('本月写入',p.used.bytes,p.plan.bytes_monthly,bytes)}
       ${usage('本月查询',p.used.queries,p.plan.queries_monthly,num)}
       ${usage('成员',p.used.members,p.plan.members,num)}
-      <p>日志保留：<strong>${p.retention_days} 天</strong> · 告警：<strong>${p.plan.alerts?'可用':'不含'}</strong></p>${end}</div></section>`;
+      <p>日志保留：最长 <strong>${p.retention_days} 天</strong> · 告警：<strong>${p.plan.alerts?'可用':'不含'}</strong></p>${shorter}${end}</div></section>`;
 }
 
 function choices(p){

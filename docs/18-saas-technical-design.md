@@ -111,7 +111,7 @@ org_close                             ✓
 
 ### 提醒与暂停
 
-- 提醒(`notices.go`):`notices(tenant_id, kind, period, created_at, mailed_at)` 记录每种提醒,`period` 为月份加额度、扣款失败时间或留存宽限的截止时间(`retention_shorter`),因此同一原因只发一封邮件。写入被拒时直接记录"已用完",因为超限的整批不计入用量,单看合计判断不出。
+- 提醒(`notices.go`):`notices(tenant_id, kind, period, created_at, mailed_at)` 记录每种提醒,`period` 为月份加额度、扣款失败时间或留存宽限的截止时间(`retention_shorter`),因此同一原因每位所有者只收一封邮件(`told` 记录已收到的人)。写入密钥到期前 7 天的提醒以密钥 ID 为 `period`。写入被拒时直接记录"已用完",因为超限的整批不计入用量,单看合计判断不出。
 - 暂停(`suspension.go`):`subscriptions.uncollected_id` 记录已停止收款的订阅,与组织状态不一致时每分钟对账一次,Stripe 故障不妨碍暂停。
 
 密钥通过 `CAIRN_STRIPE_SECRET_KEY`、`CAIRN_STRIPE_WEBHOOK_SECRET`(或 `_FILE`)提供,不写入配置文件和日志。先全部在测试模式开发。

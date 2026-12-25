@@ -67,7 +67,7 @@ org_close                             ✓</pre></div>
 <p>价格 ID 在配置文件 <code>stripe.prices</code> 中。降级前由门户自身确认;生效后的留存宽限和欠费由 Cairn 提醒。</p>
 <p>对账(<code>reconcile.go</code>):回调可能丢失,后台按 <code>checked_at</code> 和 <code>checkout_at</code> 主动查询 Stripe,有效订阅每 24 小时、周期已结束的每小时、未完成的付款页两天内每 10 分钟。每轮最多 50 个,遇到故障停止本轮,出错的那个 10 分钟后重试。</p>
 <h3 id="提醒与暂停">提醒与暂停</h3>
-<ul><li>提醒(<code>notices.go</code>):<code>notices(tenant_id, kind, period, created_at, mailed_at)</code> 记录每种提醒,<code>period</code> 为月份加额度、扣款失败时间或留存宽限的截止时间(<code>retention_shorter</code>),因此同一原因只发一封邮件。写入被拒时直接记录"已用完",因为超限的整批不计入用量,单看合计判断不出。</li><li>暂停(<code>suspension.go</code>):<code>subscriptions.uncollected_id</code> 记录已停止收款的订阅,与组织状态不一致时每分钟对账一次,Stripe 故障不妨碍暂停。</li></ul>
+<ul><li>提醒(<code>notices.go</code>):<code>notices(tenant_id, kind, period, created_at, mailed_at)</code> 记录每种提醒,<code>period</code> 为月份加额度、扣款失败时间或留存宽限的截止时间(<code>retention_shorter</code>),因此同一原因每位所有者只收一封邮件(<code>told</code> 记录已收到的人)。写入密钥到期前 7 天的提醒以密钥 ID 为 <code>period</code>。写入被拒时直接记录"已用完",因为超限的整批不计入用量,单看合计判断不出。</li><li>暂停(<code>suspension.go</code>):<code>subscriptions.uncollected_id</code> 记录已停止收款的订阅,与组织状态不一致时每分钟对账一次,Stripe 故障不妨碍暂停。</li></ul>
 <p>密钥通过 <code>CAIRN_STRIPE_SECRET_KEY</code>、<code>CAIRN_STRIPE_WEBHOOK_SECRET</code>(或 <code>_FILE</code>)提供,不写入配置文件和日志。先全部在测试模式开发。</p>
 <p>现有的按单价计费页面(<code>billing.go</code>)保留给运营方做成本核算,不向客户显示。</p>
 <h2 id="组织注销">组织注销</h2>

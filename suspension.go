@@ -71,7 +71,7 @@ func (a *application) syncCollection() error {
 		}
 		if running(c.status) {
 			var out struct{}
-			if err := a.stripe(http.MethodPost, "/v1/subscriptions/"+url.PathEscape(c.subscription), form, &out); err != nil {
+			if err := a.unlessMissing(c.tenant, c.subscription, a.stripe(http.MethodPost, "/v1/subscriptions/"+url.PathEscape(c.subscription), form, &out)); err != nil {
 				failed = errors.Join(failed, err)
 				continue
 			}

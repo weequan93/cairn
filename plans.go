@@ -173,6 +173,11 @@ func (a *application) planInfo(_ http.ResponseWriter, r *http.Request) (any, err
 	out["past_due_since"] = timestamp(s.PastDueSince)
 	out["writes_paused"] = s.writesPaused(now)
 	out["retention_days"] = s.retentionDays(now)
+	own, _, err := a.retentionFor(tenant)
+	if err != nil {
+		return nil, err
+	}
+	out["kept_days"] = own.Default
 	out["keep_until"] = timestamp(s.KeepUntil)
 	out["used"] = map[string]int64{"bytes": total["ingest_bytes"], "queries": total["query_calls"], "members": members}
 	return out, nil

@@ -82,6 +82,7 @@ func (a *application) controls(mux *http.ServeMux) {
 	a.api(mux, "DELETE /api/v1/alerts/{id}", capIngestConfig, a.deleteAlertRule)
 	a.api(mux, "GET /api/v1/alerts/events", capIngestConfig, a.alertEvents)
 	a.api(mux, "POST /api/v1/alerts/{id}/evaluate", capIngestConfig, a.evaluateAlertHTTP)
+	a.api(mux, "POST /api/v1/alerts/{id}/test", capIngestConfig, a.testAlertRule)
 	a.api(mux, "GET /api/v1/storage", capRead, platformOnly(a.storageInfo))
 	a.api(mux, "POST /api/v1/parsers/detect", capIngestConfig, a.parserDetect)
 	a.api(mux, "POST /api/v1/parsers/preview", capIngestConfig, a.parserPreview)

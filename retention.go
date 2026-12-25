@@ -70,20 +70,25 @@ func (s *store) plannedRetention(tenant string, limit int) (retention, string, e
 	if err := s.setting(name, &cfg); err != nil {
 		return cfg, "", err
 	}
-	if cfg.Overrides == nil {
-		cfg.Overrides = map[string]int{}
-	}
-	within := func(days int) int {
+	return cfg.within(limit), name, nil
+}
+
+// within holds the policy to what a plan allows. 0 means as long as that.
+func (cfg retention) within(limit int) retention {
+	return cfg.each(func(days int) int {
 		if days == 0 || days > limit {
 			return limit
 		}
 		return days
-	}
-	cfg.Default = within(cfg.Default)
+	})
+}
+
+func (cfg retention) each(change func(int) int) retention {
+	out := retention{Default: change(cfg.Default), Overrides: map[string]int{}}
 	for service, days := range cfg.Overrides {
-		cfg.Overrides[service] = within(days)
+		out.Overrides[service] = change(days)
 	}
-	return cfg, name, nil
+	return out
 }
 
 func (cfg retention) days(service string) int {
@@ -178,8 +183,17 @@ func (s *store) expire(now time.Time) error {
 }
 
 func (a *application) getRetention(_ http.ResponseWriter, r *http.Request) (any, error) {
-	cfg, _, err := a.retentionFor(identity(r.Context()).TenantID)
-	return cfg, err
+	tenant := identity(r.Context()).TenantID
+	cfg, _, err := a.retentionFor(tenant)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"default_days": cfg.Default, "overrides": cfg.Overrides}
+	sub, planned, err := loadSubscription(a.catalog, tenantOrDefault(tenant))
+	if planned {
+		out["max_days"] = sub.effective(time.Now()).RetentionDays
+	}
+	return out, err
 }
 
 func (a *application) putRetention(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -218,13 +232,24 @@ func (a *application) putRetention(_ http.ResponseWriter, r *http.Request) (any,
 	if err != nil {
 		return nil, err
 	}
+	applied := cfg
 	if planned {
-		limit := paid.effective(time.Now()).RetentionDays
+		now := time.Now()
+		limit := paid.effective(now).RetentionDays
 		for _, days := range append(slices.Collect(maps.Values(cfg.Overrides)), cfg.Default) {
 			if days < 1 || days > limit {
 				return nil, planRequired(fmt.Sprintf("The plan keeps logs for 1 to %d days", limit))
 			}
 		}
+		// Whoever takes all that the plan allows gets more when the plan grows,
+		// so that is stored as such and not as today's number of days.
+		cfg = cfg.each(func(days int) int {
+			if days == limit {
+				return 0
+			}
+			return days
+		})
+		applied = cfg.within(paid.retentionDays(now))
 	}
 	current, _, err := a.retentionFor(actor.TenantID)
 	if err != nil {
@@ -238,7 +263,7 @@ func (a *application) putRetention(_ http.ResponseWriter, r *http.Request) (any,
 	}
 	own := tenantOrDefault(actor.TenantID)
 	impact, files := a.expirationPlan(func(tenant string) (retention, bool) {
-		return cfg, tenant == own || setting == "retention" && names[tenant] == "retention"
+		return applied, tenant == own || setting == "retention" && names[tenant] == "retention"
 	}, time.Now())
 	paths := make([]string, len(files))
 	for i, p := range files {
@@ -262,5 +287,5 @@ func (a *application) putRetention(_ http.ResponseWriter, r *http.Request) (any,
 		}
 		return logAction(tx, actor, "retention_update", "retention", string(raw))
 	})
-	return cfg, err
+	return applied, err
 }

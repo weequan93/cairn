@@ -35,7 +35,7 @@ func (a *application) alreadyCancelling(tenant string) (bool, error) {
 		CancelAtPeriodEnd bool  `json:"cancel_at_period_end"`
 		CancelAt          int64 `json:"cancel_at"`
 	}
-	err = a.stripe(http.MethodGet, "/v1/subscriptions/"+url.PathEscape(s.ID), nil, &remote)
+	err = a.unlessMissing(tenant, s.ID, a.stripe(http.MethodGet, "/v1/subscriptions/"+url.PathEscape(s.ID), nil, &remote))
 	return remote.CancelAtPeriodEnd || remote.CancelAt > 0, err
 }
 
@@ -50,7 +50,18 @@ func (a *application) setSubscriptionCancel(tenant string, cancel bool) error {
 		form.Set("cancel_at_period_end", "true")
 	}
 	var out struct{}
-	return a.stripe(http.MethodPost, "/v1/subscriptions/"+url.PathEscape(s.ID), form, &out)
+	return a.unlessMissing(tenant, s.ID, a.stripe(http.MethodPost, "/v1/subscriptions/"+url.PathEscape(s.ID), form, &out))
+}
+
+// unlessMissing lets an organisation close although Stripe does not know its
+// subscription: there is nothing to cancel there. It may belong to another
+// Stripe account, which only the operator can look into.
+func (a *application) unlessMissing(tenant, id string, err error) error {
+	if errors.Is(err, errStripeMissing) {
+		slog.Error("Stripe does not know this subscription; if it is in another account, cancel it there by hand", "tenant", tenant, "subscription", id)
+		return nil
+	}
+	return err
 }
 
 // endSubscription cancels at once, so a removed organisation is never billed.
@@ -67,13 +78,13 @@ func (a *application) endSubscription(tenant string) error {
 	}
 	var remote struct{ Status string }
 	path := "/v1/subscriptions/" + url.PathEscape(s.ID)
-	if err := a.stripe(http.MethodGet, path, nil, &remote); err != nil {
+	if err := a.unlessMissing(tenant, s.ID, a.stripe(http.MethodGet, path, nil, &remote)); err != nil {
 		return err
 	}
 	if !running(remote.Status) {
 		return nil
 	}
-	return a.stripe(http.MethodDelete, path, nil, &remote)
+	return a.unlessMissing(tenant, s.ID, a.stripe(http.MethodDelete, path, nil, &remote))
 }
 
 func (a *application) closeOrganisation(w http.ResponseWriter, r *http.Request) (any, error) {

@@ -40,15 +40,8 @@ func (a *application) mailClosures(ctx context.Context, now time.Time) error {
 		if err := json.Unmarshal([]byte(c.told), &told); err != nil {
 			return err
 		}
-		type owner struct{ subject, email string }
-		var owners []owner
-		if err := a.each(func(rows *sql.Rows) error {
-			var o owner
-			err := rows.Scan(&o.subject, &o.email)
-			owners = append(owners, o)
-			return err
-		}, `SELECT min(u.subject),u.email FROM tenant_memberships m JOIN users u ON u.subject=m.subject AND u.email<>''
- WHERE m.tenant_id=? AND m.role='owner' GROUP BY u.email ORDER BY u.email`, c.tenant); err != nil {
+		owners, err := a.ownerMails(c.tenant)
+		if err != nil {
 			return err
 		}
 		subject, text := closureMessage(c.name, c.by, a.options.PublicURL, time.UnixMilli(c.until))
@@ -81,6 +74,21 @@ func (a *application) mailClosures(ctx context.Context, now time.Time) error {
 		}
 	}
 	return nil
+}
+
+type ownerMail struct{ subject, email string }
+
+// ownerMails are the owners of an organisation, each address once.
+func (a *application) ownerMails(tenant string) ([]ownerMail, error) {
+	var owners []ownerMail
+	err := a.each(func(rows *sql.Rows) error {
+		var o ownerMail
+		err := rows.Scan(&o.subject, &o.email)
+		owners = append(owners, o)
+		return err
+	}, `SELECT min(u.subject),u.email FROM tenant_memberships m JOIN users u ON u.subject=m.subject AND u.email<>''
+ WHERE m.tenant_id=? AND m.role='owner' GROUP BY u.email ORDER BY u.email`, tenant)
+	return owners, err
 }
 
 func closureMessage(name, by, publicURL string, until time.Time) (subject, text string) {
