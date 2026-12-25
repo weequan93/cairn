@@ -332,7 +332,7 @@ Parquet 中的 `blob_ref` 使用 `分段/文件名#起始字节:压缩字节数:
 程序不能改写已经生成的副本。为了在注销后 30 天内清除干净，部署时需要：
 
 - 送往其他系统的审计副本按同样期限删除该组织的记录（每行有 `tenant_id`）；
-- 独立备份和磁盘快照的保存期不超过 30 天；
+- 独立备份和磁盘快照的保存期不超过 30 天（桶里自动保留的目录快照最长 14 天，不需处理）；
 - 对象存储开启版本控制时，用生命周期规则让旧版本在 30 天内过期；
 - 从备份恢复后，重新核对 `closures` 中已注销的组织。
 
@@ -359,6 +359,22 @@ Parquet 中的 `blob_ref` 使用 `分段/文件名#起始字节:压缩字节数:
 ```
 
 归档备份会先补齐上传，再在原前缀生成目录快照。`restore` 校验目录并恢复到空目录，后续读取按需下载。`verify` 对 SQLite 做完整性和外键检查，流式校验活动对象长度及 SHA-256。它会读取所有已归档对象，可能产生流量费。报告中的 `pending_partitions` 表示仅有本地副本的待上传分区。校验成功不代表历史快照比当前目录新。
+
+运行中的归档实例约每 15 分钟更新一次目录快照。每小时和每天的第一份快照另外保留：最近 24 小时每小时一份，最近 14 天每天一份，放在 `_cairn/catalog-history/` 下，到期后自动被新的覆盖。目录损坏或设置被误改、最新快照也已经带上错误时，可以用较早的一份恢复：
+
+```sh
+./cairn restore -config archive.local.json -list
+./cairn restore -config archive.local.json -data ./recovered -copy hour-09 > newer.txt
+./cairn verify -config archive.local.json -data ./recovered
+```
+
+较早的目录与现在的桶不完全一致，`restore -copy` 会按桶里的实际文件调整：
+
+- 之后被合并或删除的文件不再列入，命令会报告少了多少条日志。
+- 之后写入或合并出来的文件不在目录中，路径写到标准输出。日志还在桶里，审核后可用 `rebuild -files` 重建到另一个目录。
+- 那份快照之后提交的删除、组织注销、成员和密钥变更都不在其中。对外开放前，重新提交这些删除和注销，并撤销应当失效的密钥。
+
+最新快照可用时优先用它，不带 `-copy` 即可。
 
 如果没有可用的目录快照，`rebuild` 可列出本地或归档中的候选文件。只有人工依据独立记录排除重复、已退役或包含删除数据的文件后，才可把审核过的清单用于新目录。
 
@@ -417,7 +433,7 @@ make upgrade-test OLD_BINARY=/path/to/cairn-0.2.2
 
 用户注销个人账号后，Cairn 删除邮箱、成员关系、收到的邀请和会话，并在平台审计写入 `account_deleted`，对象是账号 ID。Cairn 没有身份服务的管理权限，运营方需据此在 Cognito 用户池中删除该用户，否则其邮箱仍留在那里。对方再次登录会得到一个没有任何组织的新账号。各组织的审计记录保留，已有备份按备份的过期时间清除。
 
-`/healthz` 表示进程可响应。`/readyz` 探测 SQLite、目录写入并在归档模式检查桶可达性，结果沿用 5 秒，频繁访问不会增加磁盘写入和对象存储请求。它无法替代完整的对象校验。`/metrics` 提供 Prometheus 文本指标。自身日志输出到标准输出，请把 Cairn 的日志从采集目标中排除。
+`/healthz` 表示进程可响应。`cairn health` 请求本机服务的 `/readyz`，失败时返回非零退出码，用作容器健康检查；`compose.yaml` 已经配置。编排系统会重启不健康的容器时改用 `cairn health -live`，只检查 `/healthz`，避免对象存储短暂故障引起反复重启。`/readyz` 探测 SQLite、目录写入并在归档模式检查桶可达性，结果沿用 5 秒，频繁访问不会增加磁盘写入和对象存储请求。它无法替代完整的对象校验。`/metrics` 提供 Prometheus 文本指标。自身日志输出到标准输出，请把 Cairn 的日志从采集目标中排除。
 
 - 关注 `cairn_wal_bytes`、`cairn_pending_uploads` 和 `cairn_upload_failures_total`。持续上升时检查存储连接、密钥、网络及本地余量。
 - 当 `cairn_wal_mirror_enabled` 为 1 时，`cairn_wal_mirror_ready` 应为 1。结合 `/readyz` 检查两块盘的可写性。`cairn_disk_used_bytes` 和 `cairn_disk_available_bytes` 表示数据目录所在卷的占用与可用空间。

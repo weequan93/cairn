@@ -7,8 +7,9 @@ import "slices"
 type capability string
 
 const (
-	capAccount      capability = "account"       // any signed-in account, with or without an organisation
-	capRead         capability = "read"          // overview, search, log detail, saved views
+	capAccount      capability = "account" // any signed-in account, with or without an organisation
+	capRead         capability = "read"    // overview, search, log detail, saved views
+	capDownload     capability = "download"
 	capIngestConfig capability = "ingest_config" // sources, write keys, parsers, alerts
 	capUsageRead    capability = "usage_read"    // the organisation's usage and quota
 	capReadKeys     capability = "read_keys"     // AI and human query keys, which take data out
@@ -22,7 +23,7 @@ const (
 
 var (
 	viewerCapabilities   = []capability{capRead}
-	operatorCapabilities = append(slices.Clip(viewerCapabilities), capIngestConfig, capUsageRead)
+	operatorCapabilities = append(slices.Clip(viewerCapabilities), capDownload, capIngestConfig, capUsageRead)
 	adminCapabilities    = append(slices.Clip(operatorCapabilities), capReadKeys, capDataPolicy, capAuditRead, capMembers)
 	ownerCapabilities    = append(slices.Clip(adminCapabilities), capOwners, capBilling, capOrgClose)
 

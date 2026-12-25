@@ -65,13 +65,16 @@ func runCommand(ctx context.Context, args []string) error {
 		}
 		fmt.Println(version)
 		return nil
-	case "serve", "backup", "restore", "compact", "rebuild", "verify", "recover-wal":
+	case "serve", "backup", "restore", "compact", "rebuild", "verify", "recover-wal", "health":
 	default:
 		return fmt.Errorf("unknown command %q, see cairn -help", command)
 	}
 	c, err := parseConfig(command, args)
 	if err != nil {
 		return err
+	}
+	if command == "health" {
+		return checkHealth(ctx, c)
 	}
 	if command == "recover-wal" {
 		return recoverMirror(ctx, c, os.Stdout)
@@ -98,7 +101,10 @@ func runCommand(ctx context.Context, args []string) error {
 		return rebuild(ctx, c, bucket, os.Stdout)
 	}
 	if command == "restore" {
-		return restoreCatalog(ctx, c.Data, remote)
+		if c.ListCopies {
+			return listCopies(ctx, remote, os.Stdout)
+		}
+		return restoreCopy(ctx, c.Data, remote, c.Copy, os.Stdout)
 	}
 	s, err := openWithLease(c.Data, cfg, remote, c.WALMirror, c.LeaseFile)
 	if err != nil {

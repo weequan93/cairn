@@ -25,13 +25,17 @@ import (
 var archivedName = regexp.MustCompile(`^([a-zA-Z0-9_-]+)-[0-9a-f]{16}\.parquet$`)
 
 func (b *s3Bucket) list(ctx context.Context, visit func(string, int64, string) error) error {
+	return b.listUnder(ctx, "", func(key string, item minio.ObjectInfo) error { return visit(key, item.Size, item.ETag) })
+}
+
+func (b *s3Bucket) listUnder(ctx context.Context, under string, visit func(string, minio.ObjectInfo) error) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	prefix := b.config.Prefix
 	if prefix != "" {
 		prefix += "/"
 	}
-	for item := range b.client.ListObjectsIter(ctx, b.config.Bucket, minio.ListObjectsOptions{Prefix: prefix, Recursive: true}) {
+	for item := range b.client.ListObjectsIter(ctx, b.config.Bucket, minio.ListObjectsOptions{Prefix: prefix + under, Recursive: true}) {
 		if item.Err != nil {
 			return item.Err
 		}
@@ -45,7 +49,7 @@ func (b *s3Bucket) list(ctx context.Context, visit func(string, int64, string) e
 		if !filepath.IsLocal(key) || filepath.Clean(key) != key || key == "." || strings.ContainsAny(key, "\x00\r\n") {
 			return errors.New("invalid object path")
 		}
-		if err := visit(key, item.Size, item.ETag); err != nil {
+		if err := visit(key, item); err != nil {
 			return err
 		}
 	}

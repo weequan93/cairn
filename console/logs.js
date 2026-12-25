@@ -1,4 +1,4 @@
-import { $, $$, api, esc, ico, num, stamp, bytes, pageHead, empty, busy, dialog, options, localTime, pager, showError,
+import { $, $$, api, can, esc, ico, num, stamp, bytes, pageHead, empty, busy, dialog, options, localTime, pager, showError,
   alertBox, codeBlock, bindCopy, saveFile, onForm, toast } from './ui.js';
 import { levels, logButton, details } from './log-detail.js';
 import { ranges, natural, savedViews } from './views.js';
@@ -233,7 +233,7 @@ export async function mount(root) {
         <div class="query-stats" role="status">
           <span>匹配 <strong>${num(data.total)}</strong> 条</span><span>扫描 <strong>${bytes(data.scanned_bytes)}</strong> · ${data.file_count} 个文件</span>
           <span>耗时 <strong>${num(data.took_ms)} ms</strong></span>
-          ${data.rows.length?'<button class="btn btn--link" id="download">下载结果</button>':''}<button class="btn btn--link" id="sql">${ico('terminal')}等价 SQL</button>
+          ${data.rows.length&&can('download')?'<button class="btn btn--link" id="download">下载结果</button>':''}<button class="btn btn--link" id="sql">${ico('terminal')}等价 SQL</button>
         </div>
         ${data.rows.length?`<div class="log-list" aria-label="日志列表">${data.rows.map((r,i)=>logButton(r,i,q.q)).join('')}</div>`:
           empty('没有匹配的日志','请检查时间范围、服务名称和关键词，或清除筛选条件。','<button class="btn btn--secondary" id="reset">清除并显示最近 24 小时</button>','search')}`;

@@ -47,6 +47,8 @@ type archive interface {
 	size(context.Context, string) (int64, error)
 	remove(context.Context, string) error
 	check(context.Context) error
+	// listUnder lists what is stored below a prefix.
+	listUnder(context.Context, string, func(string, minio.ObjectInfo) error) error
 }
 
 type s3Bucket struct {
@@ -208,6 +210,8 @@ func archiveProblem(err error) *problem {
 
 type storage struct {
 	lastBackup               atomic.Int64
+	historyMu                sync.Mutex
+	history                  map[string]string // period of each earlier catalog copy, nil until listed
 	remote                   archive
 	config                   archiveConfig
 	cacheMu                  sync.Mutex

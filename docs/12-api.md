@@ -180,7 +180,7 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `GET /session`、`POST /logout` | 读当前会话或登出 |
 | `GET /overview`、`GET /services` | 项目概览和服务筛选项。`usage` 里的 `price_per_gb` 和 `estimated_monthly` 只返回给平台管理员，`GET /usage` 相同 |
 | `POST /logs/search` | 按时间、关键词和字段检索 |
-| `POST /logs/download` | 条件与 `/logs/search` 相同，另加 `format`：`ndjson` 或 `csv`。返回最新的最多 5,000 条，计一次查询，同一组织同时只能有一个（`DOWNLOAD_RUNNING`）。另存的大字段日志只含正文预览，`attributes` 为空，`truncated` 为 `true`。CSV 中以 `=`、`+`、`-`、`@` 开头的内容前加单引号，需要原始内容时用 NDJSON |
+| `POST /logs/download` | 操作员及以上。条件与 `/logs/search` 相同，另加 `format`：`ndjson` 或 `csv`。返回最新的最多 5,000 条，计一次查询，同一组织同时只能有一个（`DOWNLOAD_RUNNING`）。另存的大字段日志只含正文预览，`attributes` 为空，`truncated` 为 `true`。CSV 中以 `=`、`+`、`-`、`@` 开头的内容前加单引号，需要原始内容时用 NDJSON |
 | `GET /logs/{id}`、`GET /logs/{id}/payload` | 预览或按需取原文。支持 `timestamp`、`service`、`record_ref`。原文接口可加 `?field=message` |
 | `GET /traces/{id}` | 关联事件，可传 `from`、`to` |
 | `POST /assist/filters` | 已启用本地模型时，用 `{"text":"最近一小时支付服务的错误"}` 建议过滤条件 |
@@ -249,12 +249,13 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `POST /organization/close` | 仅所有者。组织被暂停时也可用，导出同样。提交 `{"confirm":"<组织名称>"}`，立即停用组织，7 天后删除数据 |
 | `POST /organizations/{id}/restore` | 该组织的所有者在删除开始前撤销注销 |
 | `POST /organizations/{id}/leave` | 任何成员退出自己所属的组织，提交 `{"confirm":true}`。唯一的所有者返回 `409 LAST_OWNER` |
+| `GET /account/sessions`、`DELETE /account/sessions`、`DELETE /account/sessions/{id}` | 列出自己登录着的设备（浏览器标识、IP、登录和最近使用时间），退出其他全部设备，或退出其中一个。当前会话不受影响，要用 `POST /logout` 退出 |
 | `DELETE /account` | 注销当前登录账号，提交 `{"confirm":"<自己的邮箱>"}`。删除邮箱、成员关系、收到的邀请和全部会话；仍是某个使用中组织唯一的所有者时返回 `409 LAST_OWNER` |
 | `GET /login/options` | 免登录。返回是否启用单点登录、可选的 `providers` 、注册方式 `signup`，条款地址 `terms_url`、`privacy_url`，运营方联系方式 `contact`，以及 `admin` 是否需要动态验证码 `admin_code` |
-| `GET /organizations`、`POST /organizations` | 任何已登录账号。列出自己的组织;`signup` 为 `open` 时可创建组织(每个账号最多拥有 3 个),并切换到新组织 |
+| `GET /organizations`、`POST /organizations` | 任何已登录账号。列出自己的组织,以及发给自己已验证邮箱、尚未接受的邀请(`invitations`);`signup` 为 `open` 时可创建组织(每个账号最多拥有 3 个),并切换到新组织 |
 | `POST /organizations/{id}/session` | 切换到自己所属的另一个组织,返回新会话 |
 | `GET /invitations`、`POST /invitations`、`DELETE /invitations/{id}` | 管理员和所有者按邮箱邀请,只有所有者能邀请所有者。创建时返回只显示一次的链接路径,7 天有效。`email` 字段表示邮件结果:空(未配置发信)、`sent`、`limited`、`failed` |
-| `POST /invitations/accept` | 提交 `{"token"}`。登录账号的已验证邮箱必须与受邀邮箱一致 |
+| `POST /invitations/accept` | 提交邀请链接里的 `{"token"}`，或 `GET /organizations` 列出的 `{"id"}`。登录账号的已验证邮箱必须与受邀邮箱一致 |
 | `GET /login/oidc`、`GET /login/oidc/callback` | 单点登录。`provider` 参数须是配置的 `providers` 之一;`tenant` 参数指定组织，身份提供方的 `tenant_id` 声明优先；两者都没有时使用账号唯一的成员关系。回调完成后跳转到 `/console/`，失败时带 `sso_error` 代码。名为 `admin`、`viewer` 的账号不接受 |
 | `GET /members`、`PUT /members/{subject}`、`DELETE /members/{subject}` | 管理员和所有者管理本组织成员,只有所有者能增删改所有者。`subject` 是身份提供方的 `sub`。平台管理员可用 `?tenant=` 查看其他组织,并为没有所有者的组织指定第一位所有者。开启注册的实例不能用 `PUT` 直接加入新成员（`409 INVITE_REQUIRED`），只能修改已有成员的角色。移除成员时提交 `{"confirm":true,"revoke_keys":true}` 会同时吊销其创建或轮换的查询密钥；不吊销时，`remaining_keys` 返回仍然有效的数量。对方发出的邀请一并失效 |
 | `GET /alerts/events`、`POST /alerts/{id}/evaluate` | 查看当前租户的 firing、resolved、ok 事件，或手动评估一条启用规则。手动评估立即调用 Webhook，邮件由后台在 30 秒内发出；服务刚启动时，`below` 规则返回 `starting`。只在告警开始、过了冷却时间仍在告警、以及结束时产生事件；套餐不含告警时规则保留但不运行。`mail_status` 为邮件结果：`pending`、`sending`、`sent`、`failed`、`partial`（部分收件人未收到）、`limited` 或 `no_recipient`。Webhook 内容包含 `rule_name`、`metric`、`condition`、`service`、`query`、`threshold`、`window_minutes`、`state`、`value` 和 `occurred_at`。Webhook 使用 HMAC-SHA256 签名并在失败时重试，服务端不跟随重定向。发到群机器人的是文字消息，内容与告警邮件相同，不带 `X-Cairn-Signature`；对方返回非零错误码时记为失败，原因在 `delivery_error` |

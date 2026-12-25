@@ -50,6 +50,9 @@ type configuration struct {
 	Archive        archiveConfig   `json:"storage"`
 	Output         string          `json:"-"`
 	Selection      string          `json:"-"`
+	Copy           string          `json:"-"`
+	ListCopies     bool            `json:"-"`
+	Live           bool            `json:"-"`
 }
 
 type oidcConfig struct {
@@ -145,6 +148,9 @@ func parseConfig(command string, args []string) (configuration, error) {
 	}
 	if proxies := env("TRUSTED_PROXIES", ""); proxies != "" {
 		cfg.Proxies = strings.Split(proxies, ",")
+	}
+	if command == "health" {
+		cfg.Insecure = true // it only asks a server that already runs
 	}
 	flags := configFlags(command, &cfg)
 	if err := flags.Parse(args); err != nil {
@@ -250,6 +256,7 @@ Usage: cairn [command] [options]
   compact    Rewrite small files and complete pending cleanup
   rebuild    List recovery candidates, or rebuild with -files LIST -out DIR
   recover-wal  List mirrored batches, or recover a reviewed list to an empty local directory
+  health     Ask the running server whether it works, for container health checks
   version    Print the installed version
 
 Stop the writer before offline maintenance. Use 'cairn help COMMAND' for options.`)
@@ -263,7 +270,14 @@ Stop the writer before offline maintenance. Use 'cairn help COMMAND' for options
 		flags.StringVar(&cfg.LeaseFile, "lease-file", cfg.LeaseFile, "optional shared writer lease file")
 	}
 	flags.BoolVar(&cfg.Insecure, "allow-http", cfg.Insecure, "explicitly permit plaintext on a non-loopback address")
-	if command == "serve" {
+	if command == "restore" {
+		flags.BoolVar(&cfg.ListCopies, "list", false, "list the earlier catalog copies instead of restoring")
+		flags.StringVar(&cfg.Copy, "copy", "", "restore this earlier copy instead of the newest snapshot")
+	}
+	if command == "health" {
+		flags.BoolVar(&cfg.Live, "live", false, "only check that the server answers, not its storage")
+	}
+	if command == "serve" || command == "health" {
 		flags.StringVar(&cfg.Host, "listen", cfg.Host, "listen IP address")
 		flags.IntVar(&cfg.Port, "port", cfg.Port, "console, OTLP/HTTP and MCP port")
 		flags.StringVar(&cfg.Cert, "tls-cert", cfg.Cert, "server certificate chain")

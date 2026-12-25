@@ -154,6 +154,7 @@ type session struct {
 	platform     bool
 	issued, used time.Time
 	saved        time.Time // used, as last written to the catalog
+	device, ip   string    // what signed in, shown to the account itself
 }
 
 func (s session) expired(now time.Time) bool {
@@ -446,7 +447,7 @@ func (a *application) openSession(w http.ResponseWriter, r *http.Request, sid st
 	if len(a.sessions) >= maxSessions && !a.makeRoom() {
 		return limited()
 	}
-	created := &session{subject: p.ID, role: p.Type, tenant: p.TenantID, platform: p.PlatformAdmin, csrf: p.CSRF, issued: now, used: now}
+	created := &session{subject: p.ID, role: p.Type, tenant: p.TenantID, platform: p.PlatformAdmin, csrf: p.CSRF, issued: now, used: now, device: deviceName(r), ip: ipOf(r.RemoteAddr)}
 	a.sessions[digest(sid)] = created
 	a.saveSession(digest(sid), created)
 	http.SetCookie(w, a.cookie(r, sid, int(sessionLifetime.Seconds())))
@@ -479,7 +480,11 @@ func (a *application) checkSession(r *http.Request, need capability) (principal,
 	a.sessionMu.Lock()
 	defer a.sessionMu.Unlock()
 	sess := a.sessions[key]
-	if sess == nil || sess.expired(now) {
+	// Anyone can send an unknown cookie, so that must not reach the catalog.
+	if sess == nil {
+		return principal{}, errLogin
+	}
+	if sess.expired(now) {
 		a.dropSession(key)
 		return principal{}, errLogin
 	}

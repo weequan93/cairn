@@ -89,6 +89,22 @@ func (b *testBucket) bind(_ context.Context, owner string, upgrade bool) error {
 	b.owner = owner
 	return nil
 }
+func (b *testBucket) listUnder(_ context.Context, under string, visit func(string, minio.ObjectInfo) error) error {
+	b.mu.Lock()
+	items := map[string]minio.ObjectInfo{}
+	for key, data := range b.objects {
+		if strings.HasPrefix(key, under) {
+			items[key] = minio.ObjectInfo{Size: int64(len(data)), LastModified: time.Now()}
+		}
+	}
+	b.mu.Unlock()
+	for key, item := range items {
+		if err := visit(key, item); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 func (*testBucket) check(context.Context) error { return nil }
 
 type probeBucket struct {
@@ -408,7 +424,8 @@ func TestMergeBeforeUpload(t *testing.T) {
 	if len(s.files) != 1 || s.files[0].segmentID() != job.ID || s.files[0].UploadedAt == 0 || s.files[0].ReceivedAt != first || s.files[0].ReceivedTo != last {
 		t.Fatal("missing receipt interval")
 	}
-	if len(b.objects) != 2 || b.puts != 3 {
+	// The data file, the snapshot and its copies for the hour and the day.
+	if len(b.objects) != 4 || b.puts != 5 {
 		t.Fatal("expected one retry and one snapshot", len(b.objects), b.puts)
 	}
 	if files, err := os.ReadDir(s.path("pending")); err != nil || len(files) != 0 {

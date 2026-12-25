@@ -34,6 +34,7 @@
 ```
 能力          viewer operator admin owner
 read             ✓       ✓      ✓     ✓
+download                 ✓      ✓     ✓   下载检索结果
 ingest_config            ✓      ✓     ✓   数据源、写入密钥、解析、告警
 usage_read               ✓      ✓     ✓
 read_keys                       ✓     ✓   AI 只读、人工查询密钥
@@ -71,7 +72,7 @@ org_close                             ✓
 - 新表 `users(subject, email, created_at, last_login_at)`;成员关系仍以 `subject` 为键,界面显示邮箱。
 - 新表 `invitations(id, tenant_id, email, role, token_hash, invited_by, expires_at, accepted_at, revoked_at)`。接受时要求令牌有效**且**登录邮箱一致。配置发信后 Cairn 通过 SMTP 代发邀请链接(`mail.go`),否则由管理员自行转发。Apple 的"隐藏邮箱"会给出中转地址,登录页要说明需用受邀邮箱。
 - 开启注册后,`PUT /members/{subject}` 只能修改已有成员(否则 `INVITE_REQUIRED`):未经同意的成员关系会改变对方下次登录进入的组织。例外是平台管理员为没有所有者的组织指定第一位所有者。
-- 登录后:有邀请则接受;没有任何组织则进入创建组织页;多个组织则可切换。切换时签发新会话。
+- 登录后:从邀请链接进来则接受;没有链接时,控制台列出发给该邮箱的邀请,由本人点击加入;没有任何组织则进入创建组织页;多个组织则可切换。切换时签发新会话。
 - 创建组织:限速,每账号最多 3 个 Free 组织。
 - 单点登录会话存目录库(只存会话 ID 的摘要),重启不登出。本地密码账号的会话仍只在内存。全实例的会话满了以后,由占用最多的账号让出(`makeRoom`),不会让别人登录不了。登录后回到原来的页面(`sessionStorage`);邮件里的链接用 `?org=` 指明组织,控制台据此切换。
 - 退出时同时跳转 Cognito 的登出地址。

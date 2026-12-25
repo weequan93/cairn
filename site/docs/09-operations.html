@@ -172,7 +172,7 @@ docker compose up --build</pre></div>
 <h2 id="组织注销">组织注销</h2>
 <p>所有者在成员页导出日志（NDJSON）并注销组织。每个组织和每个账号同时只能导出一次，全实例最多 24 个，数据盘可用空间不足 10 GiB 时为 6 个；读取数据轮流进行，每次一个服务的一小时，以免拖慢检索。注销后会话和密钥立即失效，订阅停止续费，7 天内可撤销。到期后后台任务取消订阅，删除日志文件、归档对象和目录记录，组织状态变为 <code>closed</code>。用量数字保留用于对账，所有者的成员记录保留用于查看完成记录。<code>audit.ndjson</code> 及其历史文件中属于该组织的行也会删除；旧版本写入的行没有组织编号，按该组织的密钥识别，旧版本中控制台检索留下的行无法识别，按 <code>audit_days</code> 到期删除。运营方自己的组织不能注销。</p>
 <p>程序不能改写已经生成的副本。为了在注销后 30 天内清除干净，部署时需要：</p>
-<ul><li>送往其他系统的审计副本按同样期限删除该组织的记录（每行有 <code>tenant_id</code>）；</li><li>独立备份和磁盘快照的保存期不超过 30 天；</li><li>对象存储开启版本控制时，用生命周期规则让旧版本在 30 天内过期；</li><li>从备份恢复后，重新核对 <code>closures</code> 中已注销的组织。</li></ul>
+<ul><li>送往其他系统的审计副本按同样期限删除该组织的记录（每行有 <code>tenant_id</code>）；</li><li>独立备份和磁盘快照的保存期不超过 30 天（桶里自动保留的目录快照最长 14 天，不需处理）；</li><li>对象存储开启版本控制时，用生命周期规则让旧版本在 30 天内过期；</li><li>从备份恢复后，重新核对 <code>closures</code> 中已注销的组织。</li></ul>
 <h2 id="备份-验证与恢复">备份、验证与恢复</h2>
 <p>以下维护命令需要独占数据目录。先停止服务，并保持配置与凭证一致。<code>backup</code>、<code>compact</code> 和 <code>verify</code> 要求已有 Cairn 目录或可升级的旧版清单，空目录不会被当成已验证的项目。维护命令打开已有目录时也会执行必要的恢复和格式升级。存放备份的目标必须为空。操作后用 <code>verify</code> 检查并抽查一次已知 Trace。各命令的参数可用 <code>./cairn help 命令名</code> 查看。</p>
 <div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">./cairn verify -data ./data
@@ -186,6 +186,13 @@ docker compose up --build</pre></div>
 ./cairn verify -config archive.local.json -data ./recovered
 ./cairn serve -config archive.local.json -data ./recovered</pre></div>
 <p>归档备份会先补齐上传，再在原前缀生成目录快照。<code>restore</code> 校验目录并恢复到空目录，后续读取按需下载。<code>verify</code> 对 SQLite 做完整性和外键检查，流式校验活动对象长度及 SHA-256。它会读取所有已归档对象，可能产生流量费。报告中的 <code>pending_partitions</code> 表示仅有本地副本的待上传分区。校验成功不代表历史快照比当前目录新。</p>
+<p>运行中的归档实例约每 15 分钟更新一次目录快照。每小时和每天的第一份快照另外保留：最近 24 小时每小时一份，最近 14 天每天一份，放在 <code>_cairn/catalog-history/</code> 下，到期后自动被新的覆盖。目录损坏或设置被误改、最新快照也已经带上错误时，可以用较早的一份恢复：</p>
+<div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">./cairn restore -config archive.local.json -list
+./cairn restore -config archive.local.json -data ./recovered -copy hour-09 &gt; newer.txt
+./cairn verify -config archive.local.json -data ./recovered</pre></div>
+<p>较早的目录与现在的桶不完全一致，<code>restore -copy</code> 会按桶里的实际文件调整：</p>
+<ul><li>之后被合并或删除的文件不再列入，命令会报告少了多少条日志。</li><li>之后写入或合并出来的文件不在目录中，路径写到标准输出。日志还在桶里，审核后可用 <code>rebuild -files</code> 重建到另一个目录。</li><li>那份快照之后提交的删除、组织注销、成员和密钥变更都不在其中。对外开放前，重新提交这些删除和注销，并撤销应当失效的密钥。</li></ul>
+<p>最新快照可用时优先用它，不带 <code>-copy</code> 即可。</p>
 <p>如果没有可用的目录快照，<code>rebuild</code> 可列出本地或归档中的候选文件。只有人工依据独立记录排除重复、已退役或包含删除数据的文件后，才可把审核过的清单用于新目录。</p>
 <div class="code"><div class="code__bar"><span>sh</span></div><pre tabindex="0" role="group" aria-label="sh 代码">./cairn rebuild -config archive.local.json &gt; candidates.txt
 # 保存审核后的路径到 reviewed.txt
@@ -212,7 +219,7 @@ sha256sum -c cairn-0.2.3-linux-arm64.tar.gz.sha256</pre></div>
 <p>暂停组织后，写入、检索和全部密钥立即停用，数据保留。成员仍能登录，但只看到暂停说明；所有者可以导出日志或注销组织。撤销注销后组织仍是暂停状态。有付费订阅时，Cairn 让 Stripe 停止收款（<code>pause_collection</code>，期间的账单作废），恢复后继续收款；Stripe 没有响应时每分钟重试。已付的费用不会自动退还，需要时在 Stripe 处理。</p>
 <p>平台运营页可以按邮箱搜索账号并封禁。封禁立即结束对方的全部会话，撤回其发出的邀请，并拒绝同一账号和同一邮箱再次登录。所在组织和组织的密钥不受影响，需要时另外暂停组织。本地账号 <code>admin</code> 和 <code>viewer</code> 不能封禁。</p>
 <p>用户注销个人账号后，Cairn 删除邮箱、成员关系、收到的邀请和会话，并在平台审计写入 <code>account_deleted</code>，对象是账号 ID。Cairn 没有身份服务的管理权限，运营方需据此在 Cognito 用户池中删除该用户，否则其邮箱仍留在那里。对方再次登录会得到一个没有任何组织的新账号。各组织的审计记录保留，已有备份按备份的过期时间清除。</p>
-<p><code>/healthz</code> 表示进程可响应。<code>/readyz</code> 探测 SQLite、目录写入并在归档模式检查桶可达性，结果沿用 5 秒，频繁访问不会增加磁盘写入和对象存储请求。它无法替代完整的对象校验。<code>/metrics</code> 提供 Prometheus 文本指标。自身日志输出到标准输出，请把 Cairn 的日志从采集目标中排除。</p>
+<p><code>/healthz</code> 表示进程可响应。<code>cairn health</code> 请求本机服务的 <code>/readyz</code>，失败时返回非零退出码，用作容器健康检查；<code>compose.yaml</code> 已经配置。编排系统会重启不健康的容器时改用 <code>cairn health -live</code>，只检查 <code>/healthz</code>，避免对象存储短暂故障引起反复重启。<code>/readyz</code> 探测 SQLite、目录写入并在归档模式检查桶可达性，结果沿用 5 秒，频繁访问不会增加磁盘写入和对象存储请求。它无法替代完整的对象校验。<code>/metrics</code> 提供 Prometheus 文本指标。自身日志输出到标准输出，请把 Cairn 的日志从采集目标中排除。</p>
 <ul><li>关注 <code>cairn_wal_bytes</code>、<code>cairn_pending_uploads</code> 和 <code>cairn_upload_failures_total</code>。持续上升时检查存储连接、密钥、网络及本地余量。</li><li>当 <code>cairn_wal_mirror_enabled</code> 为 1 时，<code>cairn_wal_mirror_ready</code> 应为 1。结合 <code>/readyz</code> 检查两块盘的可写性。<code>cairn_disk_used_bytes</code> 和 <code>cairn_disk_available_bytes</code> 表示数据目录所在卷的占用与可用空间。</li><li><code>cairn_buffer_bytes</code> 表示已归一化且尚未完成提交的内容大小。<code>cairn_grouped_requests_total</code> 统计参与合写的请求数。结合 <code>cairn_truncated_total</code>、<code>cairn_http_429_total</code>、<code>cairn_http_503_total</code> 观察超长记录、限流和服务异常。</li><li>关注 <code>cairn_backpressure_total</code>、<code>cairn_throttled_total</code> 及 <code>cairn_query_errors_total</code>。建议在持续 5 分钟出现背压或磁盘用量达到 80% 时通知运维，具体数值按实际业务调整。</li><li>磁盘规划要包括目录、审计、上传期间的 WAL、热数据、冷缓存和合并临时空间。控制台存储估算以活动 Parquet 和大字段文件为基础，另计请求、出口、版本、快照和复制费用。实测见<a href="11-evaluation.html">验收记录</a>。</li></ul><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/09-operations.md</code> 生成。</p></main>
 </div>
 <script src="../assets/js/main.js"></script>

@@ -91,7 +91,9 @@ func (s *store) saveRemoteSnapshot(ctx context.Context, catchUp bool) error {
 	if err = s.disk.remote.put(ctx, snapshotKey, f, info.Size()); err != nil {
 		return err
 	}
-	s.disk.lastBackup.Store(time.Now().UnixMilli())
+	now := time.Now()
+	s.disk.lastBackup.Store(now.UnixMilli())
+	s.keepHistory(ctx, f, info.Size(), now)
 	return nil
 }
 
@@ -114,13 +116,25 @@ func freshDirectory(dir string) error {
 }
 
 func restoreCatalog(ctx context.Context, dir string, b archive) error {
+	return restoreCopy(ctx, dir, b, "", io.Discard)
+}
+
+// restoreCopy restores the newest snapshot, or the earlier copy of that name.
+func restoreCopy(ctx context.Context, dir string, b archive, name string, out io.Writer) error {
+	key := snapshotKey
+	if name != "" {
+		if !historyName.MatchString(name) {
+			return errors.New("choose a copy that restore -list shows")
+		}
+		key = historyKey(name)
+	}
 	if b == nil {
 		return errors.New("restore requires the configured object bucket")
 	}
 	if err := freshDirectory(dir); err != nil {
 		return err
 	}
-	n, err := b.size(ctx, snapshotKey)
+	n, err := b.size(ctx, key)
 	if err != nil {
 		return err
 	}
@@ -132,7 +146,7 @@ func restoreCatalog(ctx context.Context, dir string, b archive) error {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	err = readRanges(ctx, b, snapshotKey, n, tmp)
+	err = readRanges(ctx, b, key, n, tmp)
 	if err = errors.Join(err, tmp.Sync(), tmp.Close()); err != nil {
 		return err
 	}
@@ -174,6 +188,11 @@ func restoreCatalog(ctx context.Context, dir string, b archive) error {
 	}
 	if err = db.Close(); err != nil {
 		return err
+	}
+	if name != "" {
+		if err = matchObjects(ctx, tmp.Name(), b, out); err != nil {
+			return err
+		}
 	}
 	if err = os.Link(tmp.Name(), filepath.Join(dir, "catalog.sqlite")); err != nil {
 		return err

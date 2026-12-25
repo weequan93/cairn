@@ -118,6 +118,10 @@ kbd { border: 1px solid var(--border); background: var(--surface-2); border-radi
 .login-intro p, .login-help { font-size: var(--fs-sm); color: var(--text-muted); }
 .login-help, .login-sso { padding-top: var(--space-5); border-top: 1px solid var(--border); }
 .login-sso[hidden] { display: none; }
+/* Announcements above a card that fills the page. */
+.login > .app__notices { max-width: 30rem; padding-inline: var(--space-4); }
+.login:has(> .app__notices:not(:empty)) { grid-template-rows: auto auto 1fr; }
+.login-or { font-size: var(--fs-md); margin: 0; }
 .login-legal { margin: 0; font-size: var(--fs-xs); }
 .login-help p { font-size: var(--fs-xs); }
 .instance { display: flex; gap: var(--space-2); align-items: center; justify-content: center; margin-top: var(--space-6); color: var(--text-muted); }

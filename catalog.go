@@ -501,6 +501,7 @@ CREATE TABLE IF NOT EXISTS console_sessions(hash TEXT PRIMARY KEY, subject TEXT 
 	}
 	for _, column := range []string{"closures ADD COLUMN was_cancelled INTEGER NOT NULL DEFAULT 0", "closures ADD COLUMN was_suspended INTEGER NOT NULL DEFAULT 0",
 		"subscriptions ADD COLUMN uncollected_id TEXT NOT NULL DEFAULT ''", "subscriptions ADD COLUMN checkout_id TEXT NOT NULL DEFAULT ''",
+		"console_sessions ADD COLUMN device TEXT NOT NULL DEFAULT ''", "console_sessions ADD COLUMN ip TEXT NOT NULL DEFAULT ''",
 		"alert_rules ADD COLUMN email INTEGER NOT NULL DEFAULT 0", "alert_rules ADD COLUMN condition TEXT NOT NULL DEFAULT 'above'",
 		"alert_rules ADD COLUMN service TEXT NOT NULL DEFAULT ''", "alert_rules ADD COLUMN query TEXT NOT NULL DEFAULT ''",
 		"alert_rules ADD COLUMN last_error TEXT NOT NULL DEFAULT ''", "alert_mails ADD COLUMN sent_to TEXT NOT NULL DEFAULT '[]'"} {

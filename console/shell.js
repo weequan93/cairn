@@ -1,6 +1,7 @@
 import { $, $$, api, session, can, esc, ico, dialog, roleName, info, task, onForm, alertBox, busy, loadError, options, orgNames, toast, contactLink } from './ui.js';
 import { assistantSetup, bindAssistants } from './assistants.js';
-import { onboarding, suspended, account } from './onboarding.js';
+import { onboarding, suspended, account, invitationList, bindInvitations } from './onboarding.js';
+import { showAnnouncements } from './announcements.js';
 
 const root=$('#root');
 const requestedPage=location.pathname.split('/').pop().replace(/\.html$/,'') || 'index';
@@ -133,27 +134,6 @@ const noticeText={
   bytes_full:'本月写入量已用完，新日志会被拒绝。',events_full:'本月写入条数已用完，新日志会被拒绝。',queries_full:'本月查询次数已用完，检索和 AI 查询会被拒绝。',
   bytes_near:'本月写入量即将用完。用完后新日志会被拒绝。',events_near:'本月写入条数即将用完。用完后新日志会被拒绝。',queries_near:'本月查询次数即将用完。用完后不能再检索。'
 };
-// What the operator has to say, and terms this person has yet to agree to.
-// Hiding an announcement lasts; the terms stay until they are agreed to.
-function showAnnouncements(){
-  const key=n=>'cairn.announcement.'+n.id;
-  const link=(url,text)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
-  api('announcements').then(({items,terms})=>{
-    const box=$('#announcements');
-    if(!box)return;
-    const shown=items.filter(n=>!localStorage.getItem(key(n)));
-    box.innerHTML=(terms?info(`<strong>服务条款和隐私政策已更新</strong><p>请阅读${link(terms.terms_url,'服务条款')}和${link(terms.privacy_url,'隐私政策')}（版本 ${esc(terms.version)}）。</p>
-        <button type="button" class="btn btn--secondary btn--sm" id="agree">我已阅读并同意</button>${alertBox}`,true):'')+
-      shown.map((n,i)=>info(`<strong>${esc(n.title)}</strong><p class="announcement-text">${esc(n.text)}</p>
-        ${n.url?link(n.url,'了解详情'):''} <button type="button" class="btn btn--link btn--sm" data-read="${i}">知道了</button>`)).join('');
-    if(terms)$('#agree').onclick=e=>task(e.currentTarget,$('[role=alert]',box),async()=>{
-      await api('terms','POST',{version:terms.version});
-      $('#agree').closest('.callout').remove();toast('已记录你的同意');
-    });
-    $$('[data-read]',box).forEach(b=>b.onclick=()=>{localStorage.setItem(key(shown[b.dataset.read]),'1');b.closest('.callout').remove();});
-  }).catch(()=>{}); // the page works without them
-}
-
 // What will stop, or has stopped, working. A nearing limit can be hidden until
 // the browser is closed; anything already stopped cannot.
 function showNotices(page){
@@ -195,6 +175,7 @@ async function shell(){
      <span class="spacer"></span><select class="select" id="organisation" aria-label="切换组织" hidden></select>${theme}<button class="icon-btn" id="help" aria-label="使用帮助">${ico('info')}</button>
     </header>
     <div id="announcements" class="app__notices" aria-live="polite"></div>
+    <div id="invitations" class="app__notices" aria-live="polite"></div>
     <div id="notices" class="app__notices" aria-live="polite"></div>
     <main id="main" class="app__content">${busy()}</main>
    </div>
@@ -219,7 +200,11 @@ async function shell(){
   const close=()=>{toggle(false);menu.focus();};
   $('#hide-menu').onclick=$('.app__scrim').onclick=close;
   $('#help').onclick=help;
-  api('organizations').then(({items,can_create})=>{
+  api('organizations').then(({items,invitations,can_create})=>{
+    if($('#invitations')&&invitations.length){
+      $('#invitations').innerHTML=info(invitationList(invitations));
+      bindInvitations($('#invitations'),invitations);
+    }
     const choose=$('#organisation');
     if(!choose||!items.length||items.length<2&&!can_create)return;
     choose.hidden=false;

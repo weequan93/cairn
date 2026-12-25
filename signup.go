@@ -126,7 +126,38 @@ func (a *application) organisations(_ http.ResponseWriter, r *http.Request) (any
 			return nil, err
 		}
 	}
-	return map[string]any{"items": items, "can_create": a.signup() == "open" && !localAccount(p)}, nil
+	invited, err := a.receivedInvitations(p)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"items": items, "invitations": invited, "can_create": a.signup() == "open" && !localAccount(p)}, nil
+}
+
+type receivedInvitation struct {
+	ID           string    `json:"id"`
+	Organisation string    `json:"organisation"`
+	Role         string    `json:"role"`
+	Expires      time.Time `json:"expires_at"`
+}
+
+// receivedInvitations are the ones waiting for the address this account proved,
+// so that someone who signs in without the link still finds them.
+func (a *application) receivedInvitations(p principal) ([]receivedInvitation, error) {
+	items := []receivedInvitation{}
+	if a.signup() == "" || localAccount(p) {
+		return items, nil
+	}
+	err := a.each(func(rows *sql.Rows) error {
+		var i receivedInvitation
+		var expires int64
+		err := rows.Scan(&i.ID, &i.Organisation, &i.Role, &expires)
+		i.Expires = time.UnixMilli(expires).UTC()
+		items = append(items, i)
+		return err
+	}, `SELECT i.id,t.name,i.role,i.expires_at FROM users u JOIN invitations i ON i.email=u.email JOIN tenants t ON t.id=i.tenant_id AND t.status='active'
+ WHERE u.subject=?1 AND u.email<>'' AND i.accepted_at=0 AND i.revoked_at=0 AND i.expires_at>?2
+ AND NOT EXISTS(SELECT 1 FROM tenant_memberships m WHERE m.tenant_id=i.tenant_id AND m.subject=?1) ORDER BY i.created_at DESC LIMIT 20`, p.ID, time.Now().UnixMilli())
+	return items, err
 }
 
 func (a *application) createOrganisation(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -367,8 +398,9 @@ func (a *application) revokeInvitation(_ http.ResponseWriter, r *http.Request) (
 	return map[string]bool{"revoked": true}, err
 }
 
-// acceptInvitation needs both the secret link and a sign-in proving the invited
-// address, so a forwarded link is no use to anyone else.
+// acceptInvitation takes the secret link, or the ID the console lists. Either
+// way the sign-in must have proved the invited address, so a forwarded link or
+// a guessed ID is no use to anyone else.
 func (a *application) acceptInvitation(w http.ResponseWriter, r *http.Request) (any, error) {
 	p := identity(r.Context())
 	if a.signup() == "" || localAccount(p) {
@@ -379,6 +411,7 @@ func (a *application) acceptInvitation(w http.ResponseWriter, r *http.Request) (
 	}
 	var in struct {
 		Token string `json:"token"`
+		ID    string `json:"id"`
 	}
 	if err := bodyJSON(r, &in); err != nil {
 		return nil, err
@@ -387,12 +420,17 @@ func (a *application) acceptInvitation(w http.ResponseWriter, r *http.Request) (
 	if err != nil {
 		return nil, err
 	}
+	// Someone else's ID must look the same as one that does not exist.
+	match, args := "i.token_hash=?", []any{digest(in.Token)}
+	if in.Token == "" {
+		match, args = "i.id=? AND i.email=?", []any{in.ID, email}
+	}
 	var tenant, role string
 	err = inTx(a.catalog, func(tx *sql.Tx) error {
 		var id, invited string
 		now := time.Now().UnixMilli()
-		err := tx.QueryRow(`SELECT i.id,i.tenant_id,i.email,i.role FROM invitations i JOIN tenants t ON t.id=i.tenant_id AND t.status='active'
- WHERE i.token_hash=? AND i.accepted_at=0 AND i.revoked_at=0 AND i.expires_at>?`, digest(in.Token), now).Scan(&id, &tenant, &invited, &role)
+		err := tx.QueryRow("SELECT i.id,i.tenant_id,i.email,i.role FROM invitations i JOIN tenants t ON t.id=i.tenant_id AND t.status='active' WHERE "+match+
+			" AND i.accepted_at=0 AND i.revoked_at=0 AND i.expires_at>?", append(args, now)...).Scan(&id, &tenant, &invited, &role)
 		if errors.Is(err, sql.ErrNoRows) {
 			return failure(404, "INVITATION_INVALID", "This invitation is no longer valid", "Ask for a new invitation.")
 		}
