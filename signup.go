@@ -472,3 +472,33 @@ func (a *application) acceptInvitation(w http.ResponseWriter, r *http.Request) (
 	}
 	return a.enter(w, r, tenant, role)
 }
+
+// declineInvitation removes one of the caller's own from their console, and
+// tells the organisation's audit log.
+func (a *application) declineInvitation(_ http.ResponseWriter, r *http.Request) (any, error) {
+	p := identity(r.Context())
+	if a.signup() == "" || localAccount(p) {
+		return nil, forbidden()
+	}
+	if err := a.limiters.check("accept:"+p.ID, 10); err != nil {
+		return nil, err
+	}
+	email, err := a.accountEmail(p.ID)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]bool{"declined": true}, inTx(a.catalog, func(tx *sql.Tx) error {
+		actor := p
+		var role string
+		now := time.Now().UnixMilli()
+		err := tx.QueryRow(`UPDATE invitations SET revoked_at=?1 WHERE id=?2 AND email=?3 AND ?3<>'' AND accepted_at=0 AND revoked_at=0 AND expires_at>?1
+ RETURNING tenant_id,role`, now, r.PathValue("id"), email).Scan(&actor.TenantID, &role)
+		if errors.Is(err, sql.ErrNoRows) {
+			return failure(404, "INVITATION_INVALID", "This invitation is no longer valid", "Ask for a new invitation.")
+		}
+		if err != nil {
+			return err
+		}
+		return logAction(tx, actor, "tenant_invite_decline", email, role)
+	})
+}

@@ -19,6 +19,7 @@ import (
 // Payments go through Stripe's hosted checkout and customer portal, so card
 // details never reach Cairn. A webhook only says that something changed; the
 // subscription is then read back from Stripe, so delivery order does not matter.
+// checkSubscriptions makes up for events that never arrive.
 
 const (
 	stripeAPIBase   = "https://api.stripe.com"
@@ -209,7 +210,8 @@ func (a *application) checkout(_ http.ResponseWriter, r *http.Request) (any, err
 		return nil, err
 	}
 	// Recorded before the page is handed out, so it can always be ended.
-	if _, err := a.catalog.Exec("UPDATE subscriptions SET checkout_id=? WHERE tenant_id=?", out.ID, tenant); err != nil {
+	now := time.Now().UnixMilli()
+	if _, err := a.catalog.Exec("UPDATE subscriptions SET checkout_id=?,checkout_at=?,checked_at=? WHERE tenant_id=?", out.ID, now, now, tenant); err != nil {
 		return nil, err
 	}
 	return redirect{out.URL}, logAction(a.catalog, identity(r.Context()), "billing_checkout", tenant, in.Plan+" "+in.Interval)

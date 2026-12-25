@@ -79,6 +79,7 @@ kbd { border: 1px solid var(--border); background: var(--surface-2); border-radi
 .callout p { margin-block: var(--space-1); }
 .callout code { overflow-wrap: anywhere; }
 .list-line { padding-block: var(--space-1); }
+.list-line .actions-row { flex: none; flex-wrap: nowrap; }
 .modal__head .icon-btn { flex: none; }
 .modal__head h3 { font-size: var(--fs-xl); }
 .modal__panel { overscroll-behavior: contain; }

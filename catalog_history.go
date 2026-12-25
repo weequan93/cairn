@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -111,11 +112,11 @@ func listCopies(ctx context.Context, b archive, out io.Writer) error {
 
 // matchObjects fits an earlier catalog to the bucket as it is now. Files merged
 // or deleted since then are gone, so the catalog must not name them. Files
-// written since then are unknown to it: their names go to out, for rebuild.
+// written since then are added; the names of any that cannot be go to out.
 func matchObjects(ctx context.Context, path string, b archive, out io.Writer) error {
-	present := map[string]int64{}
+	present := map[string]minio.ObjectInfo{}
 	if err := b.listUnder(ctx, "", func(key string, item minio.ObjectInfo) error {
-		present[key] = item.Size
+		present[key] = item
 		return nil
 	}); err != nil {
 		return err
@@ -150,8 +151,8 @@ func matchObjects(ctx context.Context, path string, b archive, out io.Writer) er
 		whole := true
 		for _, obj := range p.objects() {
 			known[obj.key] = true
-			size, ok := present[obj.key]
-			whole = whole && ok && size == obj.size
+			item, ok := present[obj.key]
+			whole = whole && ok && item.Size == obj.size
 		}
 		if retired != 0 {
 			continue
@@ -168,34 +169,31 @@ func matchObjects(ctx context.Context, path string, b archive, out io.Writer) er
 	}
 	if err := inTx(db, func(tx *sql.Tx) error {
 		for _, name := range missing {
-			for _, statement := range []string{"DELETE FROM deletion_files WHERE path=?", "DELETE FROM files WHERE path=?"} {
-				if _, err := tx.ExecContext(ctx, statement, name); err != nil {
-					return err
-				}
+			if err := forgetFile(tx, name); err != nil {
+				return err
 			}
 		}
 		return nil
 	}); err != nil {
 		return err
 	}
+	var newer []string
+	for key := range present {
+		if _, err := recoveryPath(key, true); err == nil && !known[key] {
+			newer = append(newer, key)
+		}
+	}
+	added, found, left, err := adoptObjects(ctx, db, filepath.Dir(path), b, present, newer, out)
+	if err != nil {
+		return err
+	}
 	if err := db.Close(); err != nil {
 		return err
 	}
-	unknown := 0
-	names := make([]string, 0, len(present))
-	for key := range present {
-		names = append(names, key)
+	fmt.Fprintf(os.Stderr, "Restored an earlier catalog: kept %d data files, left out %d that no longer exist (%d rows), added %d newer ones (%d rows).\n", kept, len(missing), lost, added, found)
+	if left > 0 {
+		fmt.Fprintf(os.Stderr, "%d newer files could not be added and are listed.\n", left)
 	}
-	slices.Sort(names)
-	for _, key := range names {
-		if _, err := recoveryPath(key, true); err != nil || known[key] {
-			continue
-		}
-		unknown++
-		if _, err := fmt.Fprintln(out, key); err != nil {
-			return err
-		}
-	}
-	fmt.Fprintf(os.Stderr, "Restored an earlier catalog with %d data files. %d files (%d rows) no longer exist and were left out. %d newer files are listed for review with rebuild. Submit again any log deletion or organisation closure made since this copy.\n", kept, len(missing), lost, unknown)
+	fmt.Fprintln(os.Stderr, "Everyone has to sign in again. Repeat what was done since this copy: log deletions, organisation closures, revoked keys, removed members and banned accounts.")
 	return nil
 }

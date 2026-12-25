@@ -46,11 +46,18 @@ export async function onboarding(root, brand, theme) {
 
 // Invitations to the address this person signed in with, link or no link.
 export const invitationList=items=>items.map((i,n)=>`<div class="list-line"><span><strong>${esc(i.organisation)}</strong> 邀请你加入<br><small class="muted">${esc(roleName(i.role))} · ${stamp(i.expires_at)} 前有效</small></span>
-  <button type="button" class="btn btn--secondary btn--sm" data-join="${n}">加入</button></div>`).join('')+alertBox;
+  <span class="actions-row"><button type="button" class="btn btn--ghost btn--sm" data-decline="${n}">拒绝</button><button type="button" class="btn btn--secondary btn--sm" data-join="${n}">加入</button></span></div>`).join('')+alertBox;
 export function bindInvitations(root,items){
   $$('[data-join]',root).forEach(b=>b.onclick=()=>task(b,$('[role=alert]',root),async()=>{
     await api('invitations/accept','POST',{id:items[b.dataset.join].id});
     location.replace('/console/');
+  }));
+  $$('[data-decline]',root).forEach(b=>b.onclick=()=>task(b,$('[role=alert]',root),async()=>{
+    const i=items[b.dataset.decline];
+    if(!await confirmAction('拒绝邀请？',`「${i.organisation}」的邀请将从你的控制台移除。以后想加入，需要对方重新邀请。`,'拒绝邀请'))return;
+    await api('invitations/'+encodeURIComponent(i.id)+'/decline','POST',{});
+    b.closest('.list-line').remove();
+    if($('.list-line',root))toast('邀请已拒绝');else location.reload();
   }));
 }
 
@@ -103,7 +110,7 @@ export async function suspended(root,brand,theme){
    <div class="login-center"><div class="login-card panel">
     <div class="login-intro"><span class="login-symbol">${ico('alert')}</span>
      <h1>组织已暂停使用</h1><p>${esc(name)}</p></div>
-    <p>运营方暂停了这个组织。写入、检索和所有密钥都已停用，日志仍然保留，暂停期间不会扣款。请${contactLink()}了解原因。</p>
+    <p>运营方暂停了这个组织。写入、检索和所有密钥都已停用，日志继续按留存期保留，到期的照常删除。暂停期间不会扣款。请${contactLink()}了解原因。</p>
     ${owner?`<div class="flow"><p class="muted">作为所有者，你仍可以导出日志，或注销组织。</p>
      <button type="button" class="btn btn--secondary" id="export">导出全部日志</button>
      <button type="button" class="btn btn--danger" id="close-org">注销组织</button><div class="error-note" id="export-error" role="alert" hidden></div></div>`:'<p class="muted">需要导出日志时，请联系组织的所有者。</p>'}

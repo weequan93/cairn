@@ -90,24 +90,24 @@ func TestEarlierCatalogCopies(t *testing.T) {
 	if err := restoreCopy(ctx, target, b, hour, &newer); err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(newer.String(), "\n"); n != 1 || !strings.Contains(newer.String(), ".parquet") {
-		t.Fatal("the file written since is not listed:", newer.String())
+	if newer.Len() != 0 {
+		t.Fatal("files that were not added:", newer.String())
 	}
 	s = openRemote(t, target, b)
 	var name string
 	if err := s.catalog.QueryRow("SELECT name FROM tenants WHERE id='tenant_default'").Scan(&name); err != nil || name == "Ruined" {
 		t.Fatal(name, err)
 	}
-	if len(s.files) != 1 {
+	if len(s.files) != 2 {
 		t.Fatal("data files:", len(s.files))
 	}
 	found := 0
-	for _, id := range []string{"first", "second"} {
+	for _, id := range []string{"first", "second", "third"} {
 		if out, issue := s.run(ctx, "test", payloadInput{ID: id}); issue == nil && out.(map[string]string)["message"] == "text of "+id {
 			found++
 		}
 	}
-	if found != 1 {
+	if found != 2 {
 		t.Fatal("logs readable after the restore:", found)
 	}
 }

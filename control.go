@@ -28,6 +28,7 @@ func (a *application) controls(mux *http.ServeMux) {
 	a.api(mux, "DELETE /api/v1/account/sessions", capAccount, a.endOwnSessions)
 	a.api(mux, "DELETE /api/v1/account/sessions/{id}", capAccount, a.endOwnSessions)
 	a.api(mux, "POST /api/v1/invitations/accept", capAccount, a.acceptInvitation)
+	a.api(mux, "POST /api/v1/invitations/{id}/decline", capAccount, a.declineInvitation)
 	a.api(mux, "GET /api/v1/invitations", capMembers, a.invitations)
 	a.api(mux, "POST /api/v1/invitations", capMembers, a.createInvitation)
 	a.api(mux, "DELETE /api/v1/invitations/{id}", capMembers, a.revokeInvitation)

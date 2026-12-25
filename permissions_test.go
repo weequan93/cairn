@@ -40,7 +40,7 @@ var endpointRoles = map[string]string{
 	"POST assist/filters": "viewer",
 	"PUT organization":    "owner",
 	"GET organizations":   "viewer", "POST organizations": "viewer",
-	"POST organizations/{id}/session": "viewer", "POST organizations/{id}/restore": "viewer", "POST invitations/accept": "viewer",
+	"POST organizations/{id}/session": "viewer", "POST organizations/{id}/restore": "viewer", "POST invitations/accept": "viewer", "POST invitations/{id}/decline": "viewer",
 	"POST organizations/{id}/leave": "viewer", "DELETE account": "viewer",
 	"GET organization/export": "owner", "POST organization/close": "owner",
 	"GET plan": "operator", "GET notices": "operator", "POST billing/checkout": "owner", "POST billing/portal": "owner",
@@ -108,7 +108,7 @@ func TestEveryEndpointAgainstEveryRole(t *testing.T) {
 			// A fresh session each time: logout and the rate limit end one.
 			got := signIn(t, a, h, "tenant_default", role).status(method, path)
 			allowed := rank[role] >= rank[needed]
-			if strings.Contains(name, "organizations") && method == "POST" || name == "POST invitations/accept" {
+			if strings.Contains(name, "organizations") && method == "POST" || strings.HasPrefix(name, "POST invitations/") {
 				continue // any account may try; sign-up and membership decide
 			}
 			if allowed && (got == 401 || got == 403) || !allowed && got != 403 {

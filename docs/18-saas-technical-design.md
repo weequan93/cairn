@@ -70,7 +70,7 @@ org_close                             ✓
 
 - 配置 `oidc.signup`:`off`(默认,成员手工维护)、`invite`、`open`。后两种要求 `email_verified`,未验证则拒绝。
 - 新表 `users(subject, email, created_at, last_login_at)`;成员关系仍以 `subject` 为键,界面显示邮箱。
-- 新表 `invitations(id, tenant_id, email, role, token_hash, invited_by, expires_at, accepted_at, revoked_at)`。接受时要求令牌有效**且**登录邮箱一致。配置发信后 Cairn 通过 SMTP 代发邀请链接(`mail.go`),否则由管理员自行转发。Apple 的"隐藏邮箱"会给出中转地址,登录页要说明需用受邀邮箱。
+- 新表 `invitations(id, tenant_id, email, role, token_hash, invited_by, expires_at, accepted_at, revoked_at)`。接受时要求令牌有效**且**登录邮箱一致。配置发信后 Cairn 通过 SMTP 代发邀请链接(`mail.go`),否则由管理员自行转发。Apple 的"隐藏邮箱"会给出中转地址,登录页要说明需用受邀邮箱。 受邀人也可以拒绝(`declineInvitation`),按已验证邮箱匹配。
 - 开启注册后,`PUT /members/{subject}` 只能修改已有成员(否则 `INVITE_REQUIRED`):未经同意的成员关系会改变对方下次登录进入的组织。例外是平台管理员为没有所有者的组织指定第一位所有者。
 - 登录后:从邀请链接进来则接受;没有链接时,控制台列出发给该邮箱的邀请,由本人点击加入;没有任何组织则进入创建组织页;多个组织则可切换。切换时签发新会话。
 - 创建组织:限速,每账号最多 3 个 Free 组织。
@@ -86,7 +86,7 @@ org_close                             ✓
 ### 数据
 
 - `plans`(代码内常量,`plans.go`):写入字节、查询次数、最长留存、成员数、是否含告警。
-- `subscriptions(tenant_id, plan, status, stripe_customer_id, stripe_subscription_id, period_end, past_due_since, cancelling, keep_days, keep_until)`。只有注册创建的组织有记录,有记录才按套餐限制。
+- `subscriptions(tenant_id, plan, status, stripe_customer_id, stripe_subscription_id, period_end, past_due_since, cancelling, keep_days, keep_until, checked_at, checkout_at)`。只有注册创建的组织有记录,有记录才按套餐限制。
 - `stripe_events(id, type, received_at)` 用于去重。
 - `usage_months(tenant_id, month, metric, quantity, last_at)`:由 `usage_events` 上的触发器累加,额度检查、套餐页、账单和运营页都读它,不再汇总全部明细。
 - 限额在检查时由套餐实时计算,不回写 `tenant_quotas`,因此欠费、到期等随时间变化的状态不需要定时任务。限制项:写入字节、查询次数、留存天数、成员数、告警。
@@ -105,11 +105,13 @@ org_close                             ✓
 
 一个组织同时只有一个可付款的页面,编号存在 `subscriptions.checkout_id`。新建付款页或注销组织前先处理上一个:未付款则让它过期,已付款则立即同步订阅,不等回调。Stripe 拒绝过期时不建新页面。
 
-价格 ID 在配置文件 `stripe.prices` 中。已知缺口:降级前只有门户自身的确认,Cairn 在降级生效后提示留存宽限;欠费提醒由 Cairn 发送。
+价格 ID 在配置文件 `stripe.prices` 中。降级前由门户自身确认;生效后的留存宽限和欠费由 Cairn 提醒。
+
+对账(`reconcile.go`):回调可能丢失,后台按 `checked_at` 和 `checkout_at` 主动查询 Stripe,有效订阅每 24 小时、周期已结束的每小时、未完成的付款页两天内每 10 分钟。每轮最多 50 个,遇到故障停止本轮,出错的那个 10 分钟后重试。
 
 ### 提醒与暂停
 
-- 提醒(`notices.go`):`notices(tenant_id, kind, period, created_at, mailed_at)` 记录每种提醒,`period` 为月份加额度或扣款失败时间,因此同一原因只发一封邮件。写入被拒时直接记录"已用完",因为超限的整批不计入用量,单看合计判断不出。
+- 提醒(`notices.go`):`notices(tenant_id, kind, period, created_at, mailed_at)` 记录每种提醒,`period` 为月份加额度、扣款失败时间或留存宽限的截止时间(`retention_shorter`),因此同一原因只发一封邮件。写入被拒时直接记录"已用完",因为超限的整批不计入用量,单看合计判断不出。
 - 暂停(`suspension.go`):`subscriptions.uncollected_id` 记录已停止收款的订阅,与组织状态不一致时每分钟对账一次,Stripe 故障不妨碍暂停。
 
 密钥通过 `CAIRN_STRIPE_SECRET_KEY`、`CAIRN_STRIPE_WEBHOOK_SECRET`(或 `_FILE`)提供,不写入配置文件和日志。先全部在测试模式开发。
@@ -118,7 +120,7 @@ org_close                             ✓
 
 ## 组织注销
 
-已实现(`closure.go`,测试 `closure_test.go`):组织状态 `active → closing → closed`,记录在 `closures` 表。注销立即停用并撤销邀请,订阅设为到期不续(撤销时恢复续费,但注销前用户已自行取消的订阅保持取消);7 天后立即取消订阅、让文件退役、由现有回收流程删除本地文件和归档对象,全部删完后从审计文件中移除该组织的行(`removeAudit`),再清目录记录并写完成记录。任一步失败下一分钟重试;开始删除后不能撤销。
+已实现(`closure.go`,测试 `closure_test.go`):组织状态 `active → closing → closed`,记录在 `closures` 表。注销立即停用并撤销邀请,订阅设为到期不续(撤销时恢复续费,但注销前用户已自行取消的订阅保持取消);7 天后立即取消订阅、让文件退役、由现有回收流程删除本地文件和归档对象,全部删完后从审计文件中移除该组织的行(`removeAudit`),再清目录记录并写完成记录。注销后由 `closure_mail.go` 给每位所有者发一封邮件,`closures.told` 记录已收到的人,失败的每 10 分钟重试,直到开始删除。任一步失败下一分钟重试;开始删除后不能撤销。
 
 缺口:备份和对象旧版本靠部署配置在 30 天内过期;注销前已打开的 Stripe 付款页若之后付款,会扣一次款,订阅在清除时取消;完成记录只在控制台显示,不发邮件。
 

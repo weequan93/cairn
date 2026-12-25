@@ -6,13 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 )
 
 // Notices tell an organisation that a limit or a payment needs attention before
-// something stops: as a banner on every console page and once by mail to the
+// something stops or is deleted: as a banner on every console page and once by mail to the
 // owners. The period keeps them apart: a new month, a higher limit or another
 // failed payment is a new notice.
 
@@ -20,7 +22,10 @@ type notice struct {
 	Kind    string     `json:"kind"`
 	Percent int64      `json:"percent,omitempty"`
 	Since   *time.Time `json:"since,omitempty"`
-	period  string
+	// Days are all that is kept from Until on.
+	Days   int        `json:"days,omitempty"`
+	Until  *time.Time `json:"until,omitempty"`
+	period string
 }
 
 const (
@@ -61,6 +66,16 @@ func (s *store) notices(tenant string, now time.Time) ([]notice, error) {
 			kind = "payment_writes_paused"
 		}
 		out = append(out, notice{Kind: kind, Since: timestamp(sub.PastDueSince), period: strconv.FormatInt(sub.PastDueSince, 10)})
+	}
+	if kept := sub.effective(now).RetentionDays; planned && sub.KeepUntil > now.UnixMilli() && sub.KeepDays > kept {
+		own, _, err := s.retentionFor(tenant)
+		if err != nil {
+			return nil, err
+		}
+		// Nothing is lost when the organisation had chosen to keep less anyway.
+		if max(own.Default, slices.Max(append(slices.Collect(maps.Values(own.Overrides)), 0))) > kept {
+			out = append(out, notice{Kind: "retention_shorter", Days: kept, Until: timestamp(sub.KeepUntil), period: strconv.FormatInt(sub.KeepUntil, 10)})
+		}
 	}
 	q, err := s.quotaFor(tenant)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -195,6 +210,8 @@ func (n notice) message(now time.Time) (subject, text string) {
 		return "Cairn 已暂停写入新日志", "扣款已逾期 7 天，新日志会被拒绝，已有数据仍可查询和导出。更新付款方式并扣款成功后恢复写入。"
 	case "payment_lapsed":
 		return "Cairn 已改用免费套餐限额", "扣款已逾期 30 天，现在按免费套餐的限额执行。超出免费留存期的日志会在 7 天后删除，请尽快更新付款方式或导出数据。"
+	case "retention_shorter":
+		return "Cairn 将删除超出留存期的日志", fmt.Sprintf("套餐变更后，日志只保留 %d 天。更早的日志会在 %s（UTC）之后删除，无法找回。需要保留时，请在此之前由所有者导出数据，或升级套餐。", n.Days, n.Until.UTC().Format("2006-01-02 15:04"))
 	case "bytes_full", "events_full":
 		return "Cairn 本月写入额度已用完", "本月写入额度已用完，新日志会被拒绝，已有数据仍可查询。额度在 " + next + "（UTC）恢复，也可以升级套餐。"
 	case "queries_full":

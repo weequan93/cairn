@@ -191,7 +191,7 @@ func (a *application) restoreOrganisation(w http.ResponseWriter, r *http.Request
 }
 
 // closureWorker does the periodic work on organisations: removing closed ones,
-// matching payment collection to their status and mailing notices.
+// matching payments to Stripe and mailing what owners must know.
 func (a *application) closureWorker(ctx context.Context) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
@@ -208,6 +208,12 @@ func (a *application) closureWorker(ctx context.Context) {
 		}
 		if err := a.mailAnnouncements(ctx, time.Now()); err != nil && ctx.Err() == nil {
 			slog.Error("announcements not mailed", "error", err)
+		}
+		if err := a.checkSubscriptions(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			slog.Error("subscriptions not compared with Stripe", "error", err)
+		}
+		if err := a.mailClosures(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			slog.Error("owners not told of a closure", "error", err)
 		}
 		if err := a.purgeClosed(ctx, time.Now()); err != nil && ctx.Err() == nil {
 			slog.Error("closed organisation not yet removed", "error", err)
@@ -316,7 +322,7 @@ func (a *application) purgeTenant(ctx context.Context, tenant string, now time.T
 		if _, err := tx.Exec("UPDATE tenants SET status='closed' WHERE id=?", tenant); err != nil {
 			return err
 		}
-		if _, err := tx.Exec("UPDATE closures SET completed_at=? WHERE tenant_id=?", now.UnixMilli(), tenant); err != nil {
+		if _, err := tx.Exec("UPDATE closures SET completed_at=?,told='[]' WHERE tenant_id=?", now.UnixMilli(), tenant); err != nil {
 			return err
 		}
 		return logAction(tx, principal{ID: "system", TenantID: "tenant_default"}, "organisation_purged", tenant, "Data removed")

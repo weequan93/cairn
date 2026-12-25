@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -202,6 +203,13 @@ func restoreCopy(ctx context.Context, dir string, b archive, name string, out io
 	// obtains the directory lock.
 	if reset, resetErr := sql.Open("sqlite3", filepath.Join(dir, "catalog.sqlite")); resetErr == nil {
 		_, resetErr = reset.ExecContext(ctx, "UPDATE writer_leases SET owner='',acquired_at=0,heartbeat_at=0 WHERE id=1")
+		if resetErr == nil {
+			// Someone who has signed out since must not be signed in again.
+			_, resetErr = reset.ExecContext(ctx, "DELETE FROM console_sessions")
+			if resetErr != nil && strings.Contains(resetErr.Error(), "no such table") {
+				resetErr = nil // from before sessions were stored
+			}
+		}
 		closeErr := reset.Close()
 		if resetErr != nil {
 			return resetErr

@@ -37,7 +37,7 @@ export const actionNames={
   alert_rule_create:'新建告警规则',alert_rule_update:'修改告警规则',alert_rule_delete:'删除告警规则',
   alert_firing:'告警触发',alert_resolved:'告警恢复',alert_ok:'告警恢复',alert_delivery_succeeded:'告警通知成功',alert_delivery_failed:'告警通知失败',quota_soft_limit:'用量提醒',
   tenant_create:'创建组织',tenant_status_update:'修改组织状态',tenant_quota_update:'修改额度',
-  tenant_invite:'邀请成员',tenant_invite_accept:'接受邀请',tenant_invite_revoke:'撤销邀请',
+  tenant_invite:'邀请成员',tenant_invite_accept:'接受邀请',tenant_invite_decline:'拒绝邀请',tenant_invite_revoke:'撤销邀请',
   tenant_member_update:'修改成员角色',tenant_member_delete:'移除成员',tenant_member_leave:'成员退出',sessions_end:'退出其他设备',
   organisation_rename:'修改组织名称',organisation_export:'导出组织日志',organisation_close:'注销组织',organisation_restore:'撤销注销',organisation_purged:'组织数据已删除',
   account_deleted:'账号已注销',announcement_publish:'发布公告',announcement_withdraw:'撤回公告',account_ban:'封禁账号',account_unban:'解除封禁',

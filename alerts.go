@@ -326,7 +326,8 @@ func (a *application) deleteAlertRule(_ http.ResponseWriter, r *http.Request) (a
 	id := r.PathValue("id")
 	actor := identity(r.Context())
 	err := inTx(a.catalog, func(tx *sql.Tx) error {
-		// Its events refer to it, so they go too.
+		// Its events refer to it, so they go too. What was mailed stays until it
+		// is pruned: it counts towards the daily limit.
 		if _, err := tx.Exec("DELETE FROM alert_deliveries WHERE tenant_id=?1 AND event_id IN (SELECT id FROM alert_events WHERE tenant_id=?1 AND rule_id=?2)", actor.TenantID, id); err != nil {
 			return err
 		}
