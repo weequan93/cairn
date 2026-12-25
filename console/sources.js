@@ -233,6 +233,15 @@ function wizard(reload){
   choose();
 }
 
+// Logs can arrive without a source: through a write key of their own.
+async function noSources(add){
+  const {services}=await api('services');
+  if(!services.length)return empty('还没有数据源','连接采集器、直接发送 HTTP 请求，或上传现有的日志文件。',add);
+  const names=services.slice(0,3).join('、')+(services.length>3?` 等 ${services.length} 个服务的`:' 的');
+  return empty('日志没有经过数据源',`已有 ${names}日志，来自独立的写入密钥或已删除的数据源。添加数据源后，可以在这里查看写入状态和解析失败率。`,
+    `<div class="actions-row">${add}<a class="btn btn--secondary" href="logs.html">查看日志</a><a class="btn btn--secondary" href="keys.html">查看写入密钥</a></div>`);
+}
+
 export async function mount(root){
   const add=`<button class="btn btn--primary" data-add>${ico('bolt')}添加数据源</button>`;
   root.innerHTML=pageHead('数据源','为每个服务生成独立的接入配置，查看最近 24 小时的写入状态。',add)+
@@ -248,7 +257,7 @@ export async function mount(root){
       <td class="num">${failureRate(s)}</td>
       <td>${s.token_status==='active'?status(s.status):'<span class="danger-text">密钥失效</span><br><button class="btn btn--link btn--sm" data-reconnect>重新接入</button>'}</td>
       <td class="actions"><a class="btn btn--link" data-logs href="logs.html?service=${encodeURIComponent(s.service)}&source=${encodeURIComponent(s.id)}&range=24h">看日志</a>${s.scenario==='browser'||s.token_status!=='active'?'':'<button class="btn btn--link" data-upload>上传</button>'}<button class="btn btn--link is-danger" data-remove>删除</button></td>
-      </tr>`).join('')):empty('还没有数据源','连接采集器、直接发送 HTTP 请求，或上传现有的日志文件。',add),bind:container=>{
+      </tr>`).join('')):await noSources(add),bind:container=>{
         $$('[data-row]',container).forEach(row=>{
           const s=items[+row.dataset.row];
           const failures=$('[data-failures]',row);

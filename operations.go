@@ -243,7 +243,7 @@ func (a *application) metrics(w http.ResponseWriter, r *http.Request) {
 		if a.disk.remote != nil && p.UploadedAt == 0 {
 			pending++
 		}
-		groups[p.Service+"\x00"+p.Start.Format("2006010215")]++
+		groups[tenantOrDefault(p.Tenant)+"\x00"+p.Service+"\x00"+p.Start.Format("2006010215")]++
 	}
 	a.mu.RUnlock()
 	var candidates int

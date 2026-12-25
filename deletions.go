@@ -180,6 +180,11 @@ func (a *application) estimateDeletion(_ http.ResponseWriter, r *http.Request) (
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
+	// Counted, but never refused for the monthly limit: removing one's own data
+	// must stay possible. The removal itself is not counted again.
+	if err := a.recordUsage(identity(ctx).TenantID, "query_calls", 1, "console"); err != nil {
+		return nil, err
+	}
 	estimate, found, err := a.scanRemoval(ctx, p)
 	if err != nil {
 		return nil, err

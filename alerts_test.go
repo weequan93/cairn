@@ -357,7 +357,7 @@ func TestAlertDeliveryStopsAtRetryLimit(t *testing.T) {
 	if _, err := s.catalog.Exec("INSERT INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES('evt-exhausted','tenant_default','rule-exhausted','firing',4,?,'test')", time.Now().UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.catalog.Exec("INSERT INTO alert_deliveries(event_id,tenant_id,attempts,status,last_error,updated_at) VALUES('evt-exhausted','tenant_default',9,'failed','permanent',0)"); err != nil {
+	if _, err := s.catalog.Exec("INSERT INTO alert_deliveries(event_id,tenant_id,attempts,status,last_error,updated_at) VALUES('evt-exhausted','tenant_default',21,'failed','permanent',0)"); err != nil {
 		t.Fatal(err)
 	}
 	a.retryAlertDeliveries(t.Context(), time.Now().UTC())
@@ -365,7 +365,7 @@ func TestAlertDeliveryStopsAtRetryLimit(t *testing.T) {
 		t.Fatalf("exhausted delivery was retried %d times", calls)
 	}
 	var attempts int
-	if err := s.catalog.QueryRow("SELECT attempts FROM alert_deliveries WHERE event_id='evt-exhausted'").Scan(&attempts); err != nil || attempts != 9 {
+	if err := s.catalog.QueryRow("SELECT attempts FROM alert_deliveries WHERE event_id='evt-exhausted'").Scan(&attempts); err != nil || attempts != alertAttempts {
 		t.Fatalf("retry limit changed: attempts=%d err=%v", attempts, err)
 	}
 }
@@ -430,6 +430,84 @@ func TestAlertWebhookDeliveryHonorsCancellation(t *testing.T) {
 	cancel()
 	if err := a.deliverAlertContext(ctx, "evt-cancel", "tenant_default", "https://hooks.example.test/cairn", "secret", "firing", 1, "rule", time.Now().UTC()); err != context.Canceled {
 		t.Fatalf("cancellation was ignored: %v", err)
+	}
+}
+
+// The receiver is away for hours and still learns of the alert.
+func TestAlertWebhookOutlastsAnOutage(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	a, c := adminApp(t, s)
+	calls, up := 0, false
+	a.alertClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		if !up {
+			return nil, fmt.Errorf("simulated outage")
+		}
+		return &http.Response{StatusCode: http.StatusNoContent, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})}
+	now := time.Now()
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := s.catalog.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	event := func(id string, at time.Time) {
+		exec("INSERT INTO alert_events(id,tenant_id,rule_id,state,value,occurred_at,detail) VALUES(?,'tenant_default','rule','firing',4,?,'test')", id, at.UnixMilli())
+		exec("INSERT INTO alert_deliveries(event_id,tenant_id,attempts,status,last_error,updated_at) VALUES(?,'tenant_default',0,'pending','',0)", id)
+	}
+	status := func(id string) string {
+		t.Helper()
+		for _, item := range c.request("GET", "alerts/events", nil)["items"].([]any) {
+			if e := item.(map[string]any); e["id"] == id {
+				return e["delivery_status"].(string)
+			}
+		}
+		t.Fatal("no event", id)
+		return ""
+	}
+	failed := func() int {
+		t.Helper()
+		out, err := a.platformHealth(nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.(platformStatus).FailedAlerts
+	}
+	exec("INSERT INTO alert_rules(id,tenant_id,name,metric,window_minutes,threshold,recovery,cooldown_minutes,severity,enabled,webhook_url,webhook_secret,created_at) VALUES('rule','tenant_default','r','ingest_events',10,1,0,1,'warning',1,'https://webhook.invalid/x','secret',1)")
+	event("evt", now)
+	a.retryAlertDeliveries(t.Context(), now)
+	for i, wait := range []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour, 3 * time.Hour, 6 * time.Hour} {
+		if calls != 3*(i+1) || status("evt") != "retrying" || failed() != 0 {
+			t.Fatal(i, calls, status("evt"), failed())
+		}
+		a.retryAlertDeliveries(t.Context(), now.Add(wait-time.Second))
+		if calls != 3*(i+1) {
+			t.Fatal("tried again too early, round", i)
+		}
+		if i < 5 {
+			a.retryAlertDeliveries(t.Context(), time.Now().Add(wait))
+		}
+	}
+	up = true
+	a.retryAlertDeliveries(t.Context(), time.Now().Add(6*time.Hour))
+	if calls != 19 || status("evt") != "delivered" {
+		t.Fatal(calls, status("evt"))
+	}
+
+	// Older news does not follow newer, and neither does yesterday's.
+	event("superseded", now.Add(-time.Hour))
+	event("newer", now.Add(time.Hour))
+	exec("UPDATE alert_deliveries SET status='failed',attempts=21,updated_at=? WHERE event_id='newer'", now.UnixMilli())
+	exec("UPDATE alert_deliveries SET status='failed',attempts=3,updated_at=? WHERE event_id='superseded'", now.UnixMilli())
+	a.retryAlertDeliveries(t.Context(), now.Add(2*time.Hour))
+	if calls != 19 || status("superseded") != "failed" || status("newer") != "failed" || failed() != 2 {
+		t.Fatal(calls, status("superseded"), status("newer"), failed())
+	}
+	event("old", now.Add(2*time.Hour))
+	a.retryAlertDeliveries(t.Context(), now.Add(27*time.Hour))
+	if calls != 19 {
+		t.Fatal("an event of the day before was sent")
 	}
 }
 

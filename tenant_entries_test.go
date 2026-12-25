@@ -130,6 +130,37 @@ func TestUnnamedTenantNeverMeansAll(t *testing.T) {
 	}
 }
 
+// Files of two organisations are never merged, so they are not candidates.
+func TestMergeCandidatesPerTenant(t *testing.T) {
+	s := testStore(t, t.TempDir())
+	if _, err := s.catalog.Exec("INSERT INTO tenants(id,name,created_at) VALUES('org_a','A',1); INSERT INTO tenant_quotas(tenant_id,updated_at) VALUES('org_a',1)"); err != nil {
+		t.Fatal(err)
+	}
+	a := newApplication(s, appOptions{})
+	hour := time.Now().UTC().Truncate(time.Hour)
+	write := func(tenant, id string) string {
+		t.Helper()
+		events := []event{{ID: id, Service: "api", Message: "m", Attributes: "{}", Timestamp: hour}}
+		if _, err := s.ingest(batch{events: events, tenantID: tenant}, id); err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		a.routes().ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1/metrics", nil))
+		_, rest, _ := strings.Cut(w.Body.String(), "\ncairn_compaction_candidates ")
+		n, _, _ := strings.Cut(rest, "\n")
+		return n
+	}
+	for _, id := range []string{"1", "2", "3"} {
+		write("", id)
+	}
+	if got := write("org_a", "4"); got != "0" {
+		t.Error("three files and one of another organisation:", got)
+	}
+	if got := write("", "5"); got != "1" {
+		t.Error("four files of one organisation:", got)
+	}
+}
+
 func TestMetricsClosedWhenExposedWithoutToken(t *testing.T) {
 	for host, want := range map[string]int{"127.0.0.1": 200, "0.0.0.0": 401} {
 		c := configuration{Host: host, Data: t.TempDir()}

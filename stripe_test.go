@@ -6,8 +6,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +22,7 @@ type fakeStripe struct {
 	server *httptest.Server
 	subs   map[string]map[string]any
 	forms  []string
+	lists  []string            // queries that listed subscriptions
 	pages  []map[string]string // checkout sessions, oldest first
 	// afterPage runs once a page has been looked up.
 	afterPage func(map[string]string)
@@ -62,6 +65,18 @@ func newFakeStripe(t *testing.T) *fakeStripe {
 			if f.afterPage != nil {
 				f.afterPage(page)
 			}
+		case r.URL.Path == "/v1/subscriptions":
+			// One per page, in the order of their ids, without the ended ones.
+			f.lists = append(f.lists, r.URL.RawQuery)
+			ids := slices.Sorted(maps.Keys(f.subs))
+			ids = slices.DeleteFunc(ids, func(id string) bool {
+				return f.subs[id]["status"] == "canceled" || id <= r.URL.Query().Get("starting_after")
+			})
+			data := []any{}
+			if len(ids) > 0 {
+				data = append(data, f.subs[ids[0]])
+			}
+			send(w, 200, map[string]any{"data": data, "has_more": len(ids) > 1})
 		case strings.HasPrefix(r.URL.Path, "/v1/subscriptions/"):
 			sub, ok := f.subs[strings.TrimPrefix(r.URL.Path, "/v1/subscriptions/")]
 			if !ok {

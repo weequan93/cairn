@@ -72,8 +72,7 @@ func (a *application) downloadLogs(w http.ResponseWriter, r *http.Request) (any,
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
-	// The file takes disk space until it is sent, so this has an end.
-	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(5 * time.Minute))
+	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(sendTime))
 	w.Header().Set("Content-Type", media)
 	w.Header().Set("Content-Disposition", `attachment; filename="cairn-logs.`+in.Format+`"`)
 	if _, err := io.Copy(w, file); err != nil {
@@ -81,6 +80,10 @@ func (a *application) downloadLogs(w http.ResponseWriter, r *http.Request) (any,
 	}
 	return nil, nil
 }
+
+// sendTime is how long a finished file may take to reach a slow reader. It
+// takes disk space until then, so this has an end.
+const sendTime = 5 * time.Minute
 
 func (s *store) writeResults(ctx context.Context, in downloadRequest, file io.Writer) (count int, sc scan, err error) {
 	in.Limit, in.Cursor = 0, ""

@@ -258,3 +258,77 @@ func TestOldRuleVersionsAreDropped(t *testing.T) {
 		t.Fatal(len(versions), first, last)
 	}
 }
+
+// What was bought after a backup is found again once that backup is in use.
+func TestSubscriptionsBoughtAfterTheBackup(t *testing.T) {
+	p := newPayingInstance(t)
+	other := p.owner.follow("POST", "organizations", map[string]string{"name": "Other"})["tenant_id"].(string)
+	p.stripe.set("sub_1", p.tenant, "price_business", "active")
+	p.announce("sub_1")
+	find := func() {
+		t.Helper()
+		if err := p.a.findSubscriptions(t.Context(), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plan := func(tenant string) string {
+		t.Helper()
+		s, _, err := loadSubscription(p.s.catalog, tenant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.ID + " " + s.effective(time.Now()).ID
+	}
+	find()
+	if len(p.stripe.lists) != 0 {
+		t.Fatal("listed without a restore")
+	}
+
+	// A snapshot says when it was taken; the catalog in use does not.
+	file := t.TempDir() + "/copy.sqlite"
+	if err := p.s.catalogSnapshot(t.Context(), file, false, false); err != nil {
+		t.Fatal(err)
+	}
+	copied, err := sql.Open("sqlite3", file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer copied.Close()
+	var taken string
+	if err := copied.QueryRow("SELECT value FROM settings WHERE name=?", snapshotTaken).Scan(&taken); err != nil {
+		t.Fatal(err)
+	}
+	find()
+	if len(p.stripe.lists) != 0 {
+		t.Fatal("the running catalog was marked")
+	}
+
+	// Since then one was replaced, one bought, and one belongs to nobody here.
+	p.stripe.set("sub_1", p.tenant, "price_business", "canceled")
+	p.stripe.set("sub_2", p.tenant, "price_team", "active")
+	p.stripe.set("sub_3", "org_unknown", "price_team", "active")
+	p.stripe.set("sub_4", other, "price_business", "active")
+	if _, err := p.s.catalog.Exec("INSERT INTO settings(name,value) VALUES(?,?)", snapshotTaken, taken); err != nil {
+		t.Fatal(err)
+	}
+	address := p.a.stripeBase
+	p.a.stripeBase = "http://127.0.0.1:1"
+	if p.a.findSubscriptions(t.Context(), time.Now()) == nil {
+		t.Fatal("an unreachable Stripe went unnoticed")
+	}
+	p.a.stripeBase = address
+	find()
+	if got := plan(p.tenant); got != "sub_2 team" {
+		t.Error(got)
+	}
+	if got := plan(other); got != "sub_4 business" {
+		t.Error(got)
+	}
+	if len(p.stripe.lists) != 3 || !strings.Contains(p.stripe.lists[0], "created%5Bgte%5D=") {
+		t.Error(p.stripe.lists)
+	}
+	find()
+	if len(p.stripe.lists) != 3 {
+		t.Error("listed again")
+	}
+}

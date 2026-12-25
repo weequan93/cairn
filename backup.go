@@ -67,19 +67,20 @@ func (s *store) catalogSnapshot(ctx context.Context, file string, remote, catchU
 		os.Remove(file)
 		return err
 	}
-	if err := errors.Join(leaveOut(ctx, file, lost), syncPath(file)); err != nil {
+	if err := errors.Join(finishSnapshot(ctx, file, lost, time.Now()), syncPath(file)); err != nil {
 		os.Remove(file)
 		return err
 	}
 	return nil
 }
 
-// leaveOut removes files that exist nowhere any more from a snapshot. The
-// catalog in use still lists them, so that their loss stays visible.
-func leaveOut(ctx context.Context, file string, lost []part) error {
-	if len(lost) == 0 {
-		return nil
-	}
+// snapshotTaken is the setting that only a copy of the catalog has: when it was
+// taken, in milliseconds. See findSubscriptions.
+const snapshotTaken = "snapshot_taken"
+
+// finishSnapshot dates a snapshot and removes files that exist nowhere any
+// more. The catalog in use still lists them, so that their loss stays visible.
+func finishSnapshot(ctx context.Context, file string, lost []part, now time.Time) error {
 	u := url.URL{Scheme: "file", Path: file}
 	db, err := sql.Open("sqlite3", u.String()+"?_journal_mode=DELETE")
 	if err != nil {
@@ -92,6 +93,9 @@ func leaveOut(ctx context.Context, file string, lost []part) error {
 				return err
 			}
 		}
+	}
+	if err := setSetting(db, snapshotTaken, now.UnixMilli()); err != nil {
+		return err
 	}
 	return db.Close()
 }
@@ -241,6 +245,10 @@ func restoreCopy(ctx context.Context, dir string, b archive, name string, out io
 			if resetErr != nil && strings.Contains(resetErr.Error(), "no such table") {
 				resetErr = nil // from before sessions were stored
 			}
+		}
+		if resetErr == nil {
+			// Copies made before they were dated.
+			_, resetErr = reset.ExecContext(ctx, "INSERT OR IGNORE INTO settings(name,value) VALUES(?,'0')", snapshotTaken)
 		}
 		closeErr := reset.Close()
 		if resetErr != nil {

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 )
 
@@ -140,4 +141,82 @@ func (a *application) checkPaidPage(tenant, id string, now time.Time) error {
 		return nil
 	}
 	return a.checkSubscription(tenant, session.Subscription, now)
+}
+
+// findSubscriptions runs once after a restore. What was bought after the backup
+// is not in the catalog, and Stripe does not send its events again.
+func (a *application) findSubscriptions(ctx context.Context, now time.Time) error {
+	if !a.options.Stripe.enabled() {
+		return nil
+	}
+	taken := int64(-1)
+	if err := a.setting(snapshotTaken, &taken); err != nil || taken < 0 {
+		return err
+	}
+	// Ended subscriptions are not listed. The day covers events that were late.
+	since := max(0, time.UnixMilli(taken).Add(-day).Unix())
+	for after := ""; ; {
+		query := url.Values{"limit": {"50"}, "created[gte]": {strconv.FormatInt(since, 10)}}
+		if after != "" {
+			query.Set("starting_after", after)
+		}
+		var list struct {
+			Data []struct {
+				ID       string            `json:"id"`
+				Metadata map[string]string `json:"metadata"`
+			} `json:"data"`
+			More bool `json:"has_more"`
+		}
+		if err := a.stripe(http.MethodGet, "/v1/subscriptions?"+query.Encode(), nil, &list); err != nil {
+			return err
+		}
+		for _, found := range list.Data {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if err := a.adoptSubscription(found.Metadata["tenant"], found.ID, now); err != nil {
+				return err
+			}
+			after = found.ID
+		}
+		if !list.More || len(list.Data) == 0 {
+			break
+		}
+	}
+	// The known ones may have changed since as well: they are due at once.
+	return inTx(a.catalog, func(tx *sql.Tx) error {
+		if _, err := tx.Exec("UPDATE subscriptions SET checked_at=0"); err != nil {
+			return err
+		}
+		_, err := tx.Exec("DELETE FROM settings WHERE name=?", snapshotTaken)
+		return err
+	})
+}
+
+// adoptSubscription applies one that Stripe lists, if it is news.
+func (a *application) adoptSubscription(tenant, id string, now time.Time) error {
+	if tenant == "" {
+		return nil // not made by Cairn
+	}
+	s, planned, err := loadSubscription(a.catalog, tenant)
+	if err != nil {
+		return err
+	}
+	if !planned {
+		slog.Error("Stripe bills an organisation that this catalog does not know", "tenant", tenant, "subscription", id)
+		return nil
+	}
+	if s.ID == id {
+		return nil
+	}
+	// The one from before the backup may have ended, which makes room for this.
+	if s.ID != "" && running(s.Status) {
+		if err := a.checkSubscription(tenant, s.ID, now); err != nil && !errors.Is(err, errStripeMissing) {
+			return err
+		}
+	}
+	if err := a.checkSubscription(tenant, id, now); err != nil && !errors.Is(err, errStripeMissing) {
+		return err
+	}
+	return nil
 }

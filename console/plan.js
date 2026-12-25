@@ -22,7 +22,7 @@ function current(p){
   // The organisation's own setting can be shorter than what it pays for.
   const shorter=p.kept_days<p.retention_days?`<p class="muted">留存策略设为默认保留 ${p.kept_days} 天，比套餐允许的短。${can('data_policy')?'<a href="/console/storage.html">调整留存策略</a>':'需要更久请联系组织的管理员。'}</p>`:'';
   const end=p.period_end?`<p class="muted">${p.cancelling?'订阅已取消，有效期至':'当前账期至'} ${stamp(p.period_end)}</p>`:'';
-  return `<section class="panel"><div class="panel__head"><div><h2>当前套餐：${esc(p.plan.name)}</h2><p>状态：${esc(statusNames[p.status]||p.status)}。用量按自然月（UTC）计算。每次检索、翻页、自动刷新、下载检索结果、打开日志详情和 AI 查询各计一次查询。</p></div>
+  return `<section class="panel"><div class="panel__head"><div><h2>当前套餐：${esc(p.plan.name)}</h2><p>状态：${esc(statusNames[p.status]||p.status)}。用量按自然月（UTC）计算。每次检索、翻页、自动刷新、下载检索结果、打开日志详情、规则回测与重新解析、查看解析失败样例、删除预估和 AI 查询各计一次查询。</p></div>
     ${p.billed&&!p.missing_until&&p.payments&&can('billing')?`<button type="button" class="btn btn--secondary btn--sm" id="portal">账单与付款方式 ${ico('external')}</button>`:''}</div>
     <div class="panel__body">${warnings.map(w=>info(esc(w),true)).join('')}
       ${usage('本月写入',p.used.bytes,p.plan.bytes_monthly,bytes)}

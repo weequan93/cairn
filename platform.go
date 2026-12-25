@@ -209,9 +209,10 @@ func (a *application) platformHealth(_ http.ResponseWriter, _ *http.Request) (an
 	}
 	// The worker runs every minute, so an hour late means it keeps failing.
 	now := time.Now()
-	err = a.catalog.QueryRow(`SELECT (SELECT count(*) FROM alert_deliveries WHERE status='failed' AND updated_at>?),
- (SELECT count(*) FROM closures WHERE completed_at=0 AND purge_after<?),
- (SELECT count(*) FROM subscriptions WHERE missing_since>0)`, now.Add(-day).UnixMilli(), now.Add(-time.Hour).UnixMilli()).Scan(&out.FailedAlerts, &out.StuckPurges, &out.LostPlans)
+	err = a.catalog.QueryRow(`SELECT (SELECT count(*) FROM alert_deliveries d JOIN alert_events e ON e.id=d.event_id JOIN alert_rules r ON r.id=e.rule_id
+ WHERE d.status='failed' AND d.updated_at>?3 AND NOT `+alertRetried+`),
+ (SELECT count(*) FROM closures WHERE completed_at=0 AND purge_after<?4),
+ (SELECT count(*) FROM subscriptions WHERE missing_since>0)`, now.Add(-alertRetryAge).UnixMilli(), alertAttempts, now.Add(-day).UnixMilli(), now.Add(-time.Hour).UnixMilli()).Scan(&out.FailedAlerts, &out.StuckPurges, &out.LostPlans)
 	return out, err
 }
 

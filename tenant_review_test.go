@@ -71,6 +71,9 @@ func TestDeletionStaysInsideTenant(t *testing.T) {
 func TestParserSamplesStayInsideTenant(t *testing.T) {
 	s, _ := twoTenantStore(t)
 	a := newApplication(s, appOptions{})
+	if _, err := s.catalog.Exec("INSERT OR IGNORE INTO tenant_quotas(tenant_id,updated_at) VALUES(?,1)", otherTenant); err != nil {
+		t.Fatal(err)
+	}
 	samples, err := a.recentSamples(tenantAdmin(otherTenant), "api", "", "", nil)
 	if err != nil || len(samples) != 1 || leaked(t, samples) {
 		t.Fatal("parser samples include another tenant's events:", len(samples), err)

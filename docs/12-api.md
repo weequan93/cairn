@@ -221,7 +221,7 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `POST /parsers/detect`、`POST /parsers/preview` | `lines` 为 1 到 20 行字符串，预览另传 `rule` |
 | `GET /parsers`、`GET /parsers/{id}`、`POST /parsers`、`PUT /parsers/{id}` | 查看、创建或发布新草稿。正文含 `name`、`rule`、`service` 或 `source_id`。每条规则保留最近 50 个版本和正在使用的版本 |
 | `POST /parsers/{id}/backtest` | 在最新最多 200 条可见记录上回测。成功率至少 95% 且有样本才可启用。列表的 `parse_fail` 按最近 24 小时实际写入计算 |
-| `POST /parsers/{id}/reparse` | `{"version":1,"from":"2026-12-14T00:00:00Z","to":"2026-12-14T01:00:00Z"}`。默认预览最多 10 条。加 `?format=ndjson` 导出，最多 100,000 条，扫描与输出分别限 64 MiB，限时 15 秒。保留现有日志和启用版本 |
+| `POST /parsers/{id}/reparse` | `{"version":1,"from":"2026-12-14T00:00:00Z","to":"2026-12-14T01:00:00Z"}`。默认预览最多 10 条。加 `?format=ndjson` 导出，最多 100,000 条，扫描与输出分别限 64 MiB，扫描限时 15 秒，下载限时 5 分钟。回测、重新解析和失败样例各计一次查询。保留现有日志和启用版本 |
 | `POST /parsers/{id}/activate`、`deactivate`、`rollback` | 指定 `version` 启用、停用或回到通过回测的旧版本 |
 | `DELETE /parsers/{id}`、`POST /assist/parser` | 确认移除规则，或在启用模型后按 `lines` 建议规则 |
 | `GET /storage`、`GET /usage`、`POST /storage/test` | 读取状态、用量或测试连接。先检查本地目录及已启用的 WAL 副本，失败返回 `503 DISK` 并保留上次远端状态。远端测试会上传、读取、校验及删除临时对象，按原因返回 `ACCESS_DENIED`、`NO_SUCH_BUCKET`、`CLOCK_SKEW`、`OBJECT_MISSING` 或 `NETWORK` |
@@ -260,7 +260,7 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `POST /invitations/{id}/decline` | 拒绝发给自己已验证邮箱的邀请，席位随即释放，并记入该组织的审计。邀请不存在、已处理或不属于自己时返回 404 |
 | `GET /login/oidc`、`GET /login/oidc/callback` | 单点登录。`provider` 参数须是配置的 `providers` 之一;`tenant` 参数指定组织，身份提供方的 `tenant_id` 声明优先；两者都没有时使用账号唯一的成员关系。回调完成后跳转到 `/console/`，失败时带 `sso_error` 代码。名为 `admin`、`viewer` 的账号不接受 |
 | `GET /members`、`PUT /members/{subject}`、`DELETE /members/{subject}` | 管理员和所有者管理本组织成员,只有所有者能增删改所有者。`subject` 是身份提供方的 `sub`。平台管理员可用 `?tenant=` 查看其他组织,并为没有所有者的组织指定第一位所有者。开启注册的实例不能用 `PUT` 直接加入新成员（`409 INVITE_REQUIRED`），只能修改已有成员的角色。角色降为操作员或只读用户时，加 `"revoke_keys":true` 可同时吊销对方创建或轮换的查询密钥，否则返回仍有效的数量 `remaining_keys`。移除成员时提交 `{"confirm":true,"revoke_keys":true}` 会同时吊销其创建或轮换的查询密钥；不吊销时，`remaining_keys` 返回仍然有效的数量。对方发出的邀请一并失效 |
-| `GET /alerts/events`、`POST /alerts/{id}/evaluate` | 查看当前租户的 firing、resolved、ok 事件，或手动评估一条启用规则。手动评估立即调用 Webhook，邮件由后台在 30 秒内发出；服务刚启动时，`below` 规则返回 `starting`。只在告警开始、过了冷却时间仍在告警、以及结束时产生事件；套餐不含告警时规则保留但不运行。`mail_status` 为邮件结果：`pending`、`sending`、`sent`、`failed`、`partial`（部分收件人未收到）、`limited` 或 `no_recipient`。Webhook 内容包含 `rule_name`、`metric`、`condition`、`service`、`query`、`threshold`、`window_minutes`、`state`、`value` 和 `occurred_at`。Webhook 使用 HMAC-SHA256 签名并在失败时重试，服务端不跟随重定向。发到群机器人的是文字消息，内容与告警邮件相同，不带 `X-Cairn-Signature`；对方返回非零错误码时记为失败，原因在 `delivery_error` |
+| `GET /alerts/events`、`POST /alerts/{id}/evaluate` | 查看当前租户的 firing、resolved、ok 事件，或手动评估一条启用规则。手动评估立即调用 Webhook，邮件由后台在 30 秒内发出；服务刚启动时，`below` 规则返回 `starting`。只在告警开始、过了冷却时间仍在告警、以及结束时产生事件；套餐不含告警时规则保留但不运行。`mail_status` 为邮件结果：`pending`、`sending`、`sent`、`failed`、`partial`（部分收件人未收到）、`limited` 或 `no_recipient`。Webhook 内容包含 `rule_name`、`metric`、`condition`、`service`、`query`、`threshold`、`window_minutes`、`state`、`value` 和 `occurred_at`。Webhook 使用 HMAC-SHA256 签名，失败时约 10 小时内共尝试 7 轮，期间 `delivery_status` 为 `retrying`，放弃后为 `failed`，服务端不跟随重定向。发到群机器人的是文字消息，内容与告警邮件相同，不带 `X-Cairn-Signature`；对方返回非零错误码时记为失败，原因在 `delivery_error` |
 
 `type` 可用 `write`、`human_read` 或 `ai_read`。`services` 为空表示所有服务。只读密钥可指定固定起始时刻 `since` 或滚动天数 `since_days`，可设 `expires_at` 到期。浏览器专用写入密钥必须限定一个服务、1 到 10 个精确 `origins`，每分钟不超过 120 次。删除资源时提交 `{"confirm":true}`。
 

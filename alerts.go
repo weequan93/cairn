@@ -563,23 +563,43 @@ func (a *application) alertRound(ctx context.Context, now time.Time, work *sync.
 	}
 }
 
+// A webhook gets three quick attempts per round. The rounds spread over about
+// ten hours, so that an outage of the receiver does not lose the notification.
+const (
+	alertQuick    = 3
+	alertAttempts = 7 * alertQuick
+	alertRetryAge = day
+)
+
+// alertWait is the pause in milliseconds after the attempts so far.
+const alertWait = `CASE WHEN d.attempts<6 THEN 60000 WHEN d.attempts<9 THEN 300000 WHEN d.attempts<12 THEN 900000
+ WHEN d.attempts<15 THEN 3600000 WHEN d.attempts<18 THEN 10800000 ELSE 21600000 END`
+
+// alertRetried holds for a delivery d of event e and rule r that is tried
+// again. One that is older than what the receiver has already been told about
+// the same rule is not, because it would look like the latest state. ?1 is the
+// oldest event to retry, ?2 the number of attempts.
+const alertRetried = `(d.status<>'delivered' AND d.attempts<?2 AND e.occurred_at>?1 AND r.enabled=1 AND r.webhook_url<>''
+ AND NOT EXISTS(SELECT 1 FROM alert_events n JOIN alert_deliveries m ON m.event_id=n.id AND m.tenant_id=n.tenant_id
+ WHERE n.tenant_id=e.tenant_id AND n.rule_id=e.rule_id AND n.occurred_at>e.occurred_at AND m.status='delivered'))`
+
 func (a *application) retryAlertDeliveries(ctx context.Context, now time.Time) {
-	rows, err := a.catalog.QueryContext(ctx, `SELECT d.event_id,d.tenant_id,e.rule_id,e.state,e.value,e.occurred_at,r.webhook_url,r.webhook_secret,d.attempts
+	rows, err := a.catalog.QueryContext(ctx, `SELECT d.event_id,d.tenant_id,e.rule_id,e.state,e.value,e.occurred_at,r.webhook_url,r.webhook_secret,d.attempts,d.updated_at
 FROM alert_deliveries d JOIN alert_events e ON e.id=d.event_id AND e.tenant_id=d.tenant_id
 JOIN alert_rules r ON r.id=e.rule_id AND r.tenant_id=e.tenant_id
 JOIN tenants t ON t.id=r.tenant_id AND t.status='active'
-WHERE d.status IN ('pending','failed','retrying') AND d.attempts<9 AND r.enabled=1 AND r.webhook_url<>'' AND d.updated_at<=? ORDER BY d.updated_at LIMIT 50`, now.Add(-time.Minute).UnixMilli())
+WHERE `+alertRetried+` AND d.updated_at+`+alertWait+`<=?3 ORDER BY e.occurred_at LIMIT 50`, now.Add(-alertRetryAge).UnixMilli(), alertAttempts, now.UnixMilli())
 	if err != nil {
 		return
 	}
 	type retry struct {
 		eventID, tenant, ruleID, state, endpoint, secret string
-		value, occurred, attempts                        int64
+		value, occurred, attempts, updated               int64
 	}
 	var pending []retry
 	for rows.Next() {
 		var item retry
-		if err := rows.Scan(&item.eventID, &item.tenant, &item.ruleID, &item.state, &item.value, &item.occurred, &item.endpoint, &item.secret, &item.attempts); err != nil {
+		if err := rows.Scan(&item.eventID, &item.tenant, &item.ruleID, &item.state, &item.value, &item.occurred, &item.endpoint, &item.secret, &item.attempts, &item.updated); err != nil {
 			continue
 		}
 		pending = append(pending, item)
@@ -593,7 +613,7 @@ WHERE d.status IN ('pending','failed','retrying') AND d.attempts<9 AND r.enabled
 	defer work.Wait()
 	deliver := func(item retry) {
 		claimed, err := a.catalog.Exec(`UPDATE alert_deliveries SET status='retrying',updated_at=?
-WHERE event_id=? AND tenant_id=? AND attempts=? AND (status IN ('pending','failed') OR (status='retrying' AND updated_at<=?))`, now.UnixMilli(), item.eventID, item.tenant, item.attempts, now.Add(-time.Minute).UnixMilli())
+WHERE event_id=? AND tenant_id=? AND attempts=? AND updated_at=? AND status<>'delivered'`, now.UnixMilli(), item.eventID, item.tenant, item.attempts, item.updated)
 		if err != nil {
 			return
 		}
@@ -634,7 +654,7 @@ func (a *application) deliverAlertContext(ctx context.Context, eventID, tenant, 
 	var priorAttempts int
 	_ = a.catalog.QueryRow("SELECT attempts FROM alert_deliveries WHERE event_id=? AND tenant_id=?", eventID, tenant).Scan(&priorAttempts)
 	start := priorAttempts + 1
-	for attempt := start; attempt < start+3 && attempt <= 9; attempt++ {
+	for attempt := start; attempt < start+alertQuick && attempt <= alertAttempts; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -642,8 +662,8 @@ func (a *application) deliverAlertContext(ctx context.Context, eventID, tenant, 
 			_, _ = a.catalog.Exec(`INSERT OR REPLACE INTO alert_deliveries(event_id,tenant_id,attempts,status,last_error,updated_at) VALUES(?,?,?,?,?,?)`, eventID, tenant, attempt, "delivered", "", time.Now().UnixMilli())
 			return nil
 		}
-		if attempt < start+2 && attempt < 9 {
-			timer := time.NewTimer(time.Duration(1<<(attempt-1)) * 25 * time.Millisecond)
+		if attempt < start+alertQuick-1 && attempt < alertAttempts {
+			timer := time.NewTimer(time.Duration(1<<(attempt-start)) * 25 * time.Millisecond)
 			select {
 			case <-ctx.Done():
 				timer.Stop()
@@ -652,10 +672,7 @@ func (a *application) deliverAlertContext(ctx context.Context, eventID, tenant, 
 			}
 		}
 	}
-	attempts := start + 2
-	if attempts > 9 {
-		attempts = 9
-	}
+	attempts := min(start+alertQuick-1, alertAttempts)
 	_, _ = a.catalog.Exec(`INSERT OR REPLACE INTO alert_deliveries(event_id,tenant_id,attempts,status,last_error,updated_at) VALUES(?,?,?,?,?,?)`, eventID, tenant, attempts, "failed", lastErr.Error(), time.Now().UnixMilli())
 	return fmt.Errorf("alert webhook delivery failed: %w", lastErr)
 }
@@ -763,7 +780,7 @@ func (a *application) testAlertRule(_ http.ResponseWriter, r *http.Request) (any
 }
 
 func (a *application) alertEvents(_ http.ResponseWriter, r *http.Request) (any, error) {
-	rows, err := a.catalog.Query(`SELECT e.id,e.rule_id,e.state,e.value,e.occurred_at,e.detail,COALESCE(d.status,''),COALESCE(d.attempts,0),COALESCE(d.last_error,''),CASE WHEN m.status='failed' AND m.messages>0 THEN 'partial' ELSE COALESCE(m.status,'') END,COALESCE(r.name,''),COALESCE(r.metric,'') FROM alert_events e LEFT JOIN alert_mails m ON m.event_id=e.id AND m.tenant_id=e.tenant_id LEFT JOIN alert_rules r ON r.id=e.rule_id AND r.tenant_id=e.tenant_id LEFT JOIN alert_deliveries d ON d.event_id=e.id AND d.tenant_id=e.tenant_id WHERE e.tenant_id=? ORDER BY e.occurred_at DESC,e.id DESC LIMIT 200`, identity(r.Context()).TenantID)
+	rows, err := a.catalog.Query(`SELECT e.id,e.rule_id,e.state,e.value,e.occurred_at,e.detail,CASE WHEN d.status IN ('failed','retrying') THEN CASE WHEN `+alertRetried+` THEN 'retrying' ELSE 'failed' END ELSE COALESCE(d.status,'') END,COALESCE(d.attempts,0),COALESCE(d.last_error,''),CASE WHEN m.status='failed' AND m.messages>0 THEN 'partial' ELSE COALESCE(m.status,'') END,COALESCE(r.name,''),COALESCE(r.metric,'') FROM alert_events e LEFT JOIN alert_mails m ON m.event_id=e.id AND m.tenant_id=e.tenant_id LEFT JOIN alert_rules r ON r.id=e.rule_id AND r.tenant_id=e.tenant_id LEFT JOIN alert_deliveries d ON d.event_id=e.id AND d.tenant_id=e.tenant_id WHERE e.tenant_id=?3 ORDER BY e.occurred_at DESC,e.id DESC LIMIT 200`, time.Now().Add(-alertRetryAge).UnixMilli(), alertAttempts, identity(r.Context()).TenantID)
 	if err != nil {
 		return nil, err
 	}

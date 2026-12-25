@@ -222,7 +222,7 @@ func parseConfig(command string, args []string) (configuration, error) {
 			return cfg, errors.New("oidc.issuer must be an HTTPS origin")
 		}
 		redirect, err := url.Parse(cfg.OIDC.RedirectURL)
-		loopback := redirect.Scheme == "http" && (redirect.Hostname() == "127.0.0.1" || redirect.Hostname() == "localhost")
+		loopback := err == nil && redirect.Scheme == "http" && (redirect.Hostname() == "127.0.0.1" || redirect.Hostname() == "localhost")
 		if err != nil || redirect.Host == "" || redirect.Scheme != "https" && !loopback || redirect.User != nil || redirect.RawQuery != "" || redirect.Fragment != "" {
 			return cfg, errors.New("oidc.redirect_url must be an HTTPS callback or loopback HTTP callback")
 		}

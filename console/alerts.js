@@ -164,7 +164,7 @@ export async function mount(root){
       return `<tr><td class="mono nowrap">${stamp(e.occurred_at)}</td><td>${esc(quota[metric]||e.rule_name||'')}</td>
       <td>${e.state==='firing'?`<span class="badge badge--danger">${quota[metric]?'提醒':'告警'}</span>`:'<span class="badge badge--success">已恢复</span>'}</td>
       <td class="num">${esc(amount(metric.replace('quota_bytes','ingest_bytes'),e.value))}</td>
-      <td>${[mails[e.mail_status],deliveries[e.delivery_status]].filter(Boolean).join('<br>')||'—'}${e.delivery_status==='failed'&&e.delivery_error?`<br><span class="cell-sub">${esc(deliveryError(e.delivery_error))}</span>`:''}</td></tr>`;
+      <td>${[mails[e.mail_status],deliveries[e.delivery_status]].filter(Boolean).join('<br>')||'—'}${['failed','retrying'].includes(e.delivery_status)&&e.delivery_error?`<br><span class="cell-sub">${esc(deliveryError(e.delivery_error))}</span>`:''}</td></tr>`;
     }).join('')):'<p class="muted panel__body">还没有告警记录。</p>';
   }
   $('#refresh').onclick=e=>task(e.currentTarget,null,load);

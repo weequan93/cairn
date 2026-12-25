@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -75,13 +76,19 @@ func (a *application) reparse(w http.ResponseWriter, r *http.Request) (any, erro
 		return nil, err
 	}
 	actor := identity(ctx)
+	if err := a.countQuery(actor.TenantID, "console"); err != nil {
+		return nil, err
+	}
 	release, ok := a.acquireQuery(ctx, actor.TenantID)
 	if !ok {
 		return nil, limited()
 	}
-	defer release()
 	a.pins.RLock()
-	defer a.pins.RUnlock()
+	done := sync.OnceFunc(func() {
+		a.pins.RUnlock()
+		release()
+	})
+	defer done()
 	sc, issue := a.snapshot(selection{access: actor, window: &window{in.From, in.To}, service: service, sourceID: source})
 	if issue != nil {
 		return nil, queryError(issue)
@@ -175,6 +182,9 @@ func (a *application) reparse(w http.ResponseWriter, r *http.Request) (any, erro
 	if output == nil {
 		return report, nil
 	}
+	// The rest depends on the reader's connection, so it holds nothing up.
+	done()
+	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(sendTime))
 	if _, err = output.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}

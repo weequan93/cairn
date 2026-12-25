@@ -174,13 +174,14 @@ export async function mount(root) {
         <div class="search-box">${ico('search')}<input type="search" id="log-q" class="input" aria-label="搜索日志" maxlength="512" placeholder="搜索关键词，例如 timeout"><kbd>/</kbd></div>
         <input type="hidden" id="range" value="24h">
         <div class="segmented" role="group" id="ranges" aria-label="时间范围">${ranges.map(([key,name])=>`<button type="button" value="${key}">${name}</button>`).join('')}</div>
+        <button class="btn btn--secondary" id="more" type="button" aria-expanded="false" aria-controls="choices">${ico('filter')}<span>筛选</span></button>
         <button class="btn btn--primary" type="submit">搜索</button>
       </div>
       <div class="two-fields" id="custom" hidden>
         <label class="field">开始时间<input class="input" type="datetime-local" step="any" id="from" required disabled></label>
         <label class="field">结束时间<input class="input" type="datetime-local" step="any" id="to" required disabled></label>
       </div>
-      <div class="log-toolbar__row">
+      <div class="log-toolbar__row" id="choices">
         <div class="chips" role="group" id="levels" aria-label="按级别筛选，可多选"></div>
         <div class="chips" role="group" id="services" aria-label="按服务筛选，可多选"></div>
         <button id="add-filter" class="btn btn--secondary btn--sm" type="button">${ico('filter')}添加筛选</button>
@@ -263,7 +264,15 @@ export async function mount(root) {
       }
     }finally{if(!signal.aborted)result.removeAttribute('aria-busy');}
   }
-  function run(){stack.length=0;return search();}
+  // A narrow screen folds the choices away, so that logs show without scrolling.
+  const more=$('#more');
+  more.onclick=()=>more.setAttribute('aria-expanded',String(form.classList.toggle('is-open')));
+  function run(){
+    const n=selected('#levels').length+selected('#services').length;
+    $('span',more).textContent=n?`筛选 ${n}`:'筛选';
+    more.setAttribute('aria-label',n?`筛选，已选 ${n} 项`:'筛选级别和服务');
+    stack.length=0;return search();
+  }
   function apply(state){
     $('#log-q').value=state.q||'';
     const chosenServices=Array.isArray(state.services)?state.services:[state.service];

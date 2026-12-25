@@ -458,6 +458,9 @@ func (a *application) parserFailures(_ http.ResponseWriter, r *http.Request) (an
 func (a *application) recentSamples(parent context.Context, service, source, parser string, rule *compiledRule) ([]parserSample, error) {
 	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
 	defer cancel()
+	if err := a.countQuery(identity(parent).TenantID, "console"); err != nil {
+		return nil, err
+	}
 	release, ok := a.acquireQuery(ctx, identity(parent).TenantID)
 	if !ok {
 		return nil, limited()

@@ -403,6 +403,12 @@ async function suite(){
           await chart.press('ArrowRight');assert.equal(await tip.textContent(),first);
           await fits(id+' tooltip '+width);
         }
+        if(id==='logs'&&width===375){
+          // Logs show without scrolling, and the choices are one tap away.
+          assert((await $('.log-row').first().boundingBox()).y<700);
+          assert(!await $('#levels').isVisible());
+          await click('#more');await visible('#levels');await fits('log choices');await shot('log-choices-mobile');await click('#more');
+        }
         if(id==='sources'&&width===375){
           await click('[data-add]');await visible('.scenario-grid');await fits('wizard small');await shot('wizard-mobile');
           await page.keyboard.press('Escape');await closed();

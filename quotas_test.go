@@ -136,3 +136,36 @@ func isQuotaCode(err error, code string) bool {
 	e, ok := err.(*apiError)
 	return ok && e.body.Code == code
 }
+
+func TestEveryScanIsAQuery(t *testing.T) {
+	p := newPayingInstance(t)
+	p.fill(p.owner, "x")
+	source := p.owner.request("POST", "sources", sourceSpec{Name: "s", Scenario: "server", Service: "api", Env: "prod"})["source"].(map[string]any)["id"].(string)
+	parser := "parsers/" + p.owner.request("POST", "parsers", parserDraft{Name: "p", Service: "api", Rule: ruleSpec{Kind: "regex", Spec: `^(?P<word>\w+)$`}})["id"].(string)
+	span := lastHour("x")
+	again := reparseRequest{From: span.From, To: span.To, Version: 1}
+	queries := func() float64 { return p.plan()["used"].(map[string]any)["queries"].(float64) }
+	scans := []struct {
+		method, path string
+		in           any
+	}{
+		{"POST", parser + "/backtest", nil}, {"GET", parser + "/failures", nil}, {"GET", "sources/" + source + "/failures", nil},
+		{"POST", parser + "/reparse", again}, {"POST", parser + "/reparse?format=ndjson", again}, {"POST", "deletions/estimate", span},
+	}
+	for _, scan := range scans {
+		before := queries()
+		p.owner.call(scan.method, scan.path, scan.in, 200)
+		if got := queries() - before; got != 1 {
+			t.Error(scan.path, "counted as", got)
+		}
+	}
+	if err := p.s.recordUsage(p.tenant, "query_calls", plans[0].QueriesMonthly, "test"); err != nil {
+		t.Fatal(err)
+	}
+	for _, scan := range scans[:5] {
+		p.owner.call(scan.method, scan.path, scan.in, 429)
+	}
+	// One's own data can always be removed.
+	token := p.owner.request("POST", "deletions/estimate", span)["estimate_token"]
+	p.owner.call("POST", "deletions", map[string]any{"predicate": span, "estimate_token": token, "confirm": true}, 200)
+}

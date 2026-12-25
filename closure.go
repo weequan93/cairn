@@ -220,6 +220,9 @@ func (a *application) closureWorker(ctx context.Context) {
 		if err := a.mailAnnouncements(ctx, time.Now()); err != nil && ctx.Err() == nil {
 			slog.Error("announcements not mailed", "error", err)
 		}
+		if err := a.findSubscriptions(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			slog.Error("subscriptions bought after the backup not yet looked up", "error", err)
+		}
 		if err := a.checkSubscriptions(ctx, time.Now()); err != nil && ctx.Err() == nil {
 			slog.Error("subscriptions not compared with Stripe", "error", err)
 		}
