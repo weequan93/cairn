@@ -225,7 +225,7 @@ func TestStableLogDetailsAfterIDReuse(t *testing.T) {
 		if i == 2 {
 			when = when.Add(time.Microsecond)
 		}
-		s.recent = map[string]int{}
+		s.forgetArrivals(t)
 		row := event{ID: "same", Timestamp: when, Service: service, Message: fmt.Sprint(i) + strings.Repeat("a", 8192), Attributes: "{}"}
 		if _, err := s.ingest(batch{events: []event{row}}, ""); err != nil {
 			t.Fatal(err)
@@ -256,7 +256,7 @@ func TestIdenticalTimeAndIDPagination(t *testing.T) {
 		if i == 2 {
 			id = "unique"
 		}
-		s.recent = map[string]int{}
+		s.forgetArrivals(t)
 		e := event{ID: id, Timestamp: when, Service: "checkout", Level: "ERROR", Trace: "trace", Message: fmt.Sprint(i) + strings.Repeat("x", 6400), Attributes: "{}"}
 		if _, err := s.ingest(batch{events: []event{e}}, ""); err != nil {
 			t.Fatal(err)
@@ -1044,7 +1044,7 @@ func TestMCPReusedPayloadReferences(t *testing.T) {
 	ctx := asPrincipal(t.Context(), principal{ID: "assistant", Type: "ai_read"})
 	when := time.Now().UTC().Truncate(time.Second)
 	for i, service := range []string{"settlement", "settlement", "audit"} {
-		s.recent = map[string]int{}
+		s.forgetArrivals(t)
 		row := event{ID: "client-job", Trace: "payout", Service: service, Level: "ERROR",
 			Timestamp: when, Message: "retry", Attributes: fmt.Sprintf(`{"error":"failure-%d","padding":"%s"}`, i, strings.Repeat("p", 5200))}
 		if i == 2 {
@@ -1129,7 +1129,7 @@ func TestMCPReusedIDWithOneSidecar(t *testing.T) {
 	when := time.Now().UTC().Truncate(time.Second)
 	for i, attrs := range []string{`{"error":"retry available"}`, `{"error":"retries exhausted","padding":"` + strings.Repeat("x", 5200) + `"}`} {
 		// Simulate the two sides of a retry outside the deduplication window.
-		s.recent = map[string]int{}
+		s.forgetArrivals(t)
 		ev := event{ID: "shared-retry", Trace: "invoice", Service: "billing", Level: "ERROR",
 			Timestamp: when.Add(time.Duration(i) * time.Second), Message: "submission failed", Attributes: attrs}
 		if _, err := s.ingest(batch{events: []event{ev}}, ""); err != nil {

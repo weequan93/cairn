@@ -59,7 +59,7 @@ func (s *store) orderedEvents(ctx context.Context, files []part, stage string, v
 				}
 				return emit(e)
 			}); err != nil {
-				return err
+				return &fileError{p, err}
 			}
 		}
 		return nil
@@ -326,6 +326,22 @@ func (s *store) compatibleParts(ctx context.Context, files []part) ([]part, erro
 	return selected, nil
 }
 
+func (s *store) mergeLarge(ctx context.Context, files []part) error {
+	ctx, cancel := context.WithTimeout(ctx, workTime(files...))
+	defer cancel()
+	err := s.rewriteLarge(ctx, files, archiveGroupBytes)
+	if errors.Is(err, errRepeatedID) && len(files) > 2 {
+		subset, readErr := s.compatibleParts(ctx, files)
+		if readErr != nil {
+			return readErr
+		}
+		if len(subset) >= 2 && len(subset) < len(files) {
+			err = s.rewriteLarge(ctx, subset, archiveGroupBytes)
+		}
+	}
+	return err
+}
+
 // Consolidate closed hours on the slower maintenance pass. The burst
 // pass remains cheap and never starts a disk sort. Respect both the
 // compressed target and upper bounds on rows and decoded data.
@@ -342,7 +358,7 @@ func (s *store) compactLarge(ctx context.Context, minimum int) (bool, error) {
 	s.mu.RLock()
 	for _, p := range s.files {
 		if p.RawBytes <= 0 || p.RawBytes >= maxArchiveRaw || p.totalBytes() >= targetArchiveBytes ||
-			p.Rows >= maxArchiveRows || len(s.hidden[p.Path]) != 0 || (minimum > 2 && !p.Start.Before(now)) {
+			p.Rows >= maxArchiveRows || s.paused(p.Path) || len(s.hidden[p.Path]) != 0 || (minimum > 2 && !p.Start.Before(now)) {
 			continue
 		}
 		key := tenantOrDefault(p.Tenant) + "\x00" + p.Service + "\x00" + p.Start.UTC().Format("2006010215")
@@ -361,27 +377,27 @@ func (s *store) compactLarge(ctx context.Context, minimum int) (bool, error) {
 		group.large = group.large || len(p.Groups) > 0 || p.RawBytes > maxRewriteBytes/2 || group.raw > maxRewriteBytes || group.rows > maxRewriteRows
 	}
 	s.mu.RUnlock()
+	failed := 0
 	for _, group := range batches {
+		if failed >= troubleLimit || s.waiting.Load() > 0 {
+			break
+		}
 		if !group.large || len(group.files) < 2 || (len(group.files) < minimum && group.stored < targetArchiveBytes) {
 			continue
 		}
-		err := s.rewriteLarge(ctx, group.files, archiveGroupBytes)
-		if errors.Is(err, errRepeatedID) && len(group.files) > 2 {
-			subset, readErr := s.compatibleParts(ctx, group.files)
-			if readErr != nil {
-				return false, readErr
-			}
-			if len(subset) >= 2 && len(subset) < len(group.files) {
-				err = s.rewriteLarge(ctx, subset, archiveGroupBytes)
-			}
-		}
+		err := s.mergeLarge(ctx, group.files)
 		if errors.Is(err, errRepeatedID) || errors.Is(err, errLargeArchive) {
 			continue
 		}
 		if err == nil {
 			err = s.finishReplacement(ctx)
+			return err == nil, err
 		}
-		return err == nil, err
+		if ctx.Err() != nil {
+			return false, err
+		}
+		s.setAside(group.files, err, false)
+		failed++
 	}
 	return false, nil
 }

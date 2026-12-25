@@ -192,6 +192,8 @@ func (a *application) estimateDeletion(_ http.ResponseWriter, r *http.Request) (
 // changes to the catalog, never while reading log files: every organisation
 // shares it.
 func (s *store) lockMaintenance(ctx context.Context) bool {
+	s.waiting.Add(1)
+	defer s.waiting.Add(-1)
 	for !s.maintenanceMu.TryLock() {
 		select {
 		case <-ctx.Done():

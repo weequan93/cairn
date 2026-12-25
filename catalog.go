@@ -467,6 +467,9 @@ PRAGMA user_version=16`); err != nil {
 		return err
 	}
 	// Added without raising the schema version: an older binary ignores them.
+	if _, err := db.Exec(recentSchema); err != nil {
+		return err
+	}
 	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS users(subject TEXT PRIMARY KEY, email TEXT NOT NULL, created_at INTEGER NOT NULL, last_login_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS invitations(id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id), email TEXT NOT NULL,
  role TEXT NOT NULL CHECK(role IN ('owner','admin','operator','viewer')), token_hash TEXT NOT NULL UNIQUE, invited_by TEXT NOT NULL,
@@ -675,7 +678,7 @@ func insertParts(tx *sql.Tx, id string, m manifest) error {
 		}
 	}
 	if len(m.Keys) > 0 {
-		if err := appendRecent(tx, m.Keys); err != nil {
+		if err := appendRecent(tx, m.Tenant, m.Keys); err != nil {
 			return err
 		}
 	}

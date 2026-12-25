@@ -432,7 +432,7 @@ make upgrade-test OLD_BINARY=/path/to/cairn-0.2.2
 
 ## 运行监控
 
-运营账号 `admin` 在控制台有「平台运营」页：实例健康（磁盘、WAL 积压、归档、告警投递失败、逾期未完成的删除）、各组织的套餐与用量、暂停与恢复、手工管理组织的额度，以及运营账号的审计记录。页面不读取任何日志内容。通过注册创建的组织额度随套餐，不能在此修改。页面只在打开时查询，不会主动通知；需要告警时抓取下面的指标。
+运营账号 `admin` 在控制台有「平台运营」页：实例健康（磁盘、WAL 积压、归档、告警投递失败、逾期未完成的删除）、各组织的套餐与用量、暂停与恢复、手工管理组织的额度，以及运营账号的审计记录。后台维护连续失败超过 5 分钟，或有数据文件处理失败时，页面也会显示。页面不读取任何日志内容。通过注册创建的组织额度随套餐，不能在此修改。页面只在打开时查询，不会主动通知；需要告警时抓取下面的指标。
 
 暂停组织后，写入、检索和全部密钥立即停用，数据保留。成员仍能登录，但只看到暂停说明；所有者可以导出日志或注销组织。撤销注销后组织仍是暂停状态。有付费订阅时，Cairn 让 Stripe 停止收款（`pause_collection`，期间的账单作废），恢复后继续收款；Stripe 没有响应时每分钟重试。已付的费用不会自动退还，需要时在 Stripe 处理。
 
@@ -442,6 +442,7 @@ make upgrade-test OLD_BINARY=/path/to/cairn-0.2.2
 
 `/healthz` 表示进程可响应。`cairn health` 请求本机服务的 `/readyz`，失败时返回非零退出码，用作容器健康检查；`compose.yaml` 已经配置。编排系统会重启不健康的容器时改用 `cairn health -live`，只检查 `/healthz`，避免对象存储短暂故障引起反复重启。`/readyz` 探测 SQLite、目录写入并在归档模式检查桶可达性，结果沿用 5 秒，频繁访问不会增加磁盘写入和对象存储请求。它无法替代完整的对象校验。`/metrics` 提供 Prometheus 文本指标。自身日志输出到标准输出，请把 Cairn 的日志从采集目标中排除。
 
+- `cairn_files_set_aside` 是维护时处理失败而暂时跳过的数据文件数，`cairn_maintenance_failing` 为 1 表示上一轮维护没有完成。两者持续不为 0 时，查看平台运营页和服务日志。一个文件损坏或缺失不影响其他文件的合并、上传和目录备份，系统在 1 至 30 分钟后重试；把对象恢复到原路径后会自动完成未做完的删除。标为“已丢失”的文件从未归档，本机和保留的 WAL 都无法还原，目录备份不包含它。
 - 关注 `cairn_wal_bytes`、`cairn_pending_uploads` 和 `cairn_upload_failures_total`。持续上升时检查存储连接、密钥、网络及本地余量。
 - 当 `cairn_wal_mirror_enabled` 为 1 时，`cairn_wal_mirror_ready` 应为 1。结合 `/readyz` 检查两块盘的可写性。`cairn_disk_used_bytes` 和 `cairn_disk_available_bytes` 表示数据目录所在卷的占用与可用空间。
 - `cairn_buffer_bytes` 表示已归一化且尚未完成提交的内容大小。`cairn_grouped_requests_total` 统计参与合写的请求数。结合 `cairn_truncated_total`、`cairn_http_429_total`、`cairn_http_503_total` 观察超长记录、限流和服务异常。

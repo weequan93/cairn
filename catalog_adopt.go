@@ -172,6 +172,9 @@ func (a *adoption) folder(ctx context.Context, keys []string, known []part) (fil
 		}
 	}
 	err = inTx(a.db, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(recentSchema); err != nil { // the copy may be older
+			return err
+		}
 		for _, f := range all {
 			gone := slices.Contains(replaced, f)
 			switch {

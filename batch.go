@@ -119,12 +119,21 @@ func (s *store) commitRequests(requests []*writeRequest) error {
 	keys := map[string]bool{}
 	parts := map[string]bool{}
 	ordinal, truncated := 0, 0
+	// Every request of a group belongs to the same organisation.
+	window, err := s.recentFor(seg.Tenant)
+	if err != nil {
+		return err
+	}
 	for _, request := range requests {
 		b := &request.batch
 		key := request.key
 		if key != "" {
 			key = "key:" + digest(dedupeScope(b.tenantID)+key)
-			if keys[key] || s.recent[key] != 0 {
+			known, err := s.arrived(window, key)
+			if err != nil {
+				return err
+			}
+			if keys[key] || known {
 				b.Duplicates = len(b.events)
 				continue
 			}
@@ -134,7 +143,11 @@ func (s *store) commitRequests(requests []*writeRequest) error {
 			// are kept longer. The batch is not finished then, so its logs are
 			// recognised one by one instead of by the key of the whole.
 			partial := "key:" + digest(key+"\x00partial")
-			if b.Expired > 0 || s.recent[partial] != 0 {
+			known, err := s.arrived(window, partial)
+			if err != nil {
+				return err
+			}
+			if b.Expired > 0 || known {
 				for i := range b.events {
 					if e := &b.events[i]; e.ID == "" {
 						e.ID = fmt.Sprintf("import-%s-%d", digest(key)[:32], e.line)
@@ -146,11 +159,14 @@ func (s *store) commitRequests(requests []*writeRequest) error {
 		initial := len(seg.Events)
 		for _, e := range b.events {
 			inputBytes := len(e.Message) + len(e.Attributes) + len(e.Service) + len(e.Trace) + len(e.ID)
+			known := false
 			if e.ID == "" {
 				e.ID = fmt.Sprintf("%s-%04d", seg.ID, ordinal)
+			} else if known, err = s.arrived(window, idFingerprint(b.tenantID, e.ID)); err != nil {
+				return err
 			}
 			ordinal++
-			if seen[e.ID] || s.recent[idFingerprint(b.tenantID, e.ID)] != 0 {
+			if seen[e.ID] || known {
 				b.Duplicates++
 				continue
 			}

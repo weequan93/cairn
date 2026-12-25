@@ -15,6 +15,10 @@ function problems(h){
   if(h.upload_failures)out.push(`启动以来归档上传失败 ${num(h.upload_failures)} 次。`);
   if(h.mirrored&&!h.mirror_ok)out.push('WAL 副本不可用。');
   if(h.wal_segments>100)out.push(`WAL 积压 ${num(h.wal_segments)} 段。`);
+  // A single failed round is retried within seconds.
+  if(h.maintenance_failing_since&&Date.now()-Date.parse(h.maintenance_failing_since)>5*60e3)out.push(`后台维护从 ${stamp(h.maintenance_failing_since)} 起一直失败，归档、备份和清理可能已停止：${h.maintenance_error}`);
+  const lost=(h.troubled_files||[]).filter(f=>f.lost).length;
+  if(h.files_set_aside)out.push(`${num(h.files_set_aside)} 个数据文件处理失败，系统会自动重试，其他文件不受影响。${lost?'标为“已丢失”的文件从未归档，本机也读不出来，目录备份中不包含它们。':'涉及的删除或合并会等到文件恢复后完成。'}`);
   if(h.failed_alert_deliveries)out.push(`过去 24 小时有 ${num(h.failed_alert_deliveries)} 条告警通知投递失败。`);
   if(h.overdue_purges)out.push(`${num(h.overdue_purges)} 个组织的数据删除逾期超过 1 小时，请查看服务日志。`);
   if(h.missing_subscriptions)out.push(`${num(h.missing_subscriptions)} 个组织的订阅在 Stripe 中找不到，满 7 天后会改为免费套餐。请检查 Stripe 密钥是否属于正确的账号和模式。`);
@@ -29,7 +33,9 @@ function health(h){
     ['归档',h.archive?`${h.archive_ok?'已连接':'异常'}，${num(h.pending_uploads)} 个文件待上传，最近上传 ${stamp(h.last_upload)}`:'未启用'],
     ['WAL 副本',h.mirrored?(h.mirror_ok?'正常':'异常'):'未启用'],
     ['启动以来接收',`${num(h.accepted)} 条，拒绝 ${num(h.rejected)}，解析错误 ${num(h.parse_errors)}`]
-  ]);
+  ])+(h.troubled_files?.length?`<h4>处理失败的数据文件</h4>`+table(['组织','文件段','开始时间','下次重试','状态'],h.troubled_files.map(f=>`<tr>
+    <td class="mono">${esc(f.tenant_id)}</td><td class="mono">${esc(f.segment)}</td><td>${esc(stamp(f.since))}</td><td>${esc(stamp(f.retry_at))}</td>
+    <td><span class="badge badge--${f.lost?'danger">已丢失':'warning">等待重试'}</span></td></tr>`).join('')):'');
 }
 
 export async function mount(root) {

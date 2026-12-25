@@ -83,6 +83,8 @@ org_close                             ✓</pre></div>
 <p>告警邮件(<code>alert_mail.go</code>)每个事件在 <code>alert_mails</code> 占一行,先认领再发送,避免重复;收件人只取本组织的所有者和管理员,逐人记录是否送达(<code>sent_to</code>)。告警事件和待发的 Webhook、邮件在同一事务写入,进程中断后由重试补发;每个组织的邮件单独发送,不阻塞 Webhook。</p>
 <p>告警任务先读完规则再逐个组织并行评估(<code>alertRound</code>):目录库只有一个连接,遍历结果时再查询会死锁。慢的 Webhook 只拖慢自己的组织。</p>
 <p>全局维护锁只在修改目录时短暂持有。删除预估、规则样本和回测占用本组织的查询名额并固定文件(<code>pins</code>),不占维护锁;删除在扫描后才取锁,并重新核对文件。编译后的解析规则按原文缓存(<code>ruleCache</code>),编译时不占目录库连接。</p>
+<p>后台维护为所有组织共用,因此:</p>
+<ul><li>单个文件读写失败时记下并跳过(<code>trouble.go</code>),1 至 30 分钟后重试,其余文件照常合并、上传和备份目录。对象存储本身不可用时仍整轮重试。</li><li>重写和上传的时限随文件大小增加,每一步单独计时;一轮内处理约 20 秒后不再开始新文件,先完成上传和备份。有人等待确认删除或留存时也提前让出。</li><li>去重窗口按组织保存(<code>recent_by_tenant</code>),内存中最多约 100 万个指纹,超出时先移出最久未用的组织,需要时再从目录读取。旧版共用的 <code>recent</code> 表继续参与判断,新到 50,000 个指纹后清空。</li><li>写入额度先预留再写入,写入期间不持有额度锁,所以同一组织的小请求可以合写。只因其他进行中的请求而可能超额时返回 429 <code>RATE_LIMIT</code>,稍后重试即可。</li></ul>
 <p>采集器文件(<code>downloads.go</code>)打包进可执行文件,由 <code>/console/downloads/</code> 免登录提供:采集主机没有控制台会话,文件中也没有机密。Syslog 接收器需在服务端配置,只对运营方组织显示。</p>
 <p>限制:只有一个写入节点;节点故障时靠恢复流程,可用性承诺以演练结果为准。查询槽位 2 个,容量上限需在开放注册前压测确定。容量不足时按组织分到多个实例。</p>
 <p>控制台内置手册免登录即可访问,因此只收录接入手册、API 与 MCP 和各接入场景页(<code>scripts/build_docs.py</code> 中的白名单,<code>manual_test.go</code> 检查);设计、运维和评审文档不进入可执行文件。官网 <code>site/docs</code> 仍生成全部文档,公开部署官网前需另行决定。</p><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/18-saas-technical-design.md</code> 生成。</p></main>

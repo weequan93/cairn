@@ -178,7 +178,7 @@ func TestSQLSidecarAndFileIndex(t *testing.T) {
 		}
 	}
 	// Validate arbitrary client IDs even after the hot dedup window expires.
-	s.recent = map[string]int{}
+	s.forgetArrivals(t)
 	for _, cond := range []string{
 		"service = 'payments' AND message ILIKE '%操作 F_ILED order 2'",
 		"trace_id='trace2' AND attributes LIKE '%a2\"%'",

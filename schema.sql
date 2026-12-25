@@ -51,8 +51,13 @@ CREATE TABLE IF NOT EXISTS files (
 );
 CREATE INDEX IF NOT EXISTS files_by_hour ON files(retired_at,service,min_us,max_us);
 CREATE INDEX IF NOT EXISTS files_by_segment ON files(segment);
+CREATE TABLE IF NOT EXISTS recent_by_tenant (
+    -- Final ordinal and a sequence of 16-byte tagged fingerprints, see recent.go.
+    tenant_id TEXT NOT NULL REFERENCES tenants(id), seq INTEGER NOT NULL,
+    fingerprints BLOB NOT NULL CHECK (length(fingerprints)%16=0), PRIMARY KEY(tenant_id,seq)
+);
 CREATE TABLE IF NOT EXISTS recent (
-    -- Final ordinal and a sequence of 33-byte tagged SHA-256 fingerprints.
+    -- Written by earlier versions for all organisations together. Final ordinal and a sequence of 33-byte tagged SHA-256 fingerprints.
     seq INTEGER PRIMARY KEY, fingerprints BLOB NOT NULL CHECK (length(fingerprints)%33=0)
 );
 CREATE TABLE IF NOT EXISTS traffic (

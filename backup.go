@@ -20,6 +20,7 @@ const snapshotKey = "_cairn/catalog.sqlite"
 func (s *store) catalogSnapshot(ctx context.Context, file string, remote, catchUp bool) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
+	var lost []part
 	if remote {
 		var staging bool
 		if err := s.catalog.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM settings WHERE name='pending_rewrite')").Scan(&staging); err != nil {
@@ -45,13 +46,19 @@ func (s *store) catalogSnapshot(ctx context.Context, file string, remote, catchU
 				}
 			}
 		}
-		var incomplete bool
-		if err := s.catalog.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM files WHERE retired_at=0 AND uploaded_at=0)").Scan(&incomplete); err != nil {
-			return err
+		s.mu.RLock()
+		known := s.lostFiles()
+		for _, p := range s.files {
+			if p.UploadedAt != 0 {
+				continue
+			}
+			if !known[p.Path] {
+				s.mu.RUnlock()
+				return errUploadsPending
+			}
+			lost = append(lost, p)
 		}
-		if incomplete {
-			return errUploadsPending
-		}
+		s.mu.RUnlock()
 	}
 	if err := privateCatalog(file, true); err != nil {
 		return err
@@ -60,11 +67,33 @@ func (s *store) catalogSnapshot(ctx context.Context, file string, remote, catchU
 		os.Remove(file)
 		return err
 	}
-	if err := syncPath(file); err != nil {
+	if err := errors.Join(leaveOut(ctx, file, lost), syncPath(file)); err != nil {
 		os.Remove(file)
 		return err
 	}
 	return nil
+}
+
+// leaveOut removes files that exist nowhere any more from a snapshot. The
+// catalog in use still lists them, so that their loss stays visible.
+func leaveOut(ctx context.Context, file string, lost []part) error {
+	if len(lost) == 0 {
+		return nil
+	}
+	u := url.URL{Scheme: "file", Path: file}
+	db, err := sql.Open("sqlite3", u.String()+"?_journal_mode=DELETE")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	for _, p := range lost {
+		for _, table := range []string{"deletion_files", "files"} {
+			if _, err := db.ExecContext(ctx, "DELETE FROM "+table+" WHERE path=? AND tenant_id=?", p.Path, tenantOrDefault(p.Tenant)); err != nil {
+				return err
+			}
+		}
+	}
+	return db.Close()
 }
 
 var errUploadsPending = errors.New("uploads pending")
@@ -89,6 +118,9 @@ func (s *store) saveRemoteSnapshot(ctx context.Context, catchUp bool) error {
 	if err != nil {
 		return err
 	}
+	// Three copies at most, see keepHistory.
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second+3*transferTime(info.Size()))
+	defer cancel()
 	if err = s.disk.remote.put(ctx, snapshotKey, f, info.Size()); err != nil {
 		return err
 	}

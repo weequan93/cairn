@@ -56,7 +56,7 @@ func (s *store) countQuery(tenant, caller string) error {
 	if tenant == "" {
 		return nil
 	}
-	defer s.lockConfiguredQuota(tenant, true)()
+	defer s.lockQueryQuota(tenant)()
 	if err := s.checkQueryQuota(tenant); err != nil {
 		return err
 	}

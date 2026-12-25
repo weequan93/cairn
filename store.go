@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	duckdb "github.com/duckdb/duckdb-go/v2"
@@ -109,10 +110,14 @@ type store struct {
 	writeMu        sync.Mutex
 	mu             sync.RWMutex
 	files          []part
-	recent         map[string]int // count within the deduplication window
-	fifo           []string
+	recent         recentArrivals // guarded by writeMu
+	troubleMu      sync.Mutex
+	troubles       map[string]*fileTrouble // by path
+	rounds         roundState
+	waiting        atomic.Int32 // changes that wait for maintenanceMu
 	queries        chan struct{}
 	quotaLocks     sync.Map // tenant ID -> *sync.Mutex
+	unbilled       unbilled
 }
 
 func (s *store) lockQuota(tenant string) func() {
@@ -125,12 +130,12 @@ func (s *store) lockQuota(tenant string) func() {
 	return mu.Unlock
 }
 
-func (s *store) lockConfiguredQuota(tenant string, query bool) func() {
+func (s *store) lockQueryQuota(tenant string) func() {
 	if tenant == "" {
 		return func() {}
 	}
 	q, err := s.quotaFor(tenant)
-	if err != nil || (query && q.QueriesMonthly == 0) || (!query && q.EventsMonthly == 0 && q.BytesMonthly == 0) {
+	if err != nil || q.QueriesMonthly == 0 {
 		return func() {}
 	}
 	return s.lockQuota(tenant)
@@ -151,7 +156,7 @@ func openWithLease(dir string, cfg archiveConfig, remote archive, mirror, leaseP
 	if strings.ContainsAny(root, "*?[]") {
 		return nil, errors.New("data path cannot contain glob characters")
 	}
-	s := &store{root: root, lateWindow: time.Hour, backfill: make(chan struct{}, 1), recent: map[string]int{}, queries: make(chan struct{}, 2)}
+	s := &store{root: root, lateWindow: time.Hour, backfill: make(chan struct{}, 1), queries: make(chan struct{}, 2)}
 	if leasePath != "" {
 		s.lease = fileLeaseStore{path: leasePath}
 	}
@@ -306,9 +311,7 @@ func persist(path string, body []byte) error {
 
 func (s *store) register(m manifest) {
 	s.files = append(s.files, m.Files...)
-	for _, k := range m.Keys {
-		s.rememberArrival(k)
-	}
+	s.rememberArrivals(m.Tenant, m.Keys)
 }
 
 // One outstanding WAL segment. Publication is a single directory rename,
@@ -468,7 +471,11 @@ func (s *store) stage(seg segment) (manifest, error) {
 		dir := tenantPartition(seg.Tenant, e)
 		groups[dir] = append(groups[dir], e)
 		if !seg.Rewriting {
-			m.Keys = append(m.Keys, idFingerprint(seg.Tenant, e.ID))
+			// An ID made here is new by construction. Only what a client may
+			// send again takes a place in the window.
+			if !strings.HasPrefix(e.ID, seg.ID+"-") {
+				m.Keys = append(m.Keys, idFingerprint(seg.Tenant, e.ID))
+			}
 			m.Count++
 			if e.Level == "ERROR" || e.Level == "FATAL" {
 				m.Errors++

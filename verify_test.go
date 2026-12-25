@@ -48,14 +48,9 @@ func TestArchiveProtectionAndIntegrity(t *testing.T) {
 	if _, err = s.verify(ctx); err == nil {
 		t.Fatal("same-size corruption undetected")
 	}
-	if err = s.uploadPending(ctx, 0); err == nil || b.objects[p.parquet().key] != nil {
+	// The kept WAL still has the content, so the file is repaired first.
+	if err = s.uploadPending(ctx, 0); err != nil || string(b.objects[p.parquet().key]) != string(original) {
 		t.Fatal("uploaded a corrupt object", err)
-	}
-	if err = persist(file, original); err != nil {
-		t.Fatal(err)
-	}
-	if err = s.uploadPending(ctx, 0); err != nil {
-		t.Fatal(err)
 	}
 	if report, err := s.verify(ctx); err != nil || report.Pending != 0 || report.Remote != 2 || report.Rows != 1 {
 		t.Fatal(report, err)

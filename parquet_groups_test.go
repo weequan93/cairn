@@ -219,7 +219,7 @@ func TestGroupedArchiveReusedIDs(t *testing.T) {
 	// same ID appears in two later files, with other IDs still compatible.
 	ids := [][]string{{"first", "dup", "third"}, {"next", "dup"}, {"next", "unique"}, {"dup", "side"}, {"last"}}
 	for i, set := range ids {
-		s.recent = map[string]int{}
+		s.forgetArrivals(t)
 		var events []event
 		for j, id := range set {
 			events = append(events, event{ID: id, Service: "orders", Level: "WARN", Timestamp: now.Add(time.Duration(i*10+j) * time.Second), Message: strings.Repeat(fmt.Sprint(i), 6000), Attributes: "{}"})

@@ -65,6 +65,7 @@ func (s *store) maintenance(ctx context.Context, periodic bool) error {
 		return nil
 	}
 	defer s.maintenanceMu.Unlock()
+	s.currentTroubles() // forgets files that are gone
 	// Retry a failed finalization even when no more clients are writing.
 	if s.writeMu.TryLock() {
 		err := s.recoverWAL()
@@ -100,7 +101,7 @@ func (s *store) maintenance(ctx context.Context, periodic bool) error {
 		minimum = 4
 	}
 	until := time.Now().Add(500 * time.Millisecond)
-	for i := 0; i < 4 && time.Now().Before(until) && len(s.queries) == 0; i++ {
+	for i := 0; i < 4 && time.Now().Before(until) && len(s.queries) == 0 && s.waiting.Load() == 0; i++ {
 		merged, err := s.compact(ctx, minimum)
 		if err != nil {
 			return err
@@ -130,7 +131,11 @@ func (s *store) maintenance(ctx context.Context, periodic bool) error {
 			}
 		}
 	}
-	if err := s.collectRetired(ctx); err != nil {
+	// What is left after this time follows in the next round.
+	removal, cancel := context.WithTimeout(ctx, 45*time.Second)
+	err := s.collectRetired(removal)
+	cancel()
+	if err != nil {
 		return err
 	}
 	if s.disk.remote != nil {
@@ -154,12 +159,18 @@ func (s *store) worker(ctx context.Context) {
 			if periodic {
 				lastPeriodic = time.Now()
 			}
-			task, done := context.WithTimeout(ctx, 45*time.Second)
-			err := s.maintenance(task, periodic)
-			done()
-			if err != nil && ctx.Err() == nil {
+			// Each step limits its own time, so a long one cannot use up the
+			// time of those after it.
+			err := s.maintenance(ctx, periodic)
+			if ctx.Err() != nil {
+				return
+			}
+			s.finishedRound(err)
+			if err != nil {
 				slog.Warn("storage maintenance will retry", "error", err)
 			}
+			// Leave a pause after a long round: others wait for the same lock.
+			ticker.Reset(2 * time.Second)
 		}
 	}
 }
@@ -283,6 +294,12 @@ func (a *application) metrics(w http.ResponseWriter, r *http.Request) {
 	metric("parquet_files", "gauge", active)
 	metric("pending_uploads", "gauge", pending)
 	metric("upload_failures_total", "counter", a.disk.failures.Load())
+	metric("files_set_aside", "gauge", len(a.currentTroubles()))
+	failing := 0
+	if _, err := a.failingSince(); err != nil {
+		failing = 1
+	}
+	metric("maintenance_failing", "gauge", failing)
 	metric("compaction_candidates", "gauge", candidates)
 	metric("compactions_total", "counter", m.merges.Load())
 	metric("queries_total", "counter", m.queries.Load())

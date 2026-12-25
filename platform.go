@@ -137,6 +137,16 @@ func (a *application) platformOrganisations(_ http.ResponseWriter, _ *http.Reque
 	return map[string]any{"items": items}, nil
 }
 
+// troubledFile is a data file that maintenance cannot process. The path names a
+// service of the customer, so the operator gets the segment instead.
+type troubledFile struct {
+	Tenant  string    `json:"tenant_id"`
+	Segment string    `json:"segment"`
+	Since   time.Time `json:"since"`
+	Retry   time.Time `json:"retry_at"`
+	Lost    bool      `json:"lost"` // never archived and no longer readable
+}
+
 type platformStatus struct {
 	Disk        *volumeUsage `json:"disk"`
 	WALBytes    int64        `json:"wal_bytes"`
@@ -149,6 +159,11 @@ type platformStatus struct {
 	Mirrored    bool         `json:"mirrored"`
 	MirrorOK    bool         `json:"mirror_ok"`
 	LeaseOK     bool         `json:"writer_lease_ok"`
+	// Storage maintenance: when it last began to fail, and files set aside.
+	FailingSince *time.Time     `json:"maintenance_failing_since,omitempty"`
+	FailingError string         `json:"maintenance_error,omitempty"`
+	TroubleCount int            `json:"files_set_aside"`
+	Troubles     []troubledFile `json:"troubled_files,omitempty"`
 	// Counted since the process started.
 	Accepted  uint64 `json:"accepted"`
 	Rejected  uint64 `json:"rejected"`
@@ -171,6 +186,14 @@ func (a *application) platformHealth(_ http.ResponseWriter, _ *http.Request) (an
 	}
 	out.UnknownProxy = a.unknownProxy.Load()
 	out.MirrorOK = out.Mirrored && a.mirror.available() == nil
+	if since, err := a.failingSince(); err != nil {
+		out.FailingSince, out.FailingError = &since, err.Error()
+	}
+	troubles := a.currentTroubles()
+	out.TroubleCount = len(troubles)
+	for _, t := range troubles[:min(len(troubles), 20)] {
+		out.Troubles = append(out.Troubles, troubledFile{tenantOrDefault(t.file.Tenant), t.file.segmentID(), t.since.UTC(), t.next.UTC(), t.lost})
+	}
 	var err error
 	if out.WALBytes, out.WALCount, err = a.backlog(); err != nil {
 		return nil, err

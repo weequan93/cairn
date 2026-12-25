@@ -66,7 +66,7 @@ func TestOriginBoundKeys(t *testing.T) {
 	send("POST", path, origin, token, strings.Repeat("x", browserBytes+1), 413)
 	send("POST", path, origin, token, log, 200)
 	send("POST", path, origin, token, log, 200)
-	if len(s.files) != 1 || s.files[0].Service != "checkout" || s.recent["id:"+digest("collision")] != 0 {
+	if len(s.files) != 1 || s.files[0].Service != "checkout" || hasArrived(t, s, "tenant_default", "id:"+digest("collision")) {
 		t.Fatal("unscoped browser event")
 	}
 	rotated := c.request("POST", "keys/"+id+"/rotate", map[string]any{"confirm": true, "grace_hours": 0})

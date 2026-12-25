@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -97,6 +98,72 @@ func (s *store) checkQuota(tenant string, events, bytes int64) error {
 		return failure(429, "QUOTA_BYTES", "Monthly ingest byte quota exceeded", "Increase the tenant quota or retry next month.")
 	}
 	return nil
+}
+
+// unbilled is what writes in progress may still add to the month, by
+// organisation. It keeps requests that run together within the limit while
+// each holds the quota lock only to check, not to write.
+type unbilled struct {
+	mu   sync.Mutex
+	size map[string]*[2]int64 // events and bytes
+}
+
+func (u *unbilled) add(tenant string, events, bytes int64) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	sum := u.size[tenant]
+	if sum == nil {
+		if u.size == nil {
+			u.size = map[string]*[2]int64{}
+		}
+		sum = new([2]int64)
+		u.size[tenant] = sum
+	}
+	sum[0] += events
+	sum[1] += bytes
+	if *sum == [2]int64{} {
+		delete(u.size, tenant)
+	}
+}
+
+func (u *unbilled) of(tenant string) (events, bytes int64) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if sum := u.size[tenant]; sum != nil {
+		return sum[0], sum[1]
+	}
+	return 0, 0
+}
+
+// reserveQuota admits a write. Call settle once its usage is recorded, or it
+// has failed.
+func (s *store) reserveQuota(tenant string, events, bytes int64) (settle func(), err error) {
+	defer s.lockQuota(tenant)()
+	// Read before the month's sums: a write that settles in between is then
+	// counted twice for a moment, never missed.
+	moreEvents, moreBytes := s.unbilled.of(tenant)
+	if err := s.checkQuota(tenant, events, bytes); err != nil {
+		return nil, err
+	}
+	if moreEvents > 0 || moreBytes > 0 {
+		q, err := s.quotaFor(tenant)
+		if err != nil {
+			return nil, err
+		}
+		total, err := s.monthUsage(tenant, usageMonth(time.Now()))
+		if err != nil {
+			return nil, err
+		}
+		if q.EventsMonthly > 0 && total["ingest_events"]+moreEvents+events > q.EventsMonthly ||
+			q.BytesMonthly > 0 && total["ingest_bytes"]+moreBytes+bytes > q.BytesMonthly {
+			// The others may turn out to be duplicates. Whether this one still
+			// fits is known when they are done.
+			s.stats.throttled.Add(1)
+			return nil, limited()
+		}
+	}
+	s.unbilled.add(tenant, events, bytes)
+	return func() { s.unbilled.add(tenant, -events, -bytes) }, nil
 }
 
 func (s *store) recordQuotaSoftAlert(tenant, metric string, used, limit int64, month string) error {

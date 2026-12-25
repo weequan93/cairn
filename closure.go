@@ -21,7 +21,7 @@ const closureGrace = 7 * day
 // The catalog tables that hold a customer's data. usage_events stays: it is
 // quantities only and is what past invoices are checked against.
 var closedTables = []string{"alert_mails", "alert_deliveries", "alert_events", "alert_rules", "deletion_files", "deletions",
-	"parser_traffic", "parser_versions", "parsers", "key_usage", "traffic", "api_keys", "sources", "segments",
+	"parser_traffic", "recent_by_tenant", "parser_versions", "parsers", "key_usage", "traffic", "api_keys", "sources", "segments",
 	"tenant_quotas", "notices", "subscriptions", "invitations", "console_sessions", "audit_log"}
 
 // alreadyCancelling asks Stripe whether the customer had ended the subscription
@@ -314,6 +314,9 @@ func (a *application) purgeTenant(ctx context.Context, tenant string, now time.T
 	if err := a.removeAudit(ctx, tenant); err != nil {
 		return err
 	}
+	a.writeMu.Lock()
+	delete(a.recent.windows, tenant)
+	a.writeMu.Unlock()
 	return inTx(a.catalog, func(tx *sql.Tx) error {
 		if _, err := tx.Exec("PRAGMA defer_foreign_keys=ON"); err != nil {
 			return err

@@ -270,7 +270,7 @@ func TestMergePassesReusedClientID(t *testing.T) {
 	s := testStore(t, t.TempDir())
 	now := time.Now().UTC().Truncate(time.Hour)
 	for i, id := range []string{"dup", "dup", "next", "last"} {
-		s.recent = map[string]int{}
+		s.forgetArrivals(t)
 		row := event{Timestamp: now.Add(time.Duration(i) * time.Second), ID: id, Service: "orders", Message: fmt.Sprint(i) + strings.Repeat("m", 6000), Attributes: "{}"}
 		if _, err := s.ingest(batch{events: []event{row}}, ""); err != nil {
 			t.Fatal(err)
@@ -302,7 +302,7 @@ func TestMergeContinuesAfterFullCollidingGroup(t *testing.T) {
 		if i >= 64 {
 			id = fmt.Sprint(i)
 		}
-		s.recent = map[string]int{}
+		s.forgetArrivals(t)
 		e := event{Timestamp: now.Add(time.Duration(i) * time.Second), Service: "orders", Message: fmt.Sprint(i), ID: id, Attributes: "{}"}
 		if _, err := s.ingest(batch{events: []event{e}}, ""); err != nil {
 			t.Fatal(err)

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -192,7 +193,7 @@ func (s *store) rewrite(ctx context.Context, files []part) error {
 			continue
 		}
 		if err != nil {
-			return err
+			return &fileError{p, err}
 		}
 		selected = append(selected, p)
 	}
@@ -245,7 +246,7 @@ func (s *store) compact(ctx context.Context, minimum int) (bool, error) {
 	groups := map[string]*candidate{}
 	var order []*candidate
 	for _, p := range s.files {
-		if p.RawBytes == 0 || p.RawBytes > maxRewriteBytes/2 || len(p.Groups) > 0 || len(s.hidden[p.Path]) != 0 || s.disk.remote != nil && p.UploadedAt == 0 && strings.HasPrefix(p.segmentID(), "rewrite_") || minimum >= 16 && (p.Rows > 4096 || strings.HasPrefix(p.segmentID(), "rewrite_")) {
+		if s.paused(p.Path) || p.RawBytes == 0 || p.RawBytes > maxRewriteBytes/2 || len(p.Groups) > 0 || len(s.hidden[p.Path]) != 0 || s.disk.remote != nil && p.UploadedAt == 0 && strings.HasPrefix(p.segmentID(), "rewrite_") || minimum >= 16 && (p.Rows > 4096 || strings.HasPrefix(p.segmentID(), "rewrite_")) {
 			continue
 		}
 		key := tenantOrDefault(p.Tenant) + "\x00" + p.Service + "\x00" + p.Start.UTC().Format("2006010215")
@@ -260,18 +261,27 @@ func (s *store) compact(ctx context.Context, minimum int) (bool, error) {
 		group.files = append(group.files, p)
 	}
 	s.mu.RUnlock()
+	failed := 0
 	for _, group := range order {
+		if failed >= troubleLimit || s.waiting.Load() > 0 {
+			break
+		}
 		if len(group.files) < max(2, minimum) {
 			continue
 		}
-		err := s.rewrite(ctx, group.files)
+		err := s.rewriteTimed(ctx, group.files)
 		if errors.Is(err, errRepeatedID) {
 			continue
 		}
 		if err == nil {
 			err = s.finishReplacement(ctx)
+			return err == nil, err
 		}
-		return err == nil, err
+		if ctx.Err() != nil {
+			return false, err
+		}
+		s.setAside(group.files, err, false)
+		failed++
 	}
 	return false, nil
 }
@@ -283,7 +293,7 @@ func (s *store) rewriteHidden(ctx context.Context, limit int) error {
 	s.mu.RLock()
 	var parts []part
 	for _, p := range s.files {
-		if len(s.hidden[p.Path]) > 0 {
+		if len(s.hidden[p.Path]) > 0 && !s.paused(p.Path) {
 			parts = append(parts, p)
 			if len(parts) == limit {
 				break
@@ -297,14 +307,22 @@ func (s *store) rewriteHidden(ctx context.Context, limit int) error {
 	if _, err := s.catalog.Exec("UPDATE deletions SET status='rewriting' WHERE status='hidden'"); err != nil {
 		return err
 	}
+	started, failed := time.Now(), 0
 	for i, p := range parts {
+		if limit > 0 && (failed >= troubleLimit || i > 0 && s.yield(started)) {
+			break
+		}
 		if i > 0 {
 			if err := s.finishReplacement(ctx); err != nil {
 				return err
 			}
 		}
-		if err := s.rewrite(ctx, []part{p}); err != nil {
-			return err
+		if err := s.rewriteTimed(ctx, []part{p}); err != nil {
+			if ctx.Err() != nil {
+				return err
+			}
+			s.setAside([]part{p}, err, false)
+			failed++
 		}
 	}
 	return nil
@@ -538,6 +556,9 @@ func (s *store) compactOffline(ctx context.Context) error {
 		if !changed || s.disk.remote == nil {
 			break
 		}
+	}
+	if troubles := s.currentTroubles(); len(troubles) > 0 {
+		return fmt.Errorf("%d files could not be processed: %w", len(troubles), troubles[0].err)
 	}
 	if s.disk.remote != nil {
 		if err := s.backupRemote(ctx); err != nil {

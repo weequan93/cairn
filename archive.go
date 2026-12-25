@@ -316,7 +316,9 @@ func (s *store) uploadPart(ctx context.Context, p part) error {
 		}
 		if err = verifyContent(f, obj); err == nil {
 			if _, err = f.Seek(0, io.SeekStart); err == nil {
-				err = s.disk.remote.put(ctx, obj.key, f, obj.size)
+				put, cancel := context.WithTimeout(ctx, 45*time.Second+transferTime(obj.size))
+				err = s.disk.remote.put(put, obj.key, f, obj.size)
+				cancel()
 			}
 		}
 		f.Close()
@@ -338,9 +340,10 @@ func (s *store) uploadPending(ctx context.Context, limit int) error {
 		return err
 	}
 	s.mu.RLock()
+	lost := s.lostFiles()
 	var queue []part
 	for _, f := range s.files {
-		if f.UploadedAt == 0 {
+		if f.UploadedAt == 0 && !(lost[f.Path] && s.paused(f.Path)) {
 			queue = append(queue, f)
 			if len(queue) == limit {
 				break
@@ -348,15 +351,32 @@ func (s *store) uploadPending(ctx context.Context, limit int) error {
 		}
 	}
 	s.mu.RUnlock()
+	started := time.Now()
 	for _, p := range queue {
-		if err := s.uploadPart(ctx, p); err != nil {
+		if limit > 0 && s.yield(started) {
+			return nil // the rest follows in the next round
+		}
+		err := s.uploadPart(ctx, p)
+		if err != nil && ctx.Err() == nil {
+			repaired, damage := s.repairPending(p)
+			if damage != nil {
+				// Not the bucket's fault, so the other files can go on.
+				s.setAside([]part{p}, damage, true)
+				continue
+			}
+			if repaired {
+				err = s.uploadPart(ctx, p)
+			}
+		}
+		if err != nil {
 			s.disk.failures.Add(1)
 			s.disk.remoteOK.Store(false)
 			return err
 		}
+		s.resolved(p.Path)
 		now := time.Now().UnixMilli()
 		s.mu.Lock()
-		_, err := s.catalog.Exec("UPDATE files SET uploaded_at=? WHERE path=? AND tenant_id=? AND retired_at=0", now, p.Path, tenantOrDefault(p.Tenant))
+		_, err = s.catalog.Exec("UPDATE files SET uploaded_at=? WHERE path=? AND tenant_id=? AND retired_at=0", now, p.Path, tenantOrDefault(p.Tenant))
 		if err == nil {
 			for i := range s.files {
 				if s.files[i].Path == p.Path {
@@ -373,6 +393,29 @@ func (s *store) uploadPending(ctx context.Context, limit int) error {
 		}
 	}
 	return s.cleanPending()
+}
+
+// repairPending checks a file that could not be uploaded, and restores what the
+// kept WAL can still produce. An error means that it cannot be uploaded from here.
+func (s *store) repairPending(p part) (repaired bool, err error) {
+	var damaged []object
+	var reason error
+	for _, obj := range p.objects() {
+		if err := verifyLocalFile(s.path(obj.rel), obj); err != nil {
+			damaged = append(damaged, obj)
+			reason = errors.Join(reason, err)
+		}
+	}
+	if len(damaged) == 0 {
+		return false, nil
+	}
+	if !mirroredSegment.MatchString(p.segmentID()) {
+		return false, reason
+	}
+	if err := s.rebuildPendingObjects(p, damaged); err != nil {
+		return false, errors.Join(reason, err)
+	}
+	return true, nil
 }
 
 func (s *store) cleanPending() error {

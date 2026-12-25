@@ -35,7 +35,7 @@ curl -fsS "$CAIRN_URL/ingest/ndjson" \
 - `source_id` 可用于检查 HTTP 请求与绑定来源是否一致。密钥决定来源与权限。写入不能通过日志中的 `cairn.source_id` 改变归属。有效密钥丢失时请轮换，密钥过期或吊销后可在数据源设置重新签发。
 - 服务器端 HTTP 批次建议控制在 4 MiB 以内，压缩前后均有上限。最多 4,096 条、64 个服务与事件小时组合，归一化后最多 8 MiB。浏览器 SDK 和其他协议还有各自的限制。遇到 413 时按完整事件拆分，子批次使用不同的请求键。
 - `/ingest/ndjson` 与 `/ingest/text` 的成功回执包含 `accepted`、`duplicates`、`rejected`，有问题时查看 `errors` 和 `truncated`。历史导入中早于留存期的条数在 `expired`，已包含在 `rejected` 内。一个字段被截短的事件仍可计入成功数。`message` 和序列化后的 `attributes` 各限 512 KiB，超过时保留合法 UTF-8 和 JSON，并将原字节数写入 `attributes` 中的 `cairn.truncated`。小于上限、超过 4 KiB 的原文另存，可通过详情取回。被截去的尾部或在写入时脱敏的值无法恢复。
-- 收到 429 时遵守 `Retry-After`，收到 503 或连接中断时使用有上限的退避重试。`Idempotency-Key` 用于同一请求的重试。客户端 `log_id` 应在项目内唯一。服务只保留最近 50,000 个请求键与日志 ID 指纹，超出后重复发送可能再次入库。不要在确认后改变正文并复用原请求键。
+- 收到 429 时遵守 `Retry-After`，收到 503 或连接中断时使用有上限的退避重试。`Idempotency-Key` 用于同一请求的重试。客户端 `log_id` 应在项目内唯一。服务为每个组织保留最近 50,000 个请求键与客户端日志 ID 的指纹，互不影响，超出后重复发送可能再次入库。没有带 `log_id` 的日志由服务端生成 ID，不占用这个窗口，重试时靠 `Idempotency-Key` 识别。不要在确认后改变正文并复用原请求键。
 
 ## 服务器文件与 Docker
 
