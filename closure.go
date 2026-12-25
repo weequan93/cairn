@@ -326,11 +326,16 @@ func (a *application) purgeTenant(ctx context.Context, tenant string, now time.T
 func (a *application) exportData(w http.ResponseWriter, r *http.Request) (any, error) {
 	p := identity(r.Context())
 	tenant := tenantOrDefault(p.TenantID)
-	finish, err := a.exports.begin(tenant)
+	places := fewExports
+	if disk := diskSpace(a.root); disk != nil && disk.Free > exportSpace {
+		places = maxExports
+	}
+	control := http.NewResponseController(w)
+	export, err := a.exports.begin(tenant, p.ID, places, control.SetWriteDeadline)
 	if err != nil {
 		return nil, err
 	}
-	defer finish()
+	defer export.finish()
 	if r.URL.Query().Get("check") == "true" { // lets the console explain a refusal before the browser downloads
 		return map[string]bool{"ready": true}, nil
 	}
@@ -372,7 +377,6 @@ func (a *application) exportData(w http.ResponseWriter, r *http.Request) (any, e
 	defer buffer.Close()
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.Header().Set("Content-Disposition", `attachment; filename="cairn-export.ndjson"`)
-	control := http.NewResponseController(w)
 	write := func(want slot) error {
 		// Reading is the heavy part. Exports take turns, one hour each; sending
 		// is not part of a turn, so a slow download holds nobody up.
@@ -404,6 +408,7 @@ func (a *application) exportData(w http.ResponseWriter, r *http.Request) (any, e
 		}
 		return nil
 	}
+	piece := make([]byte, exportChunk)
 	for _, next := range slots {
 		err := buffer.Truncate(0)
 		if err == nil {
@@ -415,9 +420,14 @@ func (a *application) exportData(w http.ResponseWriter, r *http.Request) (any, e
 		if err == nil {
 			_, err = buffer.Seek(0, io.SeekStart)
 		}
-		if err == nil {
-			control.SetWriteDeadline(time.Now().Add(2 * time.Minute))
-			_, err = io.Copy(w, buffer)
+		for err == nil {
+			n, readErr := buffer.Read(piece)
+			if readErr == io.EOF {
+				break
+			}
+			if err = readErr; err == nil {
+				err = export.send(w, piece[:n])
+			}
 		}
 		if err != nil {
 			slog.Warn("export interrupted", "tenant", tenant, "error", err)

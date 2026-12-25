@@ -188,10 +188,19 @@ func TestSlowUploadsHoldOnlyTheirOwnShare(t *testing.T) {
 		fmt.Fprintf(c, "POST /ingest/ndjson HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nContent-Type: application/x-ndjson\r\nContent-Length: %d\r\n\r\n{", key, length)
 	}
 	deadline := time.Now().Add(10 * time.Second)
-	for p.a.bodies.held(p.tenant) < tenantBodies-1<<20 && time.Now().Before(deadline) {
+	announced := func() int64 {
+		p.a.bodies.mu.Lock()
+		defer p.a.bodies.mu.Unlock()
+		return p.a.bodies.announced[p.tenant]
+	}
+	for announced() < tenantBodies-1<<20 && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if held := p.a.bodies.held(p.tenant); held > tenantBodies || held < tenantBodies/2 {
+	if got := announced(); got > tenantBodies || got < tenantBodies/2 {
+		t.Fatal("announced", got)
+	}
+	// One byte each has arrived, and only that is taken from the others.
+	if held := p.a.bodies.held(p.tenant); held > 40*firstRead {
 		t.Fatal("held", held)
 	}
 	for _, size := range []int{10, 100 << 10} {
@@ -224,7 +233,7 @@ func (b *bodyBudget) held(tenant string) int64 {
 	if tenant == "" {
 		return b.total
 	}
-	return b.used[tenant]
+	return b.arrived[tenant]
 }
 
 func TestWriteSlotsAreShared(t *testing.T) {

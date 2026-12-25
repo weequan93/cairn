@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -75,11 +76,14 @@ type application struct {
 	writeTurns  tenantSlots
 	smallTurns  tenantSlots
 	bodies      bodyBudget
-	alertMu     sync.Mutex
-	alertSearch sync.Mutex // one search for an alert rule at a time
-	started     time.Time
-	alertBusy   sync.Map // what the alert worker is still doing
-	alertClient *http.Client
+	streams     streamPlaces
+	// unknownProxy forwards requests although it is not in trusted_proxies.
+	unknownProxy atomic.Pointer[string]
+	alertMu      sync.Mutex
+	alertSearch  sync.Mutex // one search for an alert rule at a time
+	started      time.Time
+	alertBusy    sync.Map // what the alert worker is still doing
+	alertClient  *http.Client
 	// oidcTransport replaces the default connection to the identity provider.
 	oidcTransport http.RoundTripper
 	// publicAlertClient serves tenants other than the operator's own.

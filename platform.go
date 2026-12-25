@@ -156,6 +156,8 @@ type platformStatus struct {
 	// Alert webhooks that gave up in the last day, and closures past due.
 	FailedAlerts int `json:"failed_alert_deliveries"`
 	StuckPurges  int `json:"overdue_purges"`
+	// A proxy that trusted_proxies does not list.
+	UnknownProxy *string `json:"unknown_proxy,omitempty"`
 }
 
 func (a *application) platformHealth(_ http.ResponseWriter, _ *http.Request) (any, error) {
@@ -165,6 +167,7 @@ func (a *application) platformHealth(_ http.ResponseWriter, _ *http.Request) (an
 		Mirrored: a.mirror != nil, LeaseOK: a.assertWriterLease() == nil,
 		Accepted: a.stats.accepted.Load(), Rejected: a.stats.rejected.Load(), ParseFail: a.stats.parsedBad.Load(),
 	}
+	out.UnknownProxy = a.unknownProxy.Load()
 	out.MirrorOK = out.Mirrored && a.mirror.available() == nil
 	var err error
 	if out.WALBytes, out.WALCount, err = a.backlog(); err != nil {

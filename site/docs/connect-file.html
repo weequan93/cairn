@@ -32,7 +32,7 @@
 <h2 id="验证">验证</h2>
 <p>确认新增两条、拒绝零条。在 <strong>日志</strong> 按服务搜索 <code>checkout import check</code>，进入详情查看同一 Trace。实际回填时按文件中事件的原始时间选择查询范围。</p>
 <h2 id="排查">排查</h2>
-<ul><li>解析失败时核对编码和格式。普通逐行文本请选 <strong>原始文本</strong>，CLI 用 <code>-format text</code>。</li><li>导入可能只完成部分批次。核对已写入和重复条数。重试相同批次时保持内容、顺序和导入 ID 一致。大批量回填要分段记录进度。</li><li>S3 前缀先用 <code>-dry-run</code> 检查对象数量和体积。请使用独立输入前缀，已有 Cairn 归档请按<a href="09-operations.html#备份-验证与恢复">恢复流程</a>处理。</li></ul>
+<ul><li>提示日志早于保留期时，这些行没有导入，也不计用量。核对文件中的日期。需要保留更久时，先更换套餐或调整保留期，再用相同的文件和导入 ID 重新导入，已写入的行不会重复。</li><li>解析失败时核对编码和格式。普通逐行文本请选 <strong>原始文本</strong>，CLI 用 <code>-format text</code>。</li><li>导入可能只完成部分批次。核对已写入和重复条数。重试相同批次时保持内容、顺序和导入 ID 一致。大批量回填要分段记录进度。</li><li>S3 前缀先用 <code>-dry-run</code> 检查对象数量和体积。请使用独立输入前缀，已有 Cairn 归档请按<a href="09-operations.html#备份-验证与恢复">恢复流程</a>处理。</li></ul>
 <p><a href="10-collectors.html">全部接入方式</a> · <a href="09-operations.html">运行与恢复</a> · <a href="12-api.html">接口与错误处理</a></p><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/connect-file.md</code> 生成。</p></main>
 </div>
 <script src="../assets/js/main.js"></script>

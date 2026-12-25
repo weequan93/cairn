@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -129,7 +130,7 @@ func (s *store) bindBatch(b *batch, p principal) error {
 		return err
 	}
 	now := time.Now().UTC()
-	size := 0
+	size, kept, days := 0, 0, 0
 	for i := range b.events {
 		e := &b.events[i]
 		if p.Browser && e.ID != "" {
@@ -183,6 +184,12 @@ func (s *store) bindBatch(b *batch, p principal) error {
 			return forbidden()
 		}
 		if b.history {
+			// Storing it would only charge for a log that maintenance removes.
+			if limit := policy.days(e.Service); expired(e.Timestamp, limit, now) {
+				b.Expired++
+				days = limit
+				continue
+			}
 			attrs["historical_import"] = true
 		} else if days := policy.days(e.Service); days > 0 && e.Timestamp.Before(now.AddDate(0, 0, -days)) {
 			raw := e.rawTimestamp
@@ -218,6 +225,14 @@ func (s *store) bindBatch(b *batch, p principal) error {
 		if size > 2*maxBatch {
 			return failure(413, "TOO_LARGE", errExpandedBatch.Error(), "Split the batch")
 		}
+		e.line = i
+		b.events[kept] = *e
+		kept++
+	}
+	b.events = b.events[:kept]
+	if b.Expired > 0 {
+		b.Rejected += b.Expired
+		b.Errors = append(b.Errors, fmt.Sprintf("%d records are older than the retention of %d days and were not imported", b.Expired, days))
 	}
 	b.size = size
 	return nil

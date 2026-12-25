@@ -202,7 +202,7 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `POST /billing/checkout` | 仅所有者。提交 `{"plan":"team","interval":"monthly"}`，返回 Stripe 付款页 `url`。每次调用会让上一个付款页失效；已有订阅或上一页已付款时返回 409 `ALREADY_SUBSCRIBED` |
 | `POST /billing/portal` | 仅所有者。返回 Stripe 客户门户 `url`，用于变更套餐、付款方式和取消 |
 | `POST /billing/stripe` | Stripe 回调，免登录，校验 `Stripe-Signature`，同一事件只处理一次 |
-| `GET /organization/export` | 仅所有者。以 NDJSON 下载本组织全部可见日志，每分钟最多 2 次；同一组织同时只能有一个（`EXPORT_RUNNING`），全实例最多 6 个（`EXPORT_BUSY`）。加 `check=true` 只检查现在能否开始。下载中断时连接直接断开 |
+| `GET /organization/export` | 仅所有者。以 NDJSON 下载本组织全部可见日志，每分钟最多 2 次；同一组织同时只能有一个（`EXPORT_RUNNING`），同一账号也只能有一个（`EXPORT_ACCOUNT`）。全实例最多 24 个，数据盘可用空间不足 10 GiB 时为 6 个（`EXPORT_BUSY`）。名额用满时，已发送超过 1 分钟且平均速度低于 256 KiB/s 的最慢下载会被中断，让出名额。加 `check=true` 只检查现在能否开始。下载中断时连接直接断开 |
 | `GET /notices` | 操作员及以上。当前的用量和扣款提醒：`kind` 为 `bytes`、`events`、`queries` 加 `_near` 或 `_full`，以及 `payment_failed`、`payment_writes_paused`、`payment_lapsed` |
 | `PUT /organization` | 仅所有者。提交 `{"name":"<新名称>"}` 修改组织名称，返回保存的 `name`。不同组织可以同名，以组织编号区分；编号不变 |
 | `POST /organization/close` | 仅所有者。组织被暂停时也可用，导出同样。提交 `{"confirm":"<组织名称>"}`，立即停用组织，7 天后删除数据 |
@@ -252,7 +252,7 @@ JSON 错误包含 `code`、`message` 和 `hint`。MCP 工具错误在 `isError` 
 - **409**　刷新对象、重新预估影响或更换冲突的名称。
 - **413**　拆小批次，对单条超大事件在上游拆分或明确处理。
 - **401 后改为 429**　同一来源地址每分钟最多尝试 60 个无法识别的密钥，超出后新密钥返回 429，最近使用过的有效密钥不受影响。被拒绝的密钥 10 分钟内不再重新核对。
-- **429 或 503**　每个组织正在接收的请求正文合计最多 16 MiB，处理名额也按组织分配，超出时返回 `BUSY`。按 `Retry-After` 或退避策略重试瞬时错误，保持事件 ID 和幂等键稳定。
+- **429 或 503**　每个组织正在接收的请求正文合计最多 16 MiB，gRPC 同时最多 4 个调用，处理名额也按组织分配，超出时返回 `BUSY`。全实例的接收内存按实际收到的数据计算，很多组织同时大量写入时，单个组织可用的部分会减少。gRPC 消息须在 10 秒内送达，名额用满时等待最久的调用会以 `UNAVAILABLE` 结束。按 `Retry-After` 或退避策略重试瞬时错误，保持事件 ID 和幂等键稳定。
 - **504**　减小扫描范围再查。
 ### 账单导出
 

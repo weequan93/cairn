@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,8 +33,8 @@ type otlpServer struct{ app *application }
 
 const (
 	otlpService = "opentelemetry.proto.collector.logs.v1.LogsService"
-	// As long as an HTTP request may take to arrive.
-	receiveTimeout = 20 * time.Second
+	// How long a message may take to arrive.
+	receiveTimeout = 10 * time.Second
 )
 
 // wireCodec hands messages over as the bytes on the wire.
@@ -106,15 +107,20 @@ func (g *otlpServer) export(stream grpc.ServerStream) error {
 	if err != nil {
 		return grpcFailure(err)
 	}
-	// The size is unknown until it arrives, so room for the largest is kept.
-	free, ok := g.app.bodies.take(tenantOrDefault(p.TenantID), maxBatch)
+	place, ok := g.app.streams.open(tenantOrDefault(p.TenantID))
 	if !ok {
 		g.app.stats.throttled.Add(1)
 		return grpcFailure(limited())
 	}
-	defer free()
-	raw, err := receiveOne(stream, receiveTimeout)
+	defer place.close()
+	raw, err := receiveOne(stream, receiveTimeout, place.cut)
+	if err == nil && !place.received() {
+		err = errCut
+	}
 	if err != nil {
+		if err == errCut {
+			g.app.stats.throttled.Add(1)
+		}
 		return err
 	}
 	release, ok := g.app.acquireWrite(ctx, p.TenantID, false)
@@ -151,9 +157,76 @@ func (g *otlpServer) export(stream grpc.ServerStream) error {
 	return stream.SendMsg(&out)
 }
 
+// gRPC does not show how much of a message has arrived, so every call in
+// progress counts as one of the largest size. An organisation may have four.
+// When all places are taken, the call that has waited longest for its message
+// gives way, so calls that never send one cannot keep the others out.
+const (
+	tenantStreams = tenantBodies / maxBatch
+	allStreams    = 24
+	streamGrace   = time.Second
+)
+
+// Collectors retry on this status.
+var errCut = status.Error(codes.Unavailable, "Ingestion busy, retry shortly")
+
+type streamPlaces struct {
+	mu   sync.Mutex
+	list []*streamPlace // oldest first
+}
+
+type streamPlace struct {
+	places *streamPlaces
+	tenant string
+	since  time.Time
+	done   bool // its message is here
+	cut    chan struct{}
+}
+
+func (s *streamPlaces) open(tenant string) (*streamPlace, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	own := 0
+	for _, p := range s.list {
+		if p.tenant == tenant {
+			own++
+		}
+	}
+	if own >= tenantStreams {
+		return nil, false
+	}
+	if len(s.list) >= allStreams {
+		n := slices.IndexFunc(s.list, func(p *streamPlace) bool { return !p.done })
+		if n < 0 || time.Since(s.list[n].since) < streamGrace {
+			return nil, false
+		}
+		close(s.list[n].cut)
+		s.list = slices.Delete(s.list, n, n+1)
+	}
+	p := &streamPlace{places: s, tenant: tenant, since: time.Now(), cut: make(chan struct{})}
+	s.list = append(s.list, p)
+	return p, true
+}
+
+// received keeps the place until the call ends, unless it was already given away.
+func (p *streamPlace) received() bool {
+	p.places.mu.Lock()
+	defer p.places.mu.Unlock()
+	p.done = slices.Contains(p.places.list, p)
+	return p.done
+}
+
+func (p *streamPlace) close() {
+	p.places.mu.Lock()
+	defer p.places.mu.Unlock()
+	if n := slices.Index(p.places.list, p); n >= 0 {
+		p.places.list = slices.Delete(p.places.list, n, n+1)
+	}
+}
+
 // receiveOne reads the message of a call. Leaving the handler ends the stream,
 // which also ends a read that is still waiting.
-func receiveOne(stream grpc.ServerStream, limit time.Duration) ([]byte, error) {
+func receiveOne(stream grpc.ServerStream, limit time.Duration, cut <-chan struct{}) ([]byte, error) {
 	type result struct {
 		raw []byte
 		err error
@@ -169,6 +242,8 @@ func receiveOne(stream grpc.ServerStream, limit time.Duration) ([]byte, error) {
 	select {
 	case r := <-done:
 		return r.raw, r.err
+	case <-cut:
+		return nil, errCut
 	case <-timer.C:
 		return nil, status.Error(codes.DeadlineExceeded, "The batch did not arrive in time")
 	}

@@ -55,14 +55,20 @@ func TestGRPCAnswersBeforeTheBodyArrives(t *testing.T) {
 	if err := open("wrong"); status.Code(err) != codes.Unauthenticated {
 		t.Fatal("wrong key:", err)
 	}
-	release, ok := p.a.bodies.take(p.tenant, tenantBodies)
-	if !ok {
-		t.Fatal("no room to begin with")
+	var places []*streamPlace
+	for range tenantStreams {
+		place, ok := p.a.streams.open(p.tenant)
+		if !ok {
+			t.Fatal("no room to begin with")
+		}
+		places = append(places, place)
 	}
 	if err := open(key); status.Code(err) != codes.Unavailable {
 		t.Fatal("a full allowance must be a reason to retry:", err)
 	}
-	release()
+	for _, place := range places {
+		place.close()
+	}
 
 	request := plogotlp.NewExportRequest()
 	record := request.Logs().ResourceLogs().AppendEmpty()
@@ -80,9 +86,9 @@ func TestGRPCAnswersBeforeTheBodyArrives(t *testing.T) {
 		t.Fatal("over the size limit:", err)
 	}
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		p.a.bodies.mu.Lock()
-		held := p.a.bodies.total
-		p.a.bodies.mu.Unlock()
+		p.a.streams.mu.Lock()
+		held := len(p.a.streams.list)
+		p.a.streams.mu.Unlock()
 		if held == 0 {
 			break
 		}
@@ -102,7 +108,7 @@ func (s silentStream) RecvMsg(any) error { <-s.end; return context.Canceled }
 func TestGRPCBodyHasATimeLimit(t *testing.T) {
 	s := silentStream{end: make(chan struct{})}
 	defer close(s.end)
-	if _, err := receiveOne(s, 10*time.Millisecond); status.Code(err) != codes.DeadlineExceeded {
+	if _, err := receiveOne(s, 10*time.Millisecond, nil); status.Code(err) != codes.DeadlineExceeded {
 		t.Fatal(err)
 	}
 }

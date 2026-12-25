@@ -157,6 +157,8 @@ func TestOperatorOrganisationCannotBeClosed(t *testing.T) {
 	owner.call("POST", "organization/close", map[string]string{"confirm": "Default"}, http.StatusConflict)
 }
 
+func noDeadline(time.Time) error { return nil }
+
 func TestExportsAreLimited(t *testing.T) {
 	p := newPayingInstance(t)
 	p.fill(p.owner, "hello")
@@ -168,22 +170,22 @@ func TestExportsAreLimited(t *testing.T) {
 			}
 		}
 	}
-	own, err := p.a.exports.begin(p.tenant)
+	own, err := p.a.exports.begin(p.tenant, "someone", maxExports, noDeadline)
 	if err != nil {
 		t.Fatal(err)
 	}
 	refused("EXPORT_RUNNING")
-	own()
-	var others []func()
+	own.finish()
+	var others []*export
 	for n := range maxExports {
-		finish, err := p.a.exports.begin(fmt.Sprint("other", n))
+		other, err := p.a.exports.begin(fmt.Sprint("other", n), fmt.Sprint("account", n), maxExports, noDeadline)
 		if err != nil {
 			t.Fatal(err)
 		}
-		others = append(others, finish)
+		others = append(others, other)
 	}
 	refused("EXPORT_BUSY")
-	others[0]()
+	others[0].finish()
 	// Asking costs nothing, and a finished export gives its place back.
 	for range 5 {
 		p.owner.call("GET", "organization/export?check=true", nil, 200)

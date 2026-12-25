@@ -146,6 +146,9 @@ func (s *store) serve(parent context.Context, c configuration) error {
 	if options.OIDC.Signup == "open" && options.TermsURL == "" {
 		slog.Warn("sign-up is open but terms_url and privacy_url are not set")
 	}
+	if options.OIDC.Signup == "open" && tlsConfig == nil && len(options.Proxies) == 0 {
+		slog.Warn("sign-up is open without TLS and trusted_proxies is not set: behind a proxy all customers would share one address and its limits")
+	}
 	s.auditDays = c.AuditDays
 	s.lateWindow = time.Duration(c.LateMinutes) * time.Minute
 	app := newApplication(s, options)

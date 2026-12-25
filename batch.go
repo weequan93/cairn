@@ -129,6 +129,20 @@ func (s *store) commitRequests(requests []*writeRequest) error {
 				continue
 			}
 		}
+		if b.history && key != "" {
+			// An import that skipped expired logs may be sent again once they
+			// are kept longer. The batch is not finished then, so its logs are
+			// recognised one by one instead of by the key of the whole.
+			partial := "key:" + digest(key+"\x00partial")
+			if b.Expired > 0 || s.recent[partial] != 0 {
+				for i := range b.events {
+					if e := &b.events[i]; e.ID == "" {
+						e.ID = fmt.Sprintf("import-%s-%d", digest(key)[:32], e.line)
+					}
+				}
+				key = partial
+			}
+		}
 		initial := len(seg.Events)
 		for _, e := range b.events {
 			inputBytes := len(e.Message) + len(e.Attributes) + len(e.Service) + len(e.Trace) + len(e.ID)

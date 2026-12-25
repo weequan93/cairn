@@ -60,7 +60,11 @@ export async function ingest(token,service,body,kind,id,signal,expected=1,source
       if(!totals.every(v=>Number.isSafeInteger(v)&&v>=0)||totals[0]+totals[1]+totals[2]!==expected||
          !Number.isSafeInteger(truncated)||truncated<0||truncated>totals[0])
         throw new Error('接收结果不完整，请核对日志并用相同文件重试。');
-      if(!data.rejected)return data;
+      // Logs past retention are skipped. Any other refusal needs a look.
+      const expired=data.expired??0;
+      if(!Number.isSafeInteger(expired)||expired<0||expired>data.rejected)
+        throw new Error('接收结果不完整，请核对日志并用相同文件重试。');
+      if(data.rejected===expired)return data;
     }
     const status=response?.status;
     if(attempt<4&&(!response||status===408||status===429||status>=500)){
@@ -77,7 +81,7 @@ export async function uploadFile(file,format,service,token,signal,progress,sourc
   if(!file.size)throw new Error('文件是空的。');
   if(file.size>32*1024*1024)throw new Error('文件大于 32 MiB，请使用 cairn upload 导入。');
   if(!crypto.subtle)throw new Error('请通过 HTTPS 或本机回环地址访问控制台，再上传文件。');
-  let accepted=0, duplicates=0, truncated=0, batch=[], size=0;
+  let accepted=0, duplicates=0, truncated=0, expired=0, batch=[], size=0;
   async function send(lines){
     if(!lines.length)return;
     const start=lines[0].number;
@@ -89,7 +93,8 @@ export async function uploadFile(file,format,service,token,signal,progress,sourc
       accepted+=r.accepted;
       duplicates+=r.duplicates;
       truncated+=r.truncated||0;
-      progress(accepted,duplicates,truncated);
+      expired+=r.expired||0;
+      progress(accepted,duplicates,truncated,expired);
     } catch(err){
       if(err.status===413&&lines.length>1){
         const half=Math.floor(lines.length/2);
@@ -121,6 +126,7 @@ export async function uploadFile(file,format,service,token,signal,progress,sourc
     batch.push({number,text:line});size+=length;
   }
   await send(batch);
+  if(!accepted&&!duplicates&&expired)throw new Error(`文件中的 ${expired} 条日志都早于保留期，没有导入。请核对日志时间；要保留更久，可更换套餐或调整保留期。`);
   if(!accepted&&!duplicates)throw new Error('未找到日志，请检查文件。');
-  return truncated?{accepted,duplicates,truncated}:{accepted,duplicates};
+  return {accepted,duplicates,...(truncated&&{truncated}),...(expired&&{expired})};
 }

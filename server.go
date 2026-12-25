@@ -263,6 +263,10 @@ func (s *store) accept(b batch, p principal, key string) (receipt, error) {
 	if err := s.bindBatch(&b, p); err != nil {
 		return receipt{}, err
 	}
+	if len(b.events) == 0 && b.Expired > 0 {
+		s.stats.rejected.Add(uint64(b.Rejected))
+		return b.receipt, nil
+	}
 	s.stats.bufferedBytes.Add(int64(b.size))
 	defer s.stats.bufferedBytes.Add(-int64(b.size))
 	// Backfills and late arrivals share one slot, reserving capacity for

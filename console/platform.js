@@ -9,6 +9,7 @@ const limit=(used,max,format)=>format(used)+(max?' / '+format(max):'');
 function problems(h){
   const out=[];
   if(!h.writer_lease_ok)out.push('写入租约已失效，本实例不应继续写入。');
+  if(h.unknown_proxy)out.push(`请求经过代理 ${h.unknown_proxy}，但它不在 trusted_proxies 中。所有访客会被当成同一个来源，共用登录和密钥限速。请把代理所在网段加入配置并重启。`);
   if(h.disk&&h.disk.available_bytes/h.disk.total_bytes<.15)out.push(`数据盘只剩 ${bytes(h.disk.available_bytes)}。`);
   if(h.archive&&!h.archive_ok)out.push('对象存储连接异常。');
   if(h.upload_failures)out.push(`启动以来归档上传失败 ${num(h.upload_failures)} 次。`);

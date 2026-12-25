@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"io"
 	"sync"
 	"time"
 )
@@ -95,31 +97,101 @@ func (q *tenantSlots) acquire(ctx context.Context, shared chan struct{}, tenant 
 }
 
 // Each export keeps an hour of logs in a private file while it is sent, so only
-// a few run at once, and one for each organisation.
-const maxExports = 6
+// some run at once, and one for each organisation and account. A download lasts
+// as long as its receiver likes: when every place is taken, the slowest one that
+// had a minute and stayed below slowExport gives way.
+const (
+	maxExports  = 24
+	fewExports  = 6 // while the disk is short of space
+	exportSpace = 10 << 30
+	exportChunk = 256 << 10
+	chunkTime   = 30 * time.Second
+	slowExport  = 256 << 10 // bytes per second
+)
 
 type exportSlots struct {
 	mu      sync.Mutex
-	running map[string]bool
+	running map[string]*export // by organisation
 	reading chan struct{}
 }
 
-func (e *exportSlots) begin(tenant string) (finish func(), err error) {
+type export struct {
+	slots           *exportSlots
+	tenant, account string
+	deadline        func(time.Time) error // for writing to the receiver
+	// Time spent sending. Reading the logs is not the receiver's fault.
+	sent    int64
+	spent   time.Duration
+	sending time.Time
+	cut     bool
+}
+
+var errExportCut = errors.New("the download was too slow while others were waiting")
+
+func (e *exportSlots) begin(tenant, account string, places int, deadline func(time.Time) error) (*export, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.running[tenant] {
+	if e.running[tenant] != nil {
 		return nil, failure(429, "EXPORT_RUNNING", "An export of this organisation is already running", "Wait for it to finish.")
 	}
-	if len(e.running) >= maxExports {
-		return nil, failure(429, "EXPORT_BUSY", "Too many exports are running", "Retry in a few minutes.")
+	var slowest *export
+	lowest := float64(slowExport)
+	now := time.Now()
+	for _, x := range e.running {
+		if x.account == account {
+			return nil, failure(429, "EXPORT_ACCOUNT", "You are already exporting another organisation", "Wait for it to finish.")
+		}
+		spent := x.spent
+		if !x.sending.IsZero() {
+			spent += now.Sub(x.sending)
+		}
+		if speed := float64(x.sent) / spent.Seconds(); spent > time.Minute && speed < lowest {
+			slowest, lowest = x, speed
+		}
+	}
+	if len(e.running) >= places {
+		if slowest == nil {
+			return nil, failure(429, "EXPORT_BUSY", "Too many exports are running", "Retry in a few minutes.")
+		}
+		slowest.cut = true
+		slowest.deadline(now) // ends a write that is waiting for the receiver
+		delete(e.running, slowest.tenant)
 	}
 	if e.running == nil {
-		e.running = map[string]bool{}
+		e.running = map[string]*export{}
 	}
-	e.running[tenant] = true
-	return func() {
-		e.mu.Lock()
-		delete(e.running, tenant)
-		e.mu.Unlock()
-	}, nil
+	x := &export{slots: e, tenant: tenant, account: account, deadline: deadline}
+	e.running[tenant] = x
+	return x, nil
+}
+
+func (x *export) finish() {
+	x.slots.mu.Lock()
+	defer x.slots.mu.Unlock()
+	if x.slots.running[x.tenant] == x {
+		delete(x.slots.running, x.tenant)
+	}
+}
+
+// send writes one piece. Each has its own deadline, so a long export only needs
+// a receiver that keeps up, however large it is.
+func (x *export) send(w io.Writer, piece []byte) error {
+	x.slots.mu.Lock()
+	if x.cut {
+		x.slots.mu.Unlock()
+		return errExportCut
+	}
+	x.sending = time.Now()
+	x.deadline(x.sending.Add(chunkTime))
+	x.slots.mu.Unlock()
+	n, err := w.Write(piece)
+	x.slots.mu.Lock()
+	defer x.slots.mu.Unlock()
+	x.sent += int64(n)
+	x.spent += time.Since(x.sending)
+	x.sending = time.Time{}
+	if x.cut {
+		return errExportCut
+	}
+	return err
 }

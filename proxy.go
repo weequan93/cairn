@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -63,13 +64,28 @@ func clientIP(proxies []netip.Prefix, remote string, forwarded []string) string 
 	return ip.String()
 }
 
+// noticeProxy remembers a proxy that is missing from trusted_proxies: without
+// it all customers share one address, and with it their limits. A public
+// address is ignored, since any caller can send the header.
+func (a *application) noticeProxy(peer string) {
+	ip, err := netip.ParseAddr(peer)
+	if err != nil || a.unknownProxy.Load() != nil {
+		return
+	}
+	ip = ip.Unmap()
+	if (ip.IsPrivate() || ip.IsLoopback()) && !trustedProxy(a.options.Proxies, ip) && a.unknownProxy.CompareAndSwap(nil, &peer) {
+		slog.Warn("requests come through a proxy that is not in trusted_proxies: all visitors share its address and its limits", "proxy", peer)
+	}
+}
+
 // behindProxies makes the rest of the server see the caller's own address.
 func (a *application) behindProxies(next http.Handler) http.Handler {
-	if len(a.options.Proxies) == 0 {
-		return next
-	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip := clientIP(a.options.Proxies, r.RemoteAddr, r.Header.Values("X-Forwarded-For"))
+		forwarded := r.Header.Values("X-Forwarded-For")
+		if len(forwarded) > 0 {
+			a.noticeProxy(ipOf(r.RemoteAddr))
+		}
+		ip := clientIP(a.options.Proxies, r.RemoteAddr, forwarded)
 		if ip != ipOf(r.RemoteAddr) {
 			r2 := *r
 			r2.RemoteAddr = net.JoinHostPort(ip, "0")

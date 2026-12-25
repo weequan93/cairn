@@ -87,12 +87,13 @@ function uploadPanel(askKey=false) {
     ${askKey?'<label class="field">该数据源的写入密钥<input class="input" type="password" name="token" required autocomplete="off" placeholder="cairn_w_…"></label>':''}
     <label class="field">导入本地文件<input type="file" class="input" required name="file" accept=".ndjson,.jsonl,.txt,.log"></label>
     <label class="field">每行格式<select class="select" name="format"><option value="ndjson">JSON 对象（NDJSON）</option><option value="text">原始文本（自动识别）</option></select></label>
-    <small class="muted">支持 32 MiB 以内的 UTF-8 文件。超过 512 KiB 的原文或属性将截断。分批提交，出错时已提交的数据会保留。</small>
+    <small class="muted">支持 32 MiB 以内的 UTF-8 文件。超过 512 KiB 的原文或属性将截断。早于保留期的日志会跳过，不计用量。分批提交，出错时已提交的数据会保留。</small>
     <div class="actions-row"><button type="submit" class="btn btn--primary">开始导入</button><span role="status"></span></div>${alertBox}
   </form>`;
 }
-function uploadSummary(ok,repeated,clipped) {
-  return `写入 ${num(ok)} 条，重复 ${num(repeated)} 条`+(clipped?`，其中 ${num(clipped)} 条含截断字段`:'');
+function uploadSummary({accepted,duplicates,truncated,expired}) {
+  return `写入 ${num(accepted)} 条，重复 ${num(duplicates)} 条`+(truncated?`，其中 ${num(truncated)} 条含截断字段`:'')+
+    (expired?`，另有 ${num(expired)} 条早于保留期，没有导入`:'');
 }
 function bindUpload(d,source,token,onDone) {
   const form=$('#upload',d);
@@ -103,11 +104,11 @@ function bindUpload(d,source,token,onDone) {
     const file=data.file, key=token||data.token.trim();
     progress.textContent='读取文件…';
     let confirmed=false;
-    const {accepted,duplicates,truncated}=await uploadFile(file,data.format,source.service,key,ctl.signal,(ok,repeated,clipped)=>{
+    const result=await uploadFile(file,data.format,source.service,key,ctl.signal,(accepted,duplicates,truncated,expired)=>{
       confirmed=true;
-      progress.textContent=uploadSummary(ok,repeated,clipped);
+      progress.textContent=uploadSummary({accepted,duplicates,truncated,expired});
     },source.id).catch(err=>{if(!confirmed)progress.textContent='';throw err;});
-    if(d.open){form.reset();onDone(accepted,duplicates,truncated);}
+    if(d.open){form.reset();onDone(result);}
   });
 }
 
@@ -219,7 +220,7 @@ function wizard(reload){
       timer=setTimeout(tick,2000);
     };
     if(scenario==='file'){
-      bindUpload(d,source,token,(ok,dup,clipped)=>{start=Date.now();summary=info(uploadSummary(ok,dup,clipped),!!clipped);});
+      bindUpload(d,source,token,r=>{start=Date.now();summary=info(uploadSummary(r),!!(r.truncated||r.expired));});
     }else if(scenario!=='browser'){
       $('#test',d).onclick=e=>task(e.currentTarget,$('#test-error',d),async()=>{
         await ingest(token,source.service,example(source.service),'ndjson','',ctrl.signal,1,source.id);
@@ -263,10 +264,11 @@ export async function mount(root){
           const upload=$('[data-upload]',row);
           if(upload)upload.onclick=()=>{
             const d=dialog({title:'上传历史日志',desc:'写入 '+s.service+' · '+s.name,body:uploadPanel(true)});
-            bindUpload(d,s,'',(ok,dup,clipped)=>{
+            bindUpload(d,s,'',r=>{
               d.finish();
-              const summary=uploadSummary(ok,dup,clipped);
-              if(clipped)dialog({title:'导入完成，部分字段已截断',body:info(summary+'。可在日志属性 cairn.truncated 中查看原始大小。',true)});
+              const summary=uploadSummary(r);
+              if(r.truncated||r.expired)dialog({title:r.expired?'导入完成，部分日志已跳过':'导入完成，部分字段已截断',
+                body:info(summary+'。'+(r.truncated?'可在日志属性 cairn.truncated 中查看原始大小。':''),true)});
               else toast('导入完成','success',summary);
               reload(true);
             });

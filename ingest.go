@@ -25,6 +25,7 @@ type event struct {
 	recordRef                                      string // Original write batch, preserved across compaction
 	ParserID                                       string `json:",omitempty"`
 	truncated                                      bool
+	line                                           int     // transient, place in the batch as it was sent
 	rawTimestamp                                   any     // transient, used when applying per-service retention
 	userID                                         *string // derived at flush from the original attributes, never stored twice in the WAL
 	ParseError                                     bool
@@ -36,6 +37,7 @@ type receipt struct {
 	Truncated     int      `json:"truncated,omitempty"`
 	Accepted      int      `json:"accepted"`
 	Rejected      int      `json:"rejected"`
+	Expired       int      `json:"expired,omitempty"` // of Rejected: past retention
 	Duplicates    int      `json:"duplicates"`
 	Errors        []string `json:"errors,omitempty"`
 	acceptedBytes int

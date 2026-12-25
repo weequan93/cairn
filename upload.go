@@ -81,14 +81,16 @@ func (u *uploader) send(ctx context.Context, offset int, body []byte) error {
 				}
 				if rec.Accepted < 0 || rec.Rejected < 0 || rec.Truncated < 0 || rec.Truncated > rec.Accepted ||
 					rec.Duplicates < 0 || rec.Accepted > count || rec.Rejected > count || rec.Duplicates > count ||
-					rec.Accepted+rec.Rejected+rec.Duplicates != count {
+					rec.Expired < 0 || rec.Expired > rec.Rejected || rec.Accepted+rec.Rejected+rec.Duplicates != count {
 					return fmt.Errorf("incomplete upload acknowledgement at record %d, retry with the same import ID", offset)
 				}
 				u.total.Accepted += rec.Accepted
 				u.total.Truncated += rec.Truncated
 				u.total.Rejected += rec.Rejected
 				u.total.Duplicates += rec.Duplicates
-				if rec.Rejected > 0 {
+				u.total.Expired += rec.Expired
+				// Logs past retention are skipped. Anything else needs a look.
+				if rec.Rejected > rec.Expired {
 					return fmt.Errorf("batch at record %d had %d rejected records: %v", offset, rec.Rejected, rec.Errors)
 				}
 				return nil
@@ -335,6 +337,9 @@ func uploadOne(ctx context.Context, path, base, service, format, id string, plai
 	}
 	if err != nil {
 		return err
+	}
+	if u.total.Expired > 0 {
+		fmt.Fprintf(os.Stderr, "%d records are older than the retention period and were not imported\n", u.total.Expired)
 	}
 	return json.NewEncoder(os.Stdout).Encode(u.total)
 }

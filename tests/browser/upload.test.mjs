@@ -91,3 +91,18 @@ test('closing the dialog interrupts Retry-After and prevents further sends',asyn
   await assert.rejects(ingest('one-off','payments','{}','ndjson','sample',controller.signal),{name:'AbortError'});
   assert.equal(mock.mock.callCount(),1);
 });
+
+test('logs past retention are skipped, other refusals still stop the import',async t=>{
+  let reply;
+  t.mock.method(globalThis,'fetch',async()=>Response.json(reply));
+  reply={accepted:1,duplicates:0,rejected:1,expired:1};
+  let seen;
+  assert.deepEqual(await upload('{}\n{}\n',(...totals)=>{seen=totals;}),{accepted:1,duplicates:0,expired:1});
+  assert.deepEqual(seen,[1,0,0,1]);
+  reply={accepted:0,duplicates:0,rejected:2,expired:2};
+  await assert.rejects(upload('{}\n{}\n'),/早于保留期/);
+  reply={accepted:0,duplicates:0,rejected:2,expired:1,errors:['bad time']};
+  await assert.rejects(upload('{}\n{}\n'),/bad time/);
+  reply={accepted:2,duplicates:0,rejected:0,expired:1};
+  await assert.rejects(upload('{}\n{}\n'),/接收结果不完整/);
+});

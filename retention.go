@@ -93,6 +93,12 @@ func (cfg retention) days(service string) int {
 	return cfg.Default
 }
 
+// expired reports whether logs up to end are past a retention of days. It waits
+// until the entire UTC hour is beyond retention.
+func expired(end time.Time, days int, now time.Time) bool {
+	return days > 0 && !end.Truncate(time.Hour).Add(time.Hour).After(now.UTC().AddDate(0, 0, -days))
+}
+
 // policy returns false for files that are outside the plan.
 func (s *store) expirationPlan(policy func(tenant string) (retention, bool), now time.Time) (expiration, []part) {
 	s.mu.RLock()
@@ -105,9 +111,7 @@ func (s *store) expirationPlan(policy func(tenant string) (retention, bool), now
 		if !included {
 			continue
 		}
-		days := cfg.days(f.Service)
-		// Wait until the entire UTC hour is beyond retention.
-		if days == 0 || f.End.Truncate(time.Hour).Add(time.Hour).After(now.UTC().AddDate(0, 0, -days)) {
+		if !expired(f.End, cfg.days(f.Service), now) {
 			continue
 		}
 		files = append(files, f)
