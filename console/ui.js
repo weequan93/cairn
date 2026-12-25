@@ -40,7 +40,7 @@ export const actionNames={
   tenant_invite:'邀请成员',tenant_invite_accept:'接受邀请',tenant_invite_revoke:'撤销邀请',
   tenant_member_update:'修改成员角色',tenant_member_delete:'移除成员',tenant_member_leave:'成员退出',
   organisation_rename:'修改组织名称',organisation_export:'导出组织日志',organisation_close:'注销组织',organisation_restore:'撤销注销',organisation_purged:'组织数据已删除',
-  account_deleted:'账号已注销',account_ban:'封禁账号',account_unban:'解除封禁',
+  account_deleted:'账号已注销',announcement_publish:'发布公告',announcement_withdraw:'撤回公告',account_ban:'封禁账号',account_unban:'解除封禁',
   billing_checkout:'打开付款页',subscription_update:'订阅变更',billing_price_update:'修改计费单价',storage_price:'修改存储单价',storage_test:'测试存储连接',
   retention_update:'修改留存策略',retention_expire:'清理过期日志',deletion_register:'登记删除请求',deletion_hide:'隐藏待删日志',deletion_complete:'完成删除',
   audit_export:'导出审计',mirror_recovery:'从 WAL 副本恢复',rebuild:'重建目录'
@@ -83,7 +83,7 @@ export const status = s => {
 };
 const messages = {
   SOURCE_CHANGED:'数据源设置已更改，请刷新后再试。', KEY_ACTIVE:'该数据源已有有效密钥，请到密钥页轮换。',
-  MODEL_UNAVAILABLE:'本地模型服务不可用，请检查配置或使用内置规则。', MODEL_OUTPUT:'模型未能生成有效建议，请修改描述或使用内置规则。', KEY_CHANGED:'该密钥或限额已更新，请刷新后重试。', NETWORK:'连接失败，请检查地址与网络。', CSRF:'会话验证失败，请刷新页面重试。', INVALID_LOGIN:'登录信息不正确。', ALERT_SCOPE_LIMIT:'每个组织最多 10 条限定服务或关键词的规则，请先删除不用的规则。', ALERT_LIMIT:'每个组织最多 50 条告警规则，请先删除不用的规则。', PARSER_LIMIT:'每个组织最多 100 条解析规则，请先删除不用的规则。', SOURCE_LIMIT:'每个组织最多 200 个数据源，请先删除不用的数据源。', KEY_LIMIT:'每个组织最多 500 个有效密钥（含宽限期内的旧密钥），请先吊销不用的密钥。', INVITE_REQUIRED:'请按邮箱邀请，对方接受后才会加入。', EXPORT_RUNNING:'本组织正在导出，请等它完成。', EXPORT_ACCOUNT:'你正在导出另一个组织，请等它完成。', EXPORT_BUSY:'现在导出的人较多，请几分钟后再试。', LAST_OWNER:'组织必须保留一位所有者。请先把另一位成员设为所有者，或注销组织。', TENANT_SUSPENDED:'这个组织已被运营方暂停使用，请联系运营方。', QUOTA_QUERIES:'本月查询次数已用完，下月 1 日（UTC）恢复。要继续查询，请到套餐页升级或联系管理员。', QUOTA_EVENTS:'本月写入条数已达上限。', QUOTA_BYTES:'本月写入量已达上限。', FORBIDDEN:'当前账号没有此权限。',
+  MODEL_UNAVAILABLE:'本地模型服务不可用，请检查配置或使用内置规则。', MODEL_OUTPUT:'模型未能生成有效建议，请修改描述或使用内置规则。', KEY_CHANGED:'该密钥或限额已更新，请刷新后重试。', NETWORK:'连接失败，请检查地址与网络。', CSRF:'会话验证失败，请刷新页面重试。', INVALID_LOGIN:'登录信息不正确。', ALERT_SCOPE_LIMIT:'每个组织最多 10 条限定服务或关键词的规则，请先删除不用的规则。', ALERT_LIMIT:'每个组织最多 50 条告警规则，请先删除不用的规则。', PARSER_LIMIT:'每个组织最多 100 条解析规则，请先删除不用的规则。', SOURCE_LIMIT:'每个组织最多 200 个数据源，请先删除不用的数据源。', KEY_LIMIT:'每个组织最多 500 个有效密钥（含宽限期内的旧密钥），请先吊销不用的密钥。', INVITE_REQUIRED:'请按邮箱邀请，对方接受后才会加入。', EXPORT_RUNNING:'本组织正在导出，请等它完成。', EXPORT_ACCOUNT:'你正在导出另一个组织，请等它完成。', DOWNLOAD_RUNNING:'本组织正在下载另一份检索结果，请稍后再试。', TERMS_CHANGED:'条款已有新版本，请刷新页面。', EXPORT_BUSY:'现在导出的人较多，请几分钟后再试。', LAST_OWNER:'组织必须保留一位所有者。请先把另一位成员设为所有者，或注销组织。', TENANT_SUSPENDED:'这个组织已被运营方暂停使用，请联系运营方。', QUOTA_QUERIES:'本月查询次数已用完，下月 1 日（UTC）恢复。要继续查询，请到套餐页升级或联系管理员。', QUOTA_EVENTS:'本月写入条数已达上限。', QUOTA_BYTES:'本月写入量已达上限。', FORBIDDEN:'当前账号没有此权限。',
   SCAN_BUDGET_EXCEEDED:'查询超出预算，请缩小时间范围或指定服务。', BUSY:'查询繁忙，请稍后重试。', MAINTENANCE_BUSY:'存储正在处理其他任务，请稍后重试。',
   RATE_LIMIT:'请求过于频繁，请稍后重试。', TIMEOUT:'查询超时，请缩小范围。', ESTIMATE_CHANGED:'影响范围已变更，请重新预估。',
   NO_SAMPLES:'找不到可回测的日志，请先向绑定的服务或数据源写入样本。', ALREADY_EXISTS:'名称已使用，请换一个名称。', NOT_FOUND:'找不到该记录，请刷新列表。',
@@ -110,16 +110,16 @@ export async function api(path, method='GET', body, signal) {
   const abort = () => control.abort();
   if (signal?.aborted) abort();
   signal?.addEventListener('abort', abort, {once:true});
-  const timer = setTimeout(abort, 30000);
+  const timer = setTimeout(abort, path==='logs/download' ? 300000 : 30000);
   let response, data;
   try {
     response = await fetch('/api/v1/'+path, {method, headers, signal:control.signal, credentials:'same-origin', cache:'no-store', body:body===undefined ? undefined : JSON.stringify(body)});
-    if (response.ok && response.headers.get('Content-Type')?.startsWith('application/x-ndjson')) return await response.blob();
+    if (response.ok && /^(application\/x-ndjson|text\/csv)/.test(response.headers.get('Content-Type'))) return await response.blob();
     data = await response.json();
   } catch (err) {
     if (signal?.aborted) throw err;
     const uncertain=method!=='GET'&&path!=='login'&&!path.includes('dry_run=true')&&!path.includes('/reparse')&&
-      !['logs/search','parsers/detect','parsers/preview','assist/filters','assist/parser'].includes(path);
+      !['logs/search','logs/download','parsers/detect','parsers/preview','assist/filters','assist/parser'].includes(path);
     throw Object.assign(new Error(messages.NETWORK+(uncertain?' 请求可能已经生效，请先核对当前状态再重试。':'')),{code:'NETWORK',uncertain});
   } finally { clearTimeout(timer); signal?.removeEventListener('abort',abort); }
   if (!response.ok) {
@@ -298,6 +298,12 @@ export const info = (html,warn=false) => `<div class="callout${warn?' callout--w
 export const pairList = entries => `<dl class="kv">${entries.map(([label,value])=>`<dt>${esc(label)}</dt><dd>${esc(value??'—')}</dd>`).join('')}</dl>`;
 export function codeBlock(label, text, copy=true) {
   return `<div class="code"><div class="code__bar"><span>${esc(label)}</span>${copy?`<button class="btn btn--sm copy-code" type="button">${ico('copy')}复制</button>`:''}</div><pre tabindex="0" role="group" aria-label="${esc(label||'代码')}"><code>${esc(text)}</code></pre></div>`;
+}
+export function saveFile(blob,name){
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(blob);link.download=name;
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(link.href),5000);
 }
 export function bindCopy(root){
   $$('.copy-code',root).forEach(button=>{

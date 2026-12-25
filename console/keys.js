@@ -1,5 +1,6 @@
 import { $, $$, api, esc, ico, num, stamp, ago, pageHead, empty, table, busy, pages, toast, localTime,
-  dialog, lock, confirmAction, revealKey, onForm, alertBox, task, pairList, options, info, session, can, copyText } from './ui.js';
+  dialog, lock, confirmAction, revealKey, onForm, alertBox, task, pairList, options, info, session, can } from './ui.js';
+import { assistantSetup, bindAssistants } from './assistants.js';
 
 const groups=[
   ['ai_read','AI 只读密钥','用于 MCP 和查询接口，可限定服务和可访问的时间。'],
@@ -127,11 +128,9 @@ export async function mount(root) {
      `<button class="btn btn--primary" id="create-key">${ico('lock')}创建密钥</button>${can('audit_read')?'<a class="btn btn--secondary" href="compliance.html#audit">查看审计</a>':''}`)+
     info('<strong>完整密钥仅在创建或轮换后显示一次。</strong>请立即保存到安全位置。遗失后可以轮换密钥或吊销后重新创建。')+
     visibleGroups().map(([type,title,note])=>`<section class="panel" id="${type}"><div class="panel__head"><div><h2>${title}</h2><p>${note}</p></div>${createBtn(type)}</div><div class="rows">${busy()}</div></section>`).join('')+
-    info(`<strong>连接 AI 助手</strong><p>在 MCP 客户端选择 Streamable HTTP 模式，使用 AI 只读密钥作为 Bearer 凭证。</p>
-      <div class="actions-row"><code>${esc(session.public_url||location.origin)}/mcp</code><button class="btn btn--link" id="copy-url">${ico('copy')}复制地址</button></div>
-      <p>也可在日志详情中展开「用本机 AI 排查这条 Trace」，复制命令进行排查。<a class="setup-link" href="/console/guide/12-api.html#用本机模型排查一条-trace" target="_blank" rel="noopener noreferrer">查看配置说明</a></p>`);
-  if(!can('read_keys'))$('#copy-url').closest('.actions-row').parentElement.hidden=true;
-  $('#copy-url').onclick=e=>copyText((session.public_url||location.origin)+'/mcp',e.currentTarget);
+    (can('read_keys')?`<section class="panel" id="assistants"><div class="panel__head"><div><h2>连接 AI 助手</h2><p>让 AI 助手直接检索日志、查看 Trace。</p></div></div>
+      <div class="panel__body">${assistantSetup((session.public_url||location.origin)+'/mcp')}</div></section>`:'');
+  if($('#assistants'))bindAssistants($('#assistants'));
   $('#create-key').onclick=()=>{
     const d=dialog({title:'创建密钥',desc:'选择密钥的使用场景。',body:visibleGroups().map(([type,title,note])=>
       `<button type="button" class="key-choice" data-kind="${type}">${ico('lock')}<span><strong>${title}</strong><small>${note}</small></span>${ico('arrow')}</button>`).join('')});
@@ -165,4 +164,6 @@ export async function mount(root) {
     });
     await reload();
   }));
+  // The lists above it are only now their full height.
+  if(location.hash==='#assistants')$('#assistants')?.scrollIntoView();
 }

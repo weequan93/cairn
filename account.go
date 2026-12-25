@@ -88,7 +88,7 @@ func (a *application) deleteAccount(w http.ResponseWriter, r *http.Request) (any
  SELECT tenant_id,unixepoch()*1000,subject,'tenant_member_leave',subject,'Account deleted','' FROM tenant_memberships WHERE subject=?`, p.ID); err != nil {
 			return err
 		}
-		for _, statement := range []string{"DELETE FROM tenant_memberships WHERE subject=?", "DELETE FROM console_sessions WHERE subject=?", "DELETE FROM users WHERE subject=?"} {
+		for _, statement := range []string{"DELETE FROM tenant_memberships WHERE subject=?", "DELETE FROM console_sessions WHERE subject=?", "DELETE FROM announcement_mails WHERE subject=?", "DELETE FROM users WHERE subject=?"} {
 			if _, err := tx.Exec(statement, p.ID); err != nil {
 				return err
 			}

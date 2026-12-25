@@ -48,14 +48,24 @@ func (a *application) rememberAccount(subject, email string) error {
 	return err
 }
 
-// recordTerms keeps the first time a person signed in under the present terms.
-// The sign-in page says that continuing means agreeing to them. The record
-// outlives the account, whose ID it names, because it is there to prove it.
+// recordTerms notes that a new customer agreed to the terms: the sign-in page
+// says that continuing means that. Someone who agreed to an earlier version is
+// not taken to agree to the present one; the console tells them and asks.
 func (a *application) recordTerms(p principal) error {
-	o := a.options
-	if o.TermsVersion == "" {
+	if a.options.TermsVersion == "" {
 		return nil
 	}
+	var known bool
+	if err := a.catalog.QueryRow("SELECT EXISTS(SELECT 1 FROM terms_acceptances WHERE subject=?)", p.ID).Scan(&known); err != nil || known {
+		return err
+	}
+	return a.saveAgreement(p)
+}
+
+// saveAgreement keeps the first time a person agreed to the present terms. The
+// record outlives the account, whose ID it names, because it is there to prove it.
+func (a *application) saveAgreement(p principal) error {
+	o := a.options
 	_, err := a.catalog.Exec("INSERT OR IGNORE INTO terms_acceptances(subject,version,terms_url,privacy_url,accepted_at,source_ip) VALUES(?,?,?,?,?,?)",
 		p.ID, o.TermsVersion, o.TermsURL, o.PrivacyURL, time.Now().UnixMilli(), p.IP)
 	return err

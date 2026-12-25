@@ -94,6 +94,7 @@ type application struct {
 	billingMu       sync.Mutex // applies payment events one at a time
 	checkoutBusy    sync.Map   // tenants whose payment page is being replaced
 	exports         exportSlots
+	downloads       sync.Map   // tenants that are downloading search results
 	collectionMu    sync.Mutex // changes payment collection one at a time
 }
 

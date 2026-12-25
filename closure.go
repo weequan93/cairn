@@ -206,6 +206,9 @@ func (a *application) closureWorker(ctx context.Context) {
 				slog.Error("notices not mailed", "error", err)
 			}
 		}
+		if err := a.mailAnnouncements(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			slog.Error("announcements not mailed", "error", err)
+		}
 		if err := a.purgeClosed(ctx, time.Now()); err != nil && ctx.Err() == nil {
 			slog.Error("closed organisation not yet removed", "error", err)
 		}

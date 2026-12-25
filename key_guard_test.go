@@ -150,9 +150,19 @@ func TestTermsAcceptanceIsKept(t *testing.T) {
 	}
 	time.Sleep(2 * time.Millisecond)
 	p.a.options.TermsVersion = "2026-02"
+	// Signing in is not agreeing to a version that is new to this person.
 	ann, _ := p.signIn("ann", "ann@example.test")
-	if got := find(); got["terms_version"] != "2026-02" {
+	waiting := ann.request("GET", "announcements", nil)["terms"]
+	if got := find(); got["terms_version"] != "2026-01" || waiting.(map[string]any)["version"] != "2026-02" {
+		t.Fatal(got, waiting)
+	}
+	ann.call("POST", "terms", map[string]string{"version": "2026-01"}, 409)
+	ann.call("POST", "terms", map[string]string{"version": "2026-02"}, 200)
+	if got := find(); got["terms_version"] != "2026-02" || ann.request("GET", "announcements", nil)["terms"] != nil {
 		t.Fatal(got)
+	}
+	if admin.request("GET", "announcements", nil)["terms"] != nil {
+		t.Error("the operator is asked to agree")
 	}
 	ann.call("DELETE", "account", map[string]string{"confirm": "ann@example.test"}, 200)
 	var records int

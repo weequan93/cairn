@@ -489,6 +489,10 @@ CREATE INDEX IF NOT EXISTS audit_by_time ON audit_log(ts);
 CREATE INDEX IF NOT EXISTS alert_events_by_time ON alert_events(occurred_at);
 CREATE TABLE IF NOT EXISTS terms_acceptances(subject TEXT NOT NULL, version TEXT NOT NULL, terms_url TEXT NOT NULL, privacy_url TEXT NOT NULL,
  accepted_at INTEGER NOT NULL, source_ip TEXT NOT NULL, PRIMARY KEY(subject,version));
+CREATE TABLE IF NOT EXISTS announcements(id TEXT PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, url TEXT NOT NULL DEFAULT '',
+ mail INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, withdrawn_at INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS announcement_mails(announcement_id TEXT NOT NULL REFERENCES announcements(id), subject TEXT NOT NULL,
+ attempts INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(announcement_id,subject));
 CREATE TABLE IF NOT EXISTS stripe_events(id TEXT PRIMARY KEY, type TEXT NOT NULL, received_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS invitations_by_tenant ON invitations(tenant_id,expires_at);
 CREATE TABLE IF NOT EXISTS console_sessions(hash TEXT PRIMARY KEY, subject TEXT NOT NULL, role TEXT NOT NULL, tenant_id TEXT NOT NULL,

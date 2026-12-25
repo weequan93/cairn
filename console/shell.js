@@ -1,4 +1,5 @@
-import { $, $$, api, session, can, esc, ico, dialog, copyText, roleName, info, task, onForm, alertBox, busy, loadError, options, orgNames, toast, contactLink } from './ui.js';
+import { $, $$, api, session, can, esc, ico, dialog, roleName, info, task, onForm, alertBox, busy, loadError, options, orgNames, toast, contactLink } from './ui.js';
+import { assistantSetup, bindAssistants } from './assistants.js';
 import { onboarding, suspended, account } from './onboarding.js';
 
 const root=$('#root');
@@ -116,12 +117,11 @@ function help(){
   const d=dialog({title:'使用帮助',wide:true,body:`<div class="flow">
    <section><h4>接入日志</h4><p>${can('ingest_config')?'在数据源页面创建写入密钥，按向导将第一条日志送入 Cairn。发送端需要能访问当前服务地址。':'当前为只读账号。请联系管理员添加数据源或调整配置。'}</p></section>
    <section><h4>搜索与追踪</h4><p>按 <kbd>/</kbd> 聚焦搜索，点击直方图缩小时间范围。打开日志即可查看原文、字段和同一条 Trace 的事件。</p></section>
-   <section><h4>连接 AI 助手</h4><p>${can('read_keys')?'在密钥页面创建 AI 只读密钥。':'请向管理员申请范围合适的 AI 只读密钥。'}选择 Streamable HTTP，使用下方地址，并将密钥填入客户端的 Bearer 认证设置。</p>
-    <div class="secret-box"><span>${esc(origin)}/mcp</span><button class="btn btn--secondary btn--sm">复制</button></div></section>
+   <section><h4>连接 AI 助手</h4>${can('read_keys')?'':'<p>请向管理员申请范围合适的 AI 只读密钥。</p>'}${assistantSetup(origin+'/mcp')}</section>
    <div class="actions-row"><a class="btn btn--secondary btn--sm" href="/console/guide/10-collectors.html" target="_blank" rel="noopener">接入手册 ${ico('external')}</a><a class="btn btn--secondary btn--sm" href="/console/guide/12-api.html" target="_blank" rel="noopener">API 与 MCP ${ico('external')}</a></div>
    ${session.contact?`<section><h4>还需要帮助</h4><p>${contactLink()}，并附上组织 ID <code>${esc(session.tenant_id)}</code>。</p></section>`:''}
    <p class="muted">使用 <kbd>Esc</kbd> 关闭弹窗或详情。所有日期按浏览器的本地时区显示。</p></div>`});
-  $('.secret-box button',d).onclick=e=>copyText(origin+'/mcp',e.currentTarget);
+  bindAssistants(d);
 }
 
 const noticeText={
@@ -131,6 +131,27 @@ const noticeText={
   bytes_full:'本月写入量已用完，新日志会被拒绝。',events_full:'本月写入条数已用完，新日志会被拒绝。',queries_full:'本月查询次数已用完，检索和 AI 查询会被拒绝。',
   bytes_near:'本月写入量即将用完。用完后新日志会被拒绝。',events_near:'本月写入条数即将用完。用完后新日志会被拒绝。',queries_near:'本月查询次数即将用完。用完后不能再检索。'
 };
+// What the operator has to say, and terms this person has yet to agree to.
+// Hiding an announcement lasts; the terms stay until they are agreed to.
+function showAnnouncements(){
+  const key=n=>'cairn.announcement.'+n.id;
+  const link=(url,text)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+  api('announcements').then(({items,terms})=>{
+    const box=$('#announcements');
+    if(!box)return;
+    const shown=items.filter(n=>!localStorage.getItem(key(n)));
+    box.innerHTML=(terms?info(`<strong>服务条款和隐私政策已更新</strong><p>请阅读${link(terms.terms_url,'服务条款')}和${link(terms.privacy_url,'隐私政策')}（版本 ${esc(terms.version)}）。</p>
+        <button type="button" class="btn btn--secondary btn--sm" id="agree">我已阅读并同意</button>${alertBox}`,true):'')+
+      shown.map((n,i)=>info(`<strong>${esc(n.title)}</strong><p class="announcement-text">${esc(n.text)}</p>
+        ${n.url?link(n.url,'了解详情'):''} <button type="button" class="btn btn--link btn--sm" data-read="${i}">知道了</button>`)).join('');
+    if(terms)$('#agree').onclick=e=>task(e.currentTarget,$('[role=alert]',box),async()=>{
+      await api('terms','POST',{version:terms.version});
+      $('#agree').closest('.callout').remove();toast('已记录你的同意');
+    });
+    $$('[data-read]',box).forEach(b=>b.onclick=()=>{localStorage.setItem(key(shown[b.dataset.read]),'1');b.closest('.callout').remove();});
+  }).catch(()=>{}); // the page works without them
+}
+
 // What will stop, or has stopped, working. A nearing limit can be hidden until
 // the browser is closed; anything already stopped cannot.
 function showNotices(page){
@@ -171,6 +192,7 @@ async function shell(){
      <span class="project-pill"><span class="dot"></span><strong>${esc(session.project)}</strong><span class="badge">${esc(session.environment)}</span></span>
      <span class="spacer"></span><select class="select" id="organisation" aria-label="切换组织" hidden></select>${theme}<button class="icon-btn" id="help" aria-label="使用帮助">${ico('info')}</button>
     </header>
+    <div id="announcements" class="app__notices" aria-live="polite"></div>
     <div id="notices" class="app__notices" aria-live="polite"></div>
     <main id="main" class="app__content">${busy()}</main>
    </div>
@@ -208,6 +230,7 @@ async function shell(){
       location.replace('/console/');
     });
   }).catch(()=>{}); // switching is a convenience; the page works without it
+  showAnnouncements();
   if(can('usage_read'))showNotices(page);
   if($('#account'))$('#account').onclick=e=>task(e.currentTarget,null,account);
   $('#logout').onclick=e=>task(e.currentTarget,null,async()=>{

@@ -154,6 +154,7 @@ kbd { border: 1px solid var(--border); background: var(--surface-2); border-radi
 .filter-row .select { min-width: 6rem; }
 .query-stats { align-items: center; border-top: 1px solid var(--border); }
 .query-stats .btn { margin-left: auto; font-size: var(--fs-xs); }
+.query-stats .btn ~ .btn { margin-left: 0; }
 .axis-labels { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-5); font-size: .7rem; color: var(--text-faint); }
 #bar-label { text-align: center; }
 .hist { height: 6rem; touch-action: pan-y; }
@@ -341,3 +342,5 @@ button.switch:focus-visible i { box-shadow: var(--focus-ring); }
 .rule-guide__label { font-size: var(--fs-xs); color: var(--text-muted); }
 .step { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--fs-base); }
 .step > span:first-child { display: grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); font-size: var(--fs-xs); }
+.announcement-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }

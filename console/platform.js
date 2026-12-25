@@ -36,6 +36,7 @@ export async function mount(root) {
     '<button class="btn btn--secondary" id="refresh">刷新</button>')+
     `<section class="panel"><div class="panel__head"><h2>运行状态</h2></div><div class="panel__body" id="health">${busy()}</div></section>
      <section class="panel"><div class="panel__head"><div><h2>组织</h2><p>本月用量按自然月（UTC）计算。</p></div></div><div id="organisations">${busy()}</div></section>
+     <section class="panel"><div class="panel__head"><div><h2>公告</h2><p>在所有客户的控制台顶部显示，也可以发邮件给组织所有者。</p></div><button type="button" class="btn btn--secondary btn--sm" id="announce">发布公告</button></div><div id="announcement-list">${busy()}</div></section>
      <section class="panel"><div class="panel__head"><div><h2>账号</h2><p>封禁后立即退出登录，也不能再登录。只列出通过单点登录进入的账号。</p></div></div>
      <form class="log-toolbar" id="find-account"><div class="log-toolbar__row"><div class="search-box">${ico('search')}<input type="search" class="input" name="q" aria-label="搜索账号" placeholder="按邮箱或账号 ID 搜索"></div>
      <button type="submit" class="btn btn--primary">搜索</button></div>${alertBox}</form><div id="accounts">${busy()}</div></section>
@@ -103,6 +104,43 @@ export async function mount(root) {
     });
   }
 
+  async function loadAnnouncements(){
+    const box=$('#announcement-list');
+    let state;
+    try{state=await api('platform/announcements');}
+    catch(err){loadError(box,err,loadAnnouncements);return;}
+    $('#announce').onclick=()=>publish(state);
+    const {items}=state;
+    if(!items.length){box.innerHTML=empty('还没有公告','计划维护、价格调整或条款变更时，可以在这里通知所有客户。','','info');return;}
+    const now=Date.now();
+    box.innerHTML=table(['公告','时间','邮件','状态','操作'],items.map(n=>{
+      const ended=Date.parse(n.ends_at)<=now, showing=!n.withdrawn&&!ended;
+      return `<tr><td><strong>${esc(n.title)}</strong><span class="cell-sub announcement-text">${esc(n.text)}</span></td>
+        <td>${esc(stamp(n.created_at))}<span class="cell-sub">到 ${esc(stamp(n.ends_at))}</span></td>
+        <td>${n.mail?`已发送 ${num(n.mailed||0)} 封${n.gave_up?`<span class="cell-sub">${num(n.gave_up)} 封发送失败</span>`:''}`:'不发送'}</td>
+        <td><span class="badge${showing?' badge--success':''}">${n.withdrawn?'已撤回':ended?'已结束':'显示中'}</span></td>
+        <td>${showing?`<button type="button" class="btn btn--secondary btn--sm" data-withdraw="${esc(n.id)}">撤回</button>`:''}</td></tr>`;
+    }).join(''));
+    $$('[data-withdraw]',box).forEach(b=>b.onclick=async()=>{
+      if(!await confirmAction('撤回这条公告？','控制台不再显示它，尚未发出的邮件也不再发送。已发出的邮件无法收回。','撤回'))return;
+      await task(b,null,async()=>{await api('platform/announcements/'+b.dataset.withdraw,'DELETE',{});toast('公告已撤回');await Promise.all([loadAnnouncements(),loadAudit()]);});
+    });
+  }
+  function publish({recipients,mail_enabled:mail}){
+    const d=dialog({title:'发布公告',desc:'所有登录用户都会在控制台看到，发布后不能修改，只能撤回。',body:`<form autocomplete="off">
+      <label class="field">标题<input class="input" name="title" maxlength="60" required></label>
+      <label class="field">内容<textarea class="input" name="text" rows="5" maxlength="1300" required></textarea></label>
+      <label class="field">链接（可选，HTTPS）<input class="input" type="url" name="url" pattern="https://.+" placeholder="https://"></label>
+      <label class="field">显示天数<input class="input" type="number" name="days" min="1" max="90" value="14" required></label>
+      <label class="check-row"><input type="checkbox" name="mail" ${mail&&recipients?'':'disabled'}> ${mail?`同时发邮件给 ${num(recipients)} 位组织所有者`:'发送邮件（未配置邮件服务）'}</label>
+      ${alertBox}<div class="modal__foot"><button data-close type="button" class="btn btn--ghost">取消</button><button class="btn btn--primary" type="submit">发布</button></div></form>`});
+    onForm($('form',d),async data=>{
+      await api('platform/announcements','POST',{title:data.title.trim(),text:data.text.trim(),url:data.url.trim(),days:Number(data.days),mail:!!data.mail});
+      d.finish();toast('公告已发布','success',data.mail?'邮件会在几分钟内陆续发出。':'');
+      await Promise.all([loadAnnouncements(),loadAudit()]);
+    });
+  }
+
   let search='';
   const loadAccounts=pages($('#accounts'),async cursor=>{
     const {items,next_cursor}=await api('platform/accounts?q='+encodeURIComponent(search)+'&cursor='+encodeURIComponent(cursor));
@@ -152,7 +190,7 @@ export async function mount(root) {
       <td>${esc(actionName(r.action))}</td><td>${esc(objectName(r))}</td><td>${esc(detailText(r.detail))}</td></tr>`).join(''));
   }
 
-  const all=()=>Promise.all([loadHealth(),loadOrganisations(),loadAccounts(true),loadAudit()]);
+  const all=()=>Promise.all([loadHealth(),loadOrganisations(),loadAnnouncements(),loadAccounts(true),loadAudit()]);
   $('#refresh').onclick=e=>task(e.currentTarget,null,all);
   $('#older').onclick=e=>task(e.currentTarget,null,()=>loadAudit(true));
   await all();

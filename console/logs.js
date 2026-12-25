@@ -1,5 +1,5 @@
 import { $, $$, api, esc, ico, num, stamp, bytes, pageHead, empty, busy, dialog, options, localTime, pager, showError,
-  alertBox, codeBlock, bindCopy } from './ui.js';
+  alertBox, codeBlock, bindCopy, saveFile, onForm, toast } from './ui.js';
 import { levels, logButton, details } from './log-detail.js';
 import { ranges, natural, savedViews } from './views.js';
 
@@ -45,6 +45,26 @@ function histogram(target,bars,zoom){
       const next=buttons[Math.min(buttons.length-1,Math.max(0,i+(e.key==='ArrowRight'?1:-1)))];
       button.tabIndex=-1;next.tabIndex=0;next.focus();
     };
+  });
+}
+
+// Each refresh counts as a query, so it is not too frequent and does not go on
+// for someone who has left.
+const refreshEvery=30000, refreshFor=20*60000, maxDownload=5000;
+
+function downloadDialog(query,total){
+  const d=dialog({title:'下载检索结果',desc:`当前条件匹配 ${num(total)} 条`+(total>maxDownload?`，只下载最新的 ${num(maxDownload)} 条。需要更多时请缩小时间范围，分几次下载。`:'。'),body:`<form>
+    <label class="field">格式<select class="select" name="format"><option value="csv">CSV（用 Excel 等表格软件打开）</option><option value="ndjson">NDJSON（保留原始内容，供程序处理）</option></select></label>
+    <p class="muted">文件包含未脱敏的原文和属性，请妥善保管。较大的日志只含开头的预览，并标记 truncated。CSV 中以 =、+、-、@ 开头的内容前会加一个单引号，防止被当作公式执行。下载计一次查询。</p>
+    ${alertBox}<div class="modal__foot"><button data-close type="button" class="btn btn--ghost">取消</button><button class="btn btn--primary" type="submit">下载</button></div></form>`});
+  const ctl=new AbortController();
+  d.addEventListener('close',()=>ctl.abort(),{once:true});
+  onForm($('form',d),async({format})=>{
+    const {q,filters,services,levels,from,to}=query;
+    const file=await api('logs/download','POST',{q,filters,services,levels,from,to,format},ctl.signal);
+    if(!d.open)return;
+    saveFile(file,`cairn-logs-${stamp(new Date()).replace(/[ :]/g,'-')}.${format}`);
+    d.finish();toast('已下载');
   });
 }
 
@@ -144,6 +164,7 @@ function choices(group,values,active,limit,run){
 export async function mount(root) {
   const {services}=await api('services');
   root.innerHTML=pageHead('日志','搜索消息和属性，打开任意一条日志查看详情。',`
+    <button id="live" class="btn btn--secondary" type="button" aria-pressed="false">自动刷新</button>
     <button id="save" class="btn btn--secondary">${ico('check')}保存视图</button>
     <button id="ask" class="btn btn--secondary">${ico('sparkle')}用自然语言提问</button>`)+
    `<section class="panel log-panel">
@@ -170,15 +191,41 @@ export async function mount(root) {
     <section id="results" aria-label="检索结果">${busy()}</section></section>`;
   const form=$('#query'),result=$('#results'),alert=$('[role=alert]',form);
   const stack=[];
-  let current,controller,views;
-  async function search(cursor='',reuse=false){
+  let current,shown,controller,views;
+  let liveTimer,liveUntil=0;
+  const live=$('#live');
+  function stopLive(why=''){
+    clearInterval(liveTimer);liveTimer=undefined;
+    live.setAttribute('aria-pressed','false');live.textContent='自动刷新';
+    if(why)toast('自动刷新已停止','info',why);
+  }
+  live.onclick=()=>{
+    if(liveTimer)return stopLive();
+    if($('#range').value==='custom'){toast('请先选择最近一段时间','info','固定的时间范围不会出现新日志。');return;}
+    liveUntil=Date.now()+refreshFor;
+    live.setAttribute('aria-pressed','true');live.textContent='停止刷新 · 每 30 秒';
+    toast('已开始自动刷新','success','每次刷新计一次查询，20 分钟后自动停止。');
+    run();
+    liveTimer=setInterval(()=>{
+      if(!live.isConnected)return clearInterval(liveTimer);
+      if(Date.now()>liveUntil)return stopLive('已刷新 20 分钟。需要继续时请再次开启。');
+      // Leave the page alone while it is hidden or being read.
+      if(document.hidden||$('dialog[open]')||stack.length||result.getAttribute('aria-busy')||result.contains(document.activeElement))return;
+      search('',false,true);
+    },refreshEvery);
+  };
+  async function search(cursor='',reuse=false,quiet=false){
     controller?.abort();
     controller=new AbortController();
     const {signal}=controller;
     alert.hidden=true;
     try{
-      if(!reuse){const state=readState();current=request(state);views.mark(state);}
-      result.innerHTML=busy();result.setAttribute('aria-busy','true');
+      // A refresh repeats the last search, not what is being typed.
+      if(quiet)current=request(shown);
+      else if(!reuse){shown=readState();current=request(shown);views.mark(shown);}
+      if(shown.range==='custom'&&liveTimer)stopLive();
+      if(!quiet)result.innerHTML=busy();
+      result.setAttribute('aria-busy','true');
       const q={...current,cursor};
       const data=await api('logs/search','POST',q,signal);
       if(signal.aborted)return;
@@ -186,7 +233,7 @@ export async function mount(root) {
         <div class="query-stats" role="status">
           <span>匹配 <strong>${num(data.total)}</strong> 条</span><span>扫描 <strong>${bytes(data.scanned_bytes)}</strong> · ${data.file_count} 个文件</span>
           <span>耗时 <strong>${num(data.took_ms)} ms</strong></span>
-          <button class="btn btn--link" id="sql">${ico('terminal')}等价 SQL</button>
+          ${data.rows.length?'<button class="btn btn--link" id="download">下载结果</button>':''}<button class="btn btn--link" id="sql">${ico('terminal')}等价 SQL</button>
         </div>
         ${data.rows.length?`<div class="log-list" aria-label="日志列表">${data.rows.map((r,i)=>logButton(r,i,q.q)).join('')}</div>`:
           empty('没有匹配的日志','请检查时间范围、服务名称和关键词，或清除筛选条件。','<button class="btn btn--secondary" id="reset">清除并显示最近 24 小时</button>','search')}`;
@@ -195,6 +242,7 @@ export async function mount(root) {
         custom(from,end+(end<=new Date(from).getTime()||/\.\d{4,}Z$/.test(to)?1:0));
         run();
       });
+      if($('#download'))$('#download').onclick=()=>downloadDialog(q,data.total);
       $('#sql').onclick=()=>{
         const d=dialog({title:'等价 SQL',desc:'基于当前筛选条件生成，时间使用 UTC。',wide:true,body:codeBlock('DuckDB · logs',data.sql)});
         bindCopy(d);
@@ -207,6 +255,7 @@ export async function mount(root) {
       });
     }catch(err){
       if(!signal.aborted){
+        if(liveTimer)stopLive();
         showError(alert,err);
         result.innerHTML='<div class="actions-row panel__body"><button class="btn btn--secondary" id="retry">重新搜索</button></div>';
         $('#retry').onclick=run;

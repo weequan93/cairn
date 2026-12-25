@@ -79,6 +79,42 @@ ORDER BY timestamp DESC LIMIT 10
 
 使用支持 Streamable HTTP 的客户端，连接 `http://127.0.0.1:4318/mcp`，每次请求附上只读 Bearer 密钥。服务无状态。远程连接使用部署方提供的 HTTPS 地址。建议为每个客户端创建独立、短期且限定服务的密钥。
 
+### 配置 AI 助手
+
+控制台 **密钥** 页的「连接 AI 助手」会按当前服务地址生成以下配置。先创建 AI 只读密钥，保存到环境变量 `CAIRN_READ_TOKEN`，把示例地址换成你的服务地址。
+
+Claude Code，在有该环境变量的终端运行：
+
+```sh
+claude mcp add --transport http cairn https://logs.example.com/mcp \
+  --header "Authorization: Bearer $CAIRN_READ_TOKEN"
+```
+
+Cursor，写入 `~/.cursor/mcp.json`：
+
+```json
+{"mcpServers":{"cairn":{"url":"https://logs.example.com/mcp","headers":{"Authorization":"Bearer ${env:CAIRN_READ_TOKEN}"}}}}
+```
+
+VS Code，写入 `.vscode/mcp.json`，首次启动时会询问密钥：
+
+```json
+{"inputs":[{"type":"promptString","id":"cairn-key","description":"Cairn AI read key","password":true}],
+ "servers":{"cairn":{"type":"http","url":"https://logs.example.com/mcp","headers":{"Authorization":"Bearer ${input:cairn-key}"}}}}
+```
+
+Codex，写入 `~/.codex/config.toml`：
+
+```toml
+[mcp_servers.cairn]
+url = "https://logs.example.com/mcp"
+bearer_token_env_var = "CAIRN_READ_TOKEN"
+```
+
+只支持 OAuth 登录的助手暂时不能连接。连接后，可在日志详情里展开「用 AI 助手排查这条 Trace」，复制提示发给助手。
+
+### 可用工具
+
 1. `get_log_schema` 传 `{}` 或 `{"service":"payments"}`，读取可见列、服务、级别、常见属性键和可用 `time_range`。属性键来自多条记录，每条日志只包含其中一部分。先用少量条件找到 Trace，再查看关联服务各自的属性。按属性筛选时若结果为空，`hints` 会提示减少条件。
 2. `query_logs` 的参数与 HTTP 查询一致。先按服务、级别和故障时间定位，再选择 `trace_id` 和 `log_id`。设置 `dry_run: true` 时只预估扫描量，无法从空的 `rows` 推断没有记录。计算错误事件数时使用 `count(*)`，按服务分组，用 `WHERE level='ERROR'` 指定级别。`count(distinct trace_id)` 会把同一次请求中的多条错误合并。若分组数超出 `LIMIT`，返回的各组依然覆盖本次查询该组的全部匹配事件。`cluster` 样本计数仅覆盖返回的样本。
 3. `get_trace_detail` 传 `{"trace_id":"test-7"}`，可附 `time_range`。按时间检查事件及 `payload_log_ids`。若有多条原文，列表按事件时间从早到晚排列。如果多条可见记录时间相同，`hints` 会提示行顺序无法确定先后。请结合服务名与消息定位事件，不能将标识排序视为执行顺序。重试前后可能出现不同故障，应按目标事件的 ID 读取。MCP 每次最多返回 50 条。超过 50 条时，先取开头与结尾各 25 条。若最近 8 条 `ERROR` 或 `FATAL` 中有遗漏，优先保留这些故障与首尾事件，调整其余行后按时间排序。只在当前密钥的可见范围内筛选。`trace_omitted` 表示权限及时间窗内省略的事件数。可在 `query_logs` 中用同一 `trace_id` 加更小的时间窗检查中段。`scope_limited: true` 表示当前密钥有服务或时间限制。无论受限范围之外有无事件，此标记都相同。仅凭调用方日志无法确定不可见的下游异常。指定时间窗后返回空结果，只能说明该时间窗内没有可见记录。若用户未指定时间窗，可用同一 `trace_id` 去掉 `time_range` 复查。密钥的限制仍然生效。
@@ -104,7 +140,7 @@ python3 scripts/investigate.py demo-7
 
 默认访问 `http://127.0.0.1:4318`，使用本地 `qwen3:4b`。可设置 `CAIRN_URL`、`CAIRN_LOCAL_ENDPOINT` 和 `CAIRN_LOCAL_MODEL`。两端都只允许带端口的回环 HTTP 地址，例如 `http://127.0.0.1:11434`。客户端不跟随重定向，不使用环境代理。密钥只发送给 Cairn。工具结果是脱敏后的不可信日志。单轮最多 2,048 个 token，也可加 `--native-limit 400`。
 
-打开控制台「日志」里的任一带有 Trace ID 的事件，展开「用本机 AI 排查这条 Trace」，可选故障阶段并复制终端命令。命令不含密钥。复制命令不会调用模型。若控制台并非通过本机 HTTP 打开，请先设置指向该服务的本机回环地址 `CAIRN_URL`。脚本按密钥可见范围查找此 Trace，不会应用当前页面的时间筛选。
+打开控制台「日志」里的任一带有 Trace ID 的事件，展开「用本机 AI 排查这条 Trace」，可选故障阶段并复制终端命令。命令不含密钥。复制命令不会调用模型。这一项只在通过本机 HTTP 地址打开控制台时显示，其他情况显示给 AI 助手用的提示。脚本按密钥可见范围查找此 Trace，不会应用当前页面的时间筛选。
 
 模型通过原生调用读取指定 Trace。对于 32 位十六进制标识，首次提示用引号标明完整标识。若模型抄错，下一次只提供 Trace 查询工具并再次展示原始标识。客户端不替换错误的参数。返回错误的读取不提供可用的事件标识或异常原文。后续读取原文时必须从同一条可见记录中准确复制 `log_id` 和 `record_ref`。客户端不执行其他 Trace、SQL 或字段发现请求。每次排查最多八次读取，最多三次重新生成。最终诊断必须由模型提交。无法核对的回答不会作为异常文本输出。
 
@@ -144,6 +180,7 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `GET /session`、`POST /logout` | 读当前会话或登出 |
 | `GET /overview`、`GET /services` | 项目概览和服务筛选项。`usage` 里的 `price_per_gb` 和 `estimated_monthly` 只返回给平台管理员，`GET /usage` 相同 |
 | `POST /logs/search` | 按时间、关键词和字段检索 |
+| `POST /logs/download` | 条件与 `/logs/search` 相同，另加 `format`：`ndjson` 或 `csv`。返回最新的最多 5,000 条，计一次查询，同一组织同时只能有一个（`DOWNLOAD_RUNNING`）。另存的大字段日志只含正文预览，`attributes` 为空，`truncated` 为 `true`。CSV 中以 `=`、`+`、`-`、`@` 开头的内容前加单引号，需要原始内容时用 NDJSON |
 | `GET /logs/{id}`、`GET /logs/{id}/payload` | 预览或按需取原文。支持 `timestamp`、`service`、`record_ref`。原文接口可加 `?field=message` |
 | `GET /traces/{id}` | 关联事件，可传 `from`、`to` |
 | `POST /assist/filters` | 已启用本地模型时，用 `{"text":"最近一小时支付服务的错误"}` 建议过滤条件 |
@@ -194,6 +231,10 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `GET /deletions`、`GET /deletions/{id}` | 查询请求及其处理进度 |
 | `GET /audit` | 支持 `type`、`actor`、`from`、`to`、`limit`、`cursor` 及 `format=csv`。`actor` 按 ID 或邮箱匹配；`actor_name`、`object_name` 给出 ID 对应的邮箱或名称 |
 | `GET /platform/accounts` | 仅平台管理员。用 `q` 按邮箱搜索，或填完整账号 ID。`terms_version` 与 `terms_accepted_at` 是该账号最近同意的条款版本和时间 |
+| `GET /platform/announcements`、`POST /platform/announcements` | 仅平台管理员。发布时提交 `{"title":"…","text":"…","url":"https://…","days":14,"mail":true}`，`url` 可省略，`days` 为 1 到 90。列表里的 `recipients` 是会收到邮件的所有者人数 |
+| `DELETE /platform/announcements/{id}` | 仅平台管理员。撤回公告，停止显示和尚未发出的邮件 |
+| `GET /announcements` | 任何已登录账号。当前公告；账号还没有同意现行条款时另有 `terms` |
+| `POST /terms` | 任何通过单点登录的账号。提交 `{"version":"<terms 中的版本>"}` 记录同意，版本不是现行版本时返回 `409 TERMS_CHANGED` |
 | `PUT /platform/accounts` | 仅平台管理员。提交 `{"subject":"…","banned":true,"reason":"…"}` 封禁，`banned` 为 `false` 时解除 |
 | `GET /alerts`、`POST /alerts` | 按当前租户列出或创建指标告警，每个组织最多 50 条。`metric` 为 `error_logs`（ERROR 和 FATAL 日志条数，按收到的分钟统计）、`ingest_events`、`ingest_bytes` 或 `query_calls`。`condition` 为 `above`（默认，达到阈值时告警）或 `below`（低于阈值时告警，阈值 1 表示收不到日志）。`error_logs` 和 `ingest_events` 可用 `service`、`query` 限定服务和正文关键词，按日志自身的时间统计，窗口最多 1440 分钟，每个组织最多 10 条（`ALERT_SCOPE_LIMIT`），不计入查询次数。检查失败时列表中的 `last_error` 为错误代码。`email` 为 `true` 时给所有者和管理员发邮件，服务端没有配置邮件时返回 422；列表中的 `email_available` 表示能否使用。列表只返回 Webhook 的主机名 `webhook_host`。创建时可传 `webhook_url` 与 `webhook_secret`，密钥只写入服务端，不会出现在响应中。默认租户（运营方）可用 HTTPS 或本机 HTTP 地址；其他租户只能用公网 HTTPS，连接时还会校验解析出的地址，且不经过代理 |
 | `PUT /alerts/{id}` | 更新规则名称、指标、窗口、阈值、恢复值、冷却、级别、`enabled`、`email` 和 Webhook。省略 `email`、`condition`、`service`、`query` 时保持不变。省略 Webhook 字段时保留原配置，传 `clear_webhook:true` 可显式清除地址和密钥。省略 `webhook_secret` 且地址不变时保留原密钥 |
