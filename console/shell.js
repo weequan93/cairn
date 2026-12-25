@@ -21,7 +21,7 @@ const ssoErrors={
   OIDC_TENANT:'你的账号属于多个组织。请填写组织 ID 后重试。',
   TENANT_NOT_FOUND:'没有找到这个组织。请检查组织 ID。',
   TENANT_SUSPENDED:'这个组织已暂停使用。请联系管理员。',
-  RATE_LIMITED:'尝试次数过多。请稍后再试。',
+  RATE_LIMIT:'尝试次数过多。请稍后再试。',
   ACCOUNT_BANNED:'这个账号已被封禁，不能登录。如有疑问，请联系运营方。',
   EMAIL_UNVERIFIED:'登录服务没有确认你的邮箱。请先完成邮箱验证。',
   SSO_LINKED:'新的登录方式已经并入你的账号。请再点一次登录。',
@@ -70,6 +70,7 @@ function login(){
   });
   onForm($('#sso'),async data=>{
     const {authorization_url}=await api('login/oidc?tenant='+encodeURIComponent(data.tenant.trim()));
+    keepPlace();
     location.assign(authorization_url);
   });
   const local=hint=>{
@@ -106,6 +107,7 @@ function login(){
     box.innerHTML=choices.providers.map(p=>`<button type="button" class="btn btn--secondary" data-provider="${esc(p)}">${esc(names[p]||'使用 '+p+' 登录')}</button>`).join('')+alertBox;
     $$('[data-provider]',box).forEach(b=>b.onclick=()=>task(b,$('[role=alert]',box),async()=>{
       const {authorization_url}=await api('login/oidc?provider='+encodeURIComponent(b.dataset.provider));
+      keepPlace();
       location.assign(authorization_url);
     }));
     $('#login-hint').textContent=choices.signup==='open'?'登录或注册。':'使用受邀邮箱登录。';
@@ -269,11 +271,38 @@ async function join(){
   }catch(err){toast(err.message);}
 }
 
+// The provider sends everyone back to /console/. The page they came for waits here.
+const place='cairn.place';
+function keepPlace(){
+  // The address has lost it when an earlier try failed; that one still counts.
+  if(location.pathname!=='/console/'||location.search)sessionStorage.setItem(place,location.pathname+location.search);
+}
+function returnToPlace(){
+  const to=sessionStorage.getItem(place);
+  sessionStorage.removeItem(place);
+  if(!to?.startsWith('/console/')||location.pathname!=='/console/'||location.search)return false;
+  location.replace(to);
+  return true;
+}
+// Links in mail name the organisation they are about.
+async function openOrganisation(){
+  const here=new URL(location.href),org=here.searchParams.get('org');
+  if(!org)return;
+  here.searchParams.delete('org');
+  history.replaceState(null,'',here.pathname+here.search+here.hash);
+  if(!session.email||org===session.tenant_id)return;
+  try{
+    Object.assign(session,await api('organizations/'+encodeURIComponent(org)+'/session','POST',{}));
+  }catch{toast('打不开链接所属的组织','error','你可能已不在那个组织中。现在显示的是当前组织。');}
+}
+
 async function boot(){
   keepInvitation();
   try{
     Object.assign(session,await api('session'));
+    if(returnToPlace())return;
     await join();
+    await openOrganisation();
     if(session.role&&session.organisation_status==='suspended'&&!session.platform_admin)await suspended(root,brand,theme);
     else if(session.role)await shell();else await onboarding(root,brand,theme);
   }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"slices"
 	"strconv"
 	"time"
@@ -31,6 +32,11 @@ func alertAmount(metric string, value int64) string {
 		return strconv.FormatFloat(float64(value)/1e6, 'f', -1, 64) + " MB"
 	}
 	return strconv.FormatInt(value, 10) + " " + alertMetricNames[metric][1]
+}
+
+// consoleLink names the organisation, because whoever opens it may be in several.
+func (a *application) consoleLink(page, tenant string) string {
+	return a.options.PublicURL + "/console/" + page + ".html?org=" + url.QueryEscape(tenant)
 }
 
 func (r alertRule) message(organisation, state string, value int64, at time.Time) (subject, text string) {
@@ -99,7 +105,7 @@ func (a *application) mailAlert(ctx context.Context, tenant, event string, now t
 		return err
 	}
 	subject, text := rule.message(organisation, state, value, time.UnixMilli(at))
-	text += "\r\n\r\n查看告警：\r\n" + a.options.PublicURL + "/console/alerts.html\r\n\r\n你收到这封邮件是因为你是该组织的所有者或管理员。可以在规则中关闭邮件通知。\r\n"
+	text += "\r\n\r\n查看告警：\r\n" + a.consoleLink("alerts", tenant) + "\r\n\r\n你收到这封邮件是因为你是该组织的所有者或管理员。可以在规则中关闭邮件通知。\r\n"
 	started, sent, status := time.Now(), int64(0), "sent"
 	if len(recipients) == 0 {
 		status = "no_recipient"

@@ -82,6 +82,7 @@ export const status = s => {
   return `<span class="status status--${kind}">${esc(text)}</span>`;
 };
 const messages = {
+  LOGIN_REQUIRED:'登录已过期，请重新登录。',
   SOURCE_CHANGED:'数据源设置已更改，请刷新后再试。', KEY_ACTIVE:'该数据源已有有效密钥，请到密钥页轮换。',
   MODEL_UNAVAILABLE:'本地模型服务不可用，请检查配置或使用内置规则。', MODEL_OUTPUT:'模型未能生成有效建议，请修改描述或使用内置规则。', KEY_CHANGED:'该密钥或限额已更新，请刷新后重试。', NETWORK:'连接失败，请检查地址与网络。', CSRF:'会话验证失败，请刷新页面重试。', INVALID_LOGIN:'登录信息不正确。', ALERT_SCOPE_LIMIT:'每个组织最多 10 条限定服务或关键词的规则，请先删除不用的规则。', ALERT_LIMIT:'每个组织最多 50 条告警规则，请先删除不用的规则。', PARSER_LIMIT:'每个组织最多 100 条解析规则，请先删除不用的规则。', SOURCE_LIMIT:'每个组织最多 200 个数据源，请先删除不用的数据源。', KEY_LIMIT:'每个组织最多 500 个有效密钥（含宽限期内的旧密钥），请先吊销不用的密钥。', INVITE_REQUIRED:'请按邮箱邀请，对方接受后才会加入。', EXPORT_RUNNING:'本组织正在导出，请等它完成。', EXPORT_ACCOUNT:'你正在导出另一个组织，请等它完成。', DOWNLOAD_RUNNING:'本组织正在下载另一份检索结果，请稍后再试。', TERMS_CHANGED:'条款已有新版本，请刷新页面。', EXPORT_BUSY:'现在导出的人较多，请几分钟后再试。', LAST_OWNER:'组织必须保留一位所有者。请先把另一位成员设为所有者，或注销组织。', TENANT_SUSPENDED:'这个组织已被运营方暂停使用，请联系运营方。', QUOTA_QUERIES:'本月查询次数已用完，下月 1 日（UTC）恢复。要继续查询，请到套餐页升级或联系管理员。', QUOTA_EVENTS:'本月写入条数已达上限。', QUOTA_BYTES:'本月写入量已达上限。', FORBIDDEN:'当前账号没有此权限。',
   SCAN_BUDGET_EXCEEDED:'查询超出预算，请缩小时间范围或指定服务。', BUSY:'查询繁忙，请稍后重试。', MAINTENANCE_BUSY:'存储正在处理其他任务，请稍后重试。',
@@ -123,7 +124,7 @@ export async function api(path, method='GET', body, signal) {
     throw Object.assign(new Error(messages.NETWORK+(uncertain?' 请求可能已经生效，请先核对当前状态再重试。':'')),{code:'NETWORK',uncertain});
   } finally { clearTimeout(timer); signal?.removeEventListener('abort',abort); }
   if (!response.ok) {
-    if (response.status===401 && session.csrf && path!=='login') location.reload();
+    if (response.status===401 && session.csrf && path!=='login') expired();
     // Suspended while in use: the start page explains it and what is still possible.
     if (data.code==='TENANT_SUSPENDED' && session.organisation_status==='active') location.replace('/console/');
     const msg=messages[data.code] || [data.message,data.hint].filter(Boolean).join(' ');
@@ -197,6 +198,32 @@ export function dialog({title,desc='',body='',foot='',wide=false,locked=false,dr
   document.body.append(d);
   Cairn.modal.open(d.id);
   return d;
+}
+// The session ended while the page was in use. The page stays, with whatever was
+// typed into it, and goes on once the same person has signed in in another tab.
+let waiting;
+function expired(){
+  if(waiting)return;
+  const d=waiting=dialog({title:'登录已过期',locked:true,
+    body:`<p class="muted">请在新标签页重新登录，再回到这里。本页没保存的内容还在。</p>${alertBox}`,
+    foot:`<button type="button" class="btn btn--ghost" data-reload>放弃并刷新</button><button type="button" class="btn btn--secondary" data-resume>我已登录</button>
+    <a class="btn btn--primary" target="_blank" rel="noopener" href="/console/${session.email?'?org='+encodeURIComponent(session.tenant_id):session.platform_admin?'?operator':''}">重新登录</a>`});
+  const resume=async()=>{
+    const response=await fetch('/api/v1/session',{credentials:'same-origin',cache:'no-store'});
+    if(!response.ok)return false;
+    const now=await response.json();
+    if(['email','role','tenant_id','platform_admin'].some(k=>now[k]!==session[k])){location.reload();return true;}
+    Object.assign(session,now);
+    waiting=null;window.removeEventListener('focus',quiet);
+    d.finish();toast('已重新登录，请再做一次刚才的操作');
+    return true;
+  };
+  const quiet=()=>resume().catch(()=>{});
+  window.addEventListener('focus',quiet);
+  $('[data-reload]',d).onclick=()=>location.reload();
+  $('[data-resume]',d).onclick=e=>task(e.currentTarget,$('[role=alert]',d),async()=>{
+    if(!await resume())throw new Error('还没有登录。请先在新标签页完成登录。');
+  });
 }
 export function confirmAction(title, text, verb, danger=true) {
   return new Promise(resolve=>{

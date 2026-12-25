@@ -212,7 +212,7 @@ func TestAlertMail(t *testing.T) {
 	if len(mails) != 2 || !strings.HasPrefix(mails[0], "<ann@") || !strings.HasPrefix(mails[1], "<kim@") {
 		t.Fatal("owners and administrators only:", mails)
 	}
-	for _, part := range []string{"组织「Acme」", "「Errors」已触发", "最近 60 分钟的写入条数：1 条", "https://logs.example.test/console/alerts.html"} {
+	for _, part := range []string{"组织「Acme」", "「Errors」已触发", "最近 60 分钟的写入条数：1 条", "https://logs.example.test/console/alerts.html?org=" + p.tenant} {
 		if !strings.Contains(mails[0], part) {
 			t.Error("missing", part, "in", mails[0])
 		}

@@ -495,6 +495,16 @@ async function suite(){
     await fontsReady();await page.goto('/console/keys.html');await visible('#hourly');await fontsReady();
     await goto('logs','.log-row');
     assert.equal((await context.request.get('/api/v1/keys')).status(),403);
+    // The session ends while something is typed: it is still there after signing in elsewhere.
+    await fill('#log-q','kept words');await context.clearCookies();await click('#query button[type=submit]');
+    await visible('dialog[open] [data-resume]');await click('[data-resume]');await text('dialog[open] [role=alert]','还没有登录');
+    const again=await context.newPage();
+    await again.goto(origin+'/console/');await again.locator('[name=username]').fill('viewer');await again.locator('[name=password]').fill(viewer);
+    await again.locator('#login button').click();await again.locator('.side-nav').waitFor();await again.close();
+    // Focus may already have been noticed and closed the dialog.
+    if(await $('dialog[open] [data-resume]').count())await $('[data-resume]').click({timeout:2000}).catch(()=>{});
+    await closed();assert.equal(await $('#log-q').inputValue(),'kept words');
+    await click('#query button[type=submit]');await visible('.empty, .log-row');
     await click('#logout');await visible('#login');
     if(auditScript)console.log('Accessibility scans',audits);
     assert.deepEqual(issues,[]);

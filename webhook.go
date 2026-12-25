@@ -50,6 +50,11 @@ func ownTenant(tenant string) bool { return tenantOrDefault(tenant) == "tenant_d
 
 func checkWebhook(tenant, target, secret string) error {
 	u, err := url.Parse(target)
+	if err == nil && u.User == nil && u.Fragment == "" {
+		if service := chatService(u); service != "" {
+			return checkChatWebhook(service, u) // these bring their own proof in the address
+		}
+	}
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || secret == "" {
 		return invalid("Webhook URL must be HTTPS and require a secret")
 	}

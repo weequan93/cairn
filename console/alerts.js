@@ -18,7 +18,16 @@ const below=r=>r.condition==='below';
 const condition=r=>`${span(r.window_minutes)}内${metrics[r.metric]?.[0]||r.metric}${below(r)?'低于':'达到'} ${amount(r.metric,r.threshold)}`;
 const scope=r=>[r.service?'服务 '+r.service:'',r.query?'包含「'+r.query+'」':''].filter(Boolean).join(' · ');
 const scoped=metric=>metric==='error_logs'||metric==='ingest_events';
-const deliveries={delivered:'Webhook 已通知',failed:'Webhook 通知失败',retrying:'Webhook 重试中',pending:'等待 Webhook 通知'};
+const deliveries={delivered:'群或 Webhook 已通知',failed:'群或 Webhook 通知失败',retrying:'群或 Webhook 重试中',pending:'等待通知群或 Webhook'};
+
+// Group chats get a readable message; the server knows them by the same hosts.
+const chats={'hooks.slack.com':'Slack','open.feishu.cn':'飞书','open.larksuite.com':'Lark','oapi.dingtalk.com':'钉钉','qyapi.weixin.qq.com':'企业微信'};
+const chatNotes={
+  Slack:'消息会发到这个 Slack 频道。',企业微信:'消息会发到这个企业微信群。',
+  飞书:'消息会发到这个飞书群。机器人开启了签名校验时，请在下面填写密钥。',Lark:'消息会发到这个 Lark 群。机器人开启了签名校验时，请在下面填写密钥。',
+  钉钉:'消息会发到这个钉钉群。机器人的安全设置选「加签」时，请在下面填写密钥；选「自定义关键词」时，关键词填 Cairn。'
+};
+const chatOf=address=>{try{const u=new URL(address);return u.protocol==='https:'?chats[u.host]:undefined;}catch{return undefined;}};
 
 const mails={sent:'邮件已发送',failed:'邮件发送失败',partial:'部分收件人未收到邮件',limited:'已达每日邮件上限',no_recipient:'没有可用的收件邮箱',pending:'等待发送邮件',sending:'正在发送邮件'};
 
@@ -46,10 +55,10 @@ function editor(rule,mail,known,reload){
      <label class="field">级别<select class="select" name="severity">${options(Object.entries(severities),rule?.severity||'warning')}</select></label>
     </div>
     ${mail?`<label class="check-row"><input type="checkbox" name="email" ${!rule||rule.email?'checked':''}>发邮件给组织的所有者和管理员</label>`:''}
-    <label class="field">通知地址（Webhook，可选）<input class="input mono" type="url" name="url" placeholder="${rule?.webhook_host?'保持不变：'+esc(rule.webhook_host):'https://'}" autocapitalize="none" spellcheck="false">
-    <span class="field__hint">告警开始、持续和结束时，向这个 HTTPS 地址发送 JSON。可以不填。</span></label>
-    <label class="field">签名密钥<input class="input mono" name="secret" maxlength="200" autocapitalize="none" spellcheck="false" placeholder="${rule?.webhook_host?'地址不变时可留空':'填写通知地址时必填'}">
-    <span class="field__hint">接收方用它核对请求确实来自 Cairn。保存后不再显示。</span></label>
+    <label class="field">通知地址（群机器人或 Webhook，可选）<input class="input mono" type="url" name="url" placeholder="${rule?.webhook_host?'保持不变：'+esc(rule.webhook_host):'https://'}" autocapitalize="none" spellcheck="false">
+    <span class="field__hint" id="url-note"></span></label>
+    <label class="field" id="secret-field"><span id="secret-name"></span><input class="input mono" name="secret" maxlength="200" autocapitalize="none" spellcheck="false" >
+    <span class="field__hint" id="secret-note"></span></label>
     ${rule?.webhook_host?'<label class="check-row"><input type="checkbox" name="clear">不再发送通知</label>':''}
     ${alertBox}<div class="modal__foot"><button data-close type="button" class="btn btn--ghost">取消</button><button class="btn btn--primary" type="submit">保存</button></div></form>`});
   const choose=$('[name=metric]',d),limit=$('[name=threshold]',d),when=$('[name=condition]',d),range=$('[name=window]',d);
@@ -66,20 +75,30 @@ function editor(rule,mail,known,reload){
   };
   choose.onchange=describe;describe();
   $('[name=service]',d).onchange=describe;$('[name=query]',d).oninput=describe;
+  const address=$('[name=url]',d);
+  const destination=()=>{
+    const typed=address.value.trim(),chat=typed?chatOf(typed):chats[rule?.webhook_host];
+    $('#url-note',d).textContent=chat?chatNotes[chat]:'可以粘贴 Slack、飞书、钉钉或企业微信群机器人的地址。其他 HTTPS 地址会收到 JSON。告警开始、持续和结束时发送。';
+    $('#secret-field',d).hidden=chat==='Slack'||chat==='企业微信';
+    $('#secret-name',d).textContent=chat?'机器人的签名密钥（可选）':'签名密钥';
+    $('[name=secret]',d).placeholder=!typed&&rule?.webhook_host?'地址不变时可留空':chat?'没有开启签名时留空':'填写通知地址时必填';
+    $('#secret-note',d).textContent=(chat?'':'接收方用它核对请求确实来自 Cairn。')+'保存后不再显示。';
+  };
+  address.oninput=destination;destination();
   when.onchange=()=>{
     // The usual reason for a lower limit is that logs stopped coming.
     if(!rule&&when.value==='below'){choose.value='ingest_events';limit.value=1;range.value=Math.max(15,range.value);}
     describe();
   };
   onForm($('form',d),async data=>{
-    const url=data.url.trim(),secret=data.secret.trim();
+    const url=data.url.trim(),chat=chatOf(url),secret=$('#secret-field',d).hidden?'':data.secret.trim();
     const threshold=Math.round(Number(data.threshold)*(metrics[data.metric]?.[2]||1));
     if(threshold<1)throw new Error('告警数量必须大于 0。');
     if(url&&!data.clear){
       let u;
       try{u=new URL(url);}catch{throw new Error('请填写完整的通知地址。');}
-      if(u.search||u.hash||u.username)throw new Error('通知地址不能带参数、锚点或账号。');
-      if(!secret)throw new Error('请填写签名密钥。');
+      if(!chat&&(u.search||u.hash||u.username))throw new Error('通知地址不能带参数、锚点或账号。');
+      if(!chat&&!secret)throw new Error('请填写签名密钥。');
     }
     if(!url&&secret&&!data.clear)throw new Error('请填写签名密钥对应的通知地址。');
     // Kept only while it still lies below the new limit.
@@ -115,7 +134,7 @@ export async function mount(root){
     $('#rules').innerHTML=rules.length?table(['名称','条件','状态','通知','操作'],rules.map((r,i)=>`<tr data-row="${i}">
       <td><span class="cell-main">${esc(r.name)}</span><span class="badge badge--${tone[r.severity]}">${severities[r.severity]||esc(r.severity)}</span></td>
       <td>${esc(condition(r))}${scope(r)?`<br><span class="cell-sub">${esc(scope(r))}</span>`:''}</td><td>${state(r)}</td>
-      <td>${[mail&&r.email?'邮件':'',r.webhook_host?`<span class="mono bounded">${esc(r.webhook_host)}</span>`:''].filter(Boolean).join('<br>')||'<span class="muted">仅本页显示</span>'}</td>
+      <td>${[mail&&r.email?'邮件':'',r.webhook_host?chats[r.webhook_host]||`<span class="mono bounded">${esc(r.webhook_host)}</span>`:''].filter(Boolean).join('<br>')||'<span class="muted">仅本页显示</span>'}</td>
       <td class="actions">${locked?'':`<button class="btn btn--link" data-edit>编辑</button><button class="btn btn--link" data-toggle>${r.enabled?'停用':'启用'}</button>`}<button class="btn btn--link is-danger" data-remove>删除</button></td></tr>`).join(''))
       :empty('还没有告警规则',locked?'升级到包含告警的套餐后可以创建。':'例如：5 分钟内错误日志达到 10 条时提醒。',add(),'alert');
     $$('[data-add]',root).forEach(b=>b.onclick=()=>editor(null,mail,services,load));
@@ -137,7 +156,7 @@ export async function mount(root){
       return `<tr><td class="mono nowrap">${stamp(e.occurred_at)}</td><td>${esc(quota[metric]||e.rule_name||'')}</td>
       <td>${e.state==='firing'?`<span class="badge badge--danger">${quota[metric]?'提醒':'告警'}</span>`:'<span class="badge badge--success">已恢复</span>'}</td>
       <td class="num">${esc(amount(metric.replace('quota_bytes','ingest_bytes'),e.value))}</td>
-      <td>${[mails[e.mail_status],deliveries[e.delivery_status]].filter(Boolean).join('<br>')||'—'}${e.delivery_status==='failed'&&e.delivery_error?`<br><span class="cell-sub">${esc(e.delivery_error)}</span>`:''}</td></tr>`;
+      <td>${[mails[e.mail_status],deliveries[e.delivery_status]].filter(Boolean).join('<br>')||'—'}${e.delivery_status==='failed'&&e.delivery_error?`<br><span class="cell-sub">${esc(e.delivery_error.replace('the chat refused the message:','群机器人拒收：').replace('unexpected answer from the chat','对方没有返回预期的结果'))}</span>`:''}</td></tr>`;
     }).join('')):'<p class="muted panel__body">还没有告警记录。</p>';
   }
   $('#refresh').onclick=e=>task(e.currentTarget,null,load);

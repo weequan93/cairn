@@ -27,7 +27,36 @@ func (a *application) saveSession(key string, s *session) {
 	s.saved = s.used
 }
 
-const maxSessionsPerAccount = 10
+const (
+	maxSessionsPerAccount = 10
+	maxSessions           = 20000
+)
+
+// makeRoom ends one session when the table is full, so that nobody can lock the
+// others out by signing in many times. The account that holds the most gives up
+// the one it used least; an account signed in once is the last to lose it. The
+// instance's own accounts keep theirs. The caller holds sessionMu.
+func (a *application) makeRoom() bool {
+	held := map[string]int{}
+	for _, s := range a.sessions {
+		held[s.subject]++
+	}
+	var worst string
+	var last *session
+	for key, s := range a.sessions {
+		if localAccount(principal{ID: s.subject, PlatformAdmin: s.platform}) {
+			continue
+		}
+		if last == nil || held[s.subject] > held[last.subject] || held[s.subject] == held[last.subject] && s.used.Before(last.used) {
+			worst, last = key, s
+		}
+	}
+	if last == nil {
+		return false
+	}
+	a.dropSession(worst)
+	return true
+}
 
 // trimSessions keeps an account's newest sessions. The caller holds sessionMu.
 func (a *application) trimSessions(subject string, keep int) {
@@ -59,7 +88,7 @@ func (a *application) loadSessions() error {
 	if _, err := a.catalog.Exec("DELETE FROM console_sessions WHERE used_at<=? OR issued_at<=?", now.Add(-idleLifetime).UnixMilli(), now.Add(-sessionLifetime).UnixMilli()); err != nil {
 		return err
 	}
-	rows, err := a.catalog.Query("SELECT hash,subject,role,tenant_id,csrf,issued_at,used_at FROM console_sessions LIMIT 2048")
+	rows, err := a.catalog.Query("SELECT hash,subject,role,tenant_id,csrf,issued_at,used_at FROM console_sessions ORDER BY used_at DESC LIMIT ?", maxSessions)
 	if err != nil {
 		return err
 	}

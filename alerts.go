@@ -1,12 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -57,6 +54,16 @@ type alertRule struct {
 	CreatedAt time.Time `json:"created_at"`
 	// LastError is why the last check of a scoped rule failed, empty if it worked.
 	LastError string `json:"last_error,omitempty"`
+}
+
+// withoutAddress leaves only the host for answers: whoever knows the rest of a
+// webhook's address can often post to it.
+func (r alertRule) withoutAddress() alertRule {
+	if u, err := url.Parse(r.WebhookURL); err == nil {
+		r.WebhookHost = u.Host
+	}
+	r.WebhookURL = ""
+	return r
 }
 
 func (r alertRule) scoped() bool { return r.Service != "" || r.Query != "" }
@@ -204,7 +211,7 @@ func (a *application) createAlertRule(_ http.ResponseWriter, r *http.Request) (a
 		}
 		return logAction(tx, identity(r.Context()), "alert_rule_create", in.ID, in.Name)
 	})
-	return in, err
+	return in.withoutAddress(), err
 }
 
 func (a *application) alertRules(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -223,10 +230,8 @@ func (a *application) alertRules(_ http.ResponseWriter, r *http.Request) (any, e
 			return nil, err
 		}
 		v.Enabled = enabled != 0
-		// Only the host: the path of a webhook is often a secret itself.
-		if u, err := url.Parse(webhook); err == nil {
-			v.WebhookHost = u.Host
-		}
+		v.WebhookURL = webhook
+		v = v.withoutAddress()
 		v.CreatedAt = time.UnixMilli(created).UTC()
 		out = append(out, v)
 	}
@@ -311,7 +316,7 @@ func (a *application) updateAlertRule(_ http.ResponseWriter, r *http.Request) (a
 		}
 		return logAction(tx, identity(r.Context()), "alert_rule_update", id, updated.Name)
 	})
-	return updated, err
+	return updated.withoutAddress(), err
 }
 
 func (a *application) deleteAlertRule(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -617,9 +622,13 @@ func (a *application) deliverAlertContext(ctx context.Context, eventID, tenant, 
 	if err != nil {
 		return err
 	}
-	sig := hmac.New(sha256.New, []byte(secret))
-	_, _ = sig.Write(body)
-	signature := hex.EncodeToString(sig.Sum(nil))
+	var organisation string
+	_ = a.catalog.QueryRow("SELECT name FROM tenants WHERE id=?", tenant).Scan(&organisation)
+	title, detail := r.message(organisation, state, value, occurred)
+	text := strings.ReplaceAll(title+"\n"+detail, "\r\n", "\n")
+	if a.options.PublicURL != "" {
+		text += "\n" + a.consoleLink("alerts", tenant)
+	}
 	lastErr := ""
 	var priorAttempts int
 	_ = a.catalog.QueryRow("SELECT attempts FROM alert_deliveries WHERE event_id=? AND tenant_id=?", eventID, tenant).Scan(&priorAttempts)
@@ -632,19 +641,23 @@ func (a *application) deliverAlertContext(ctx context.Context, eventID, tenant, 
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		req, reqErr := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+		req, reqErr := webhookRequest(ctx, endpoint, secret, body, text, time.Now())
 		if reqErr == nil {
-			req.Header.Set("Content-Type", "application/json")
-			req.Header.Set("X-Cairn-Signature", "sha256="+signature)
 			resp, callErr := client.Do(req)
 			if callErr == nil {
+				refusal := webhookRefusal(req, resp)
 				resp.Body.Close()
-				if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+				if refusal == nil {
 					_, _ = a.catalog.Exec(`INSERT OR REPLACE INTO alert_deliveries(event_id,tenant_id,attempts,status,last_error,updated_at) VALUES(?,?,?,?,?,?)`, eventID, tenant, attempt, "delivered", "", time.Now().UnixMilli())
 					return nil
 				}
-				lastErr = fmt.Sprintf("webhook status %d", resp.StatusCode)
+				lastErr = refusal.Error()
 			} else {
+				// The address itself can be a secret; the error around it repeats it.
+				var failed *url.Error
+				if errors.As(callErr, &failed) {
+					callErr = failed.Err
+				}
 				lastErr = callErr.Error()
 				if !ownTenant(tenant) {
 					// Connection errors name resolved addresses; tenants see none of that.

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -163,26 +164,54 @@ func (s *store) worker(ctx context.Context) {
 	}
 }
 
+// readyFor is how long one look at the disk and the bucket answers /readyz.
+// Anyone can call it, and each look writes to the disk and asks the bucket.
+const readyFor = 5 * time.Second
+
+type readyCheck struct {
+	sync.Mutex
+	at  time.Time
+	err error
+}
+
 func (a *application) readiness(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-	defer cancel()
-	if err := a.writable(ctx); err != nil {
-		send(w, 503, problem{"NOT_READY", "Local storage is unavailable", "Check the data directory and available disk space."})
-		return
-	}
 	if err := a.assertWriterLease(); err != nil {
 		send(w, 503, problem{"WRITER_LEASE_LOST", "Writer lease is no longer valid", "Stop this writer and allow the current epoch holder to serve traffic."})
 		return
 	}
-	if a.disk.remote != nil {
+	if err := a.checkReady(r.Context()); err != nil {
+		var known *apiError
+		if !errors.As(err, &known) {
+			known = &apiError{503, *internalError}
+		}
+		send(w, 503, known.body)
+		return
+	}
+	send(w, 200, map[string]bool{"ok": true})
+}
+
+// checkReady runs one check at a time; those who waited get its result.
+func (a *application) checkReady(ctx context.Context) error {
+	a.ready.Lock()
+	defer a.ready.Unlock()
+	if time.Since(a.ready.at) < readyFor {
+		return a.ready.err
+	}
+	// A caller who hangs up must not make the instance look broken to others.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
+	a.ready.err = nil
+	if err := a.writable(ctx); err != nil {
+		a.ready.err = failure(503, "NOT_READY", "Local storage is unavailable", "Check the data directory and available disk space.")
+	} else if a.disk.remote != nil {
 		err := a.disk.remote.check(ctx)
 		a.disk.remoteOK.Store(err == nil)
 		if err != nil {
-			send(w, 503, archiveProblem(err))
-			return
+			a.ready.err = &apiError{503, *archiveProblem(err)}
 		}
 	}
-	send(w, 200, map[string]bool{"ok": true})
+	a.ready.at = time.Now()
+	return a.ready.err
 }
 
 func (a *application) metrics(w http.ResponseWriter, r *http.Request) {

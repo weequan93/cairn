@@ -96,6 +96,7 @@ type application struct {
 	exports         exportSlots
 	downloads       sync.Map   // tenants that are downloading search results
 	collectionMu    sync.Mutex // changes payment collection one at a time
+	ready           readyCheck
 }
 
 func newApplication(s *store, o appOptions) *application {
@@ -439,11 +440,11 @@ func (a *application) openSession(w http.ResponseWriter, r *http.Request, sid st
 		}
 		a.trimSessions(p.ID, maxSessionsPerAccount-1)
 	}
-	if len(a.sessions) >= 2048 {
-		return limited()
-	}
 	if previous, err := r.Cookie(sessionCookie); err == nil {
 		a.dropSession(digest(previous.Value))
+	}
+	if len(a.sessions) >= maxSessions && !a.makeRoom() {
+		return limited()
 	}
 	created := &session{subject: p.ID, role: p.Type, tenant: p.TenantID, platform: p.PlatformAdmin, csrf: p.CSRF, issued: now, used: now}
 	a.sessions[digest(sid)] = created

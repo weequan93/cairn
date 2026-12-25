@@ -170,7 +170,7 @@ func (a *application) mailNotice(tenant string, n notice, now time.Time) error {
 	if !linkLike.MatchString(name) {
 		text = "组织「" + name + "」：" + text
 	}
-	text += "\r\n\r\n查看用量和套餐：\r\n" + a.options.PublicURL + "/console/plan.html\r\n\r\n你收到这封邮件是因为你是该组织的所有者。\r\n"
+	text += "\r\n\r\n查看用量和套餐：\r\n" + a.consoleLink("plan", tenant) + "\r\n\r\n你收到这封邮件是因为你是该组织的所有者。\r\n"
 	sent := 0
 	for _, to := range owners {
 		if err = a.options.Mail.send(to, subject, text); err != nil {
