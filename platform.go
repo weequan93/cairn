@@ -156,6 +156,8 @@ type platformStatus struct {
 	// Alert webhooks that gave up in the last day, and closures past due.
 	FailedAlerts int `json:"failed_alert_deliveries"`
 	StuckPurges  int `json:"overdue_purges"`
+	// Paid plans whose subscription Stripe does not know.
+	LostPlans int `json:"missing_subscriptions"`
 	// A proxy that trusted_proxies does not list.
 	UnknownProxy *string `json:"unknown_proxy,omitempty"`
 }
@@ -185,7 +187,8 @@ func (a *application) platformHealth(_ http.ResponseWriter, _ *http.Request) (an
 	// The worker runs every minute, so an hour late means it keeps failing.
 	now := time.Now()
 	err = a.catalog.QueryRow(`SELECT (SELECT count(*) FROM alert_deliveries WHERE status='failed' AND updated_at>?),
- (SELECT count(*) FROM closures WHERE completed_at=0 AND purge_after<?)`, now.Add(-day).UnixMilli(), now.Add(-time.Hour).UnixMilli()).Scan(&out.FailedAlerts, &out.StuckPurges)
+ (SELECT count(*) FROM closures WHERE completed_at=0 AND purge_after<?),
+ (SELECT count(*) FROM subscriptions WHERE missing_since>0)`, now.Add(-day).UnixMilli(), now.Add(-time.Hour).UnixMilli()).Scan(&out.FailedAlerts, &out.StuckPurges, &out.LostPlans)
 	return out, err
 }
 

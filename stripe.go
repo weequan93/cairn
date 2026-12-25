@@ -50,6 +50,10 @@ func (c stripeConfig) planFor(price string) string {
 // errStripeMissing means Stripe does not know the object that was asked for.
 var errStripeMissing = failure(503, "PAYMENT_PROVIDER", "The payment service does not know this item", "Contact the operator.")
 
+// errNoCustomer means that about the customer named in a request: it was
+// deleted, or belongs to another Stripe account or mode.
+var errNoCustomer = failure(409, "BILLING_RESET", "The payment service no longer knows this organisation", "Choose a plan again.")
+
 func (a *application) stripe(method, path string, form url.Values, out any) error {
 	base := a.stripeBase
 	if base == "" {
@@ -75,12 +79,15 @@ func (a *application) stripe(method, path string, form url.Values, out any) erro
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil || resp.StatusCode != http.StatusOK {
 		var refused struct {
-			Error struct{ Type, Code, Message string }
+			Error struct{ Type, Code, Message, Param string }
 		}
 		json.Unmarshal(raw, &refused)
 		slog.Warn("payment service refused a request", "path", path, "status", resp.StatusCode, "code", refused.Error.Code, "message", refused.Error.Message)
 		if err == nil && resp.StatusCode == http.StatusNotFound {
 			return errStripeMissing
+		}
+		if err == nil && refused.Error.Code == "resource_missing" && refused.Error.Param == "customer" {
+			return errNoCustomer
 		}
 		return unavailable
 	}
@@ -189,7 +196,16 @@ func (a *application) checkout(_ http.ResponseWriter, r *http.Request) (any, err
 	if s, _, err = loadSubscription(a.catalog, tenant); err != nil {
 		return nil, err
 	}
-	if paid || s.ID != "" && running(s.Status) {
+	if !paid && s.ID != "" && running(s.Status) {
+		// Ask before refusing: one that Stripe does not know can never be changed there.
+		if err := a.checkSubscription(tenant, s.ID, time.Now()); err != nil && !errors.Is(err, errStripeMissing) {
+			return nil, err
+		}
+		if s, _, err = loadSubscription(a.catalog, tenant); err != nil {
+			return nil, err
+		}
+	}
+	if paid || s.billed() {
 		return nil, failure(409, "ALREADY_SUBSCRIBED", "This organisation already has a subscription", "Change it in the billing portal.")
 	}
 	page := a.options.PublicURL + "/console/plan.html"
@@ -198,15 +214,24 @@ func (a *application) checkout(_ http.ResponseWriter, r *http.Request) (any, err
 		"success_url": {page + "?checkout=done"}, "cancel_url": {page},
 		"client_reference_id": {tenant}, "subscription_data[metadata][tenant]": {tenant},
 	}
-	if s.Customer != "" {
-		form.Set("customer", s.Customer)
-	} else if email, err := a.accountEmail(identity(r.Context()).ID); err != nil {
+	email, err := a.accountEmail(identity(r.Context()).ID)
+	if err != nil {
 		return nil, err
-	} else if email != "" {
-		form.Set("customer_email", email)
 	}
 	var out struct{ ID, URL string }
-	if err := a.stripe(http.MethodPost, "/v1/checkout/sessions", form, &out); err != nil {
+	err = errNoCustomer
+	if s.Customer != "" {
+		form.Set("customer", s.Customer)
+		err = a.stripe(http.MethodPost, "/v1/checkout/sessions", form, &out)
+		form.Del("customer")
+	}
+	if errors.Is(err, errNoCustomer) {
+		if email != "" {
+			form.Set("customer_email", email)
+		}
+		err = a.stripe(http.MethodPost, "/v1/checkout/sessions", form, &out)
+	}
+	if err != nil {
 		return nil, err
 	}
 	// Recorded before the page is handed out, so it can always be ended.
@@ -218,7 +243,7 @@ func (a *application) checkout(_ http.ResponseWriter, r *http.Request) (any, err
 }
 
 func (a *application) billingPortal(_ http.ResponseWriter, r *http.Request) (any, error) {
-	_, s, err := a.payer(r)
+	tenant, s, err := a.payer(r)
 	if err != nil {
 		return nil, err
 	}
@@ -227,7 +252,18 @@ func (a *application) billingPortal(_ http.ResponseWriter, r *http.Request) (any
 	}
 	var out redirect
 	form := url.Values{"customer": {s.Customer}, "return_url": {a.options.PublicURL + "/console/plan.html"}}
-	return &out, a.stripe(http.MethodPost, "/v1/billing_portal/sessions", form, &out)
+	err = a.stripe(http.MethodPost, "/v1/billing_portal/sessions", form, &out)
+	if errors.Is(err, errNoCustomer) {
+		// Without a subscription to look after, the customer is simply forgotten.
+		if s.ID != "" && running(s.Status) {
+			if check := a.checkSubscription(tenant, s.ID, time.Now()); check != nil && !errors.Is(check, errStripeMissing) {
+				return nil, check
+			}
+		} else if _, clear := a.catalog.Exec("UPDATE subscriptions SET stripe_customer_id='' WHERE tenant_id=? AND stripe_customer_id=?", tenant, s.Customer); clear != nil {
+			return nil, clear
+		}
+	}
+	return &out, err
 }
 
 // verifyStripe checks the Stripe-Signature header: t=<seconds>,v1=<hex HMAC of
@@ -365,28 +401,22 @@ func (a *application) syncSubscription(id string) (string, error) {
 			return nil
 		}
 		// A late event about a replaced subscription must not undo the current one.
-		if old.ID != "" && old.ID != remote.ID && running(old.Status) {
+		if old.ID != "" && old.ID != remote.ID && old.billed() {
 			if running(remote.Status) {
 				slog.Error("organisation has two running subscriptions; cancel one in Stripe", "tenant", tenant, "kept", old.ID, "other", remote.ID)
 			}
 			return nil
 		}
 		next := subscription{Plan: bought, Status: remote.Status, Customer: remote.Customer, ID: remote.ID,
-			PeriodEnd: item.PeriodEnd * 1000, Cancelling: remote.CancelAtPeriodEnd || remote.CancelAt > 0,
-			KeepDays: old.KeepDays, KeepUntil: old.KeepUntil}
+			PeriodEnd: item.PeriodEnd * 1000, Cancelling: remote.CancelAtPeriodEnd || remote.CancelAt > 0}
 		if next.Status == "past_due" || next.Status == "unpaid" {
 			next.PastDueSince = old.PastDueSince
 			if next.PastDueSince == 0 {
 				next.PastDueSince = now.UnixMilli()
 			}
 		}
-		if after := next.effective(now).RetentionDays; after != old.effective(now).RetentionDays {
-			next.KeepDays, next.KeepUntil = 0, 0
-			if before := old.retentionDays(now); after < before {
-				next.KeepDays, next.KeepUntil = before, now.Add(retentionGrace).UnixMilli()
-			}
-		}
-		if _, err := tx.Exec(`UPDATE subscriptions SET plan=?,status=?,stripe_customer_id=?,stripe_subscription_id=?,period_end=?,past_due_since=?,cancelling=?,keep_days=?,keep_until=?,updated_at=? WHERE tenant_id=?`,
+		old.keepAfter(&next, now)
+		if _, err := tx.Exec(`UPDATE subscriptions SET plan=?,status=?,stripe_customer_id=?,stripe_subscription_id=?,period_end=?,past_due_since=?,cancelling=?,keep_days=?,keep_until=?,missing_since=0,updated_at=? WHERE tenant_id=?`,
 			next.Plan, next.Status, next.Customer, next.ID, next.PeriodEnd, next.PastDueSince, next.Cancelling, next.KeepDays, next.KeepUntil, now.UnixMilli(), tenant); err != nil {
 			return err
 		}

@@ -174,8 +174,10 @@ func (a *application) keyBy(field, value string, tenant ...string) (apiKey, erro
 // something, on storage that all organisations share.
 const (
 	maxParsers = 100
-	maxSources = 200
-	maxKeys    = 500
+	// The oldest versions of a rule go, except the one in use.
+	maxParserVersions = 50
+	maxSources        = 200
+	maxKeys           = 500
 )
 
 // roomFor refuses one more item than an organisation may have. The operator's

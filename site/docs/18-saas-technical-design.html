@@ -66,12 +66,13 @@ org_close                             ✓</pre></div>
 <p>一个组织同时只有一个可付款的页面,编号存在 <code>subscriptions.checkout_id</code>。新建付款页或注销组织前先处理上一个:未付款则让它过期,已付款则立即同步订阅,不等回调。Stripe 拒绝过期时不建新页面。</p>
 <p>价格 ID 在配置文件 <code>stripe.prices</code> 中。降级前由门户自身确认;生效后的留存宽限和欠费由 Cairn 提醒。</p>
 <p>对账(<code>reconcile.go</code>):回调可能丢失,后台按 <code>checked_at</code> 和 <code>checkout_at</code> 主动查询 Stripe,有效订阅每 24 小时、周期已结束的每小时、未完成的付款页两天内每 10 分钟。每轮最多 50 个,遇到故障停止本轮,出错的那个 10 分钟后重试。</p>
+<p>Stripe 不认识的订阅(例如换了账号或模式)记入 <code>subscriptions.missing_since</code>,每小时复查,重新找到即清除。期间套餐不变,所有者可以立即重新购买;连续 7 天找不到则改为免费套餐,日志再按 7 天留存宽限处理。平台运营页显示数量,因为多半是密钥配错。Stripe 不认识的客户编号在购买时自动弃用。</p>
 <h3 id="提醒与暂停">提醒与暂停</h3>
-<ul><li>提醒(<code>notices.go</code>):<code>notices(tenant_id, kind, period, created_at, mailed_at)</code> 记录每种提醒,<code>period</code> 为月份加额度、扣款失败时间或留存宽限的截止时间(<code>retention_shorter</code>),因此同一原因每位所有者只收一封邮件(<code>told</code> 记录已收到的人)。写入密钥到期前 7 天的提醒以密钥 ID 为 <code>period</code>。写入被拒时直接记录"已用完",因为超限的整批不计入用量,单看合计判断不出。</li><li>暂停(<code>suspension.go</code>):<code>subscriptions.uncollected_id</code> 记录已停止收款的订阅,与组织状态不一致时每分钟对账一次,Stripe 故障不妨碍暂停。</li></ul>
+<ul><li>提醒(<code>notices.go</code>):<code>notices(tenant_id, kind, period, created_at, mailed_at)</code> 记录每种提醒,<code>period</code> 为月份加额度、扣款失败时间或留存宽限的截止时间(<code>retention_shorter</code>),因此同一原因每位所有者只收一封邮件(<code>told</code> 记录已收到的人)。写入密钥到期前 7 天的提醒(<code>key_expiring</code>)和旧密钥停用提醒(<code>key_retiring</code>)以密钥 ID 为 <code>period</code>。发送失败按 <code>attempts</code>、<code>mail_at</code> 逐次拉长间隔,最多 6 次。写入被拒时直接记录"已用完",因为超限的整批不计入用量,单看合计判断不出。</li><li>暂停(<code>suspension.go</code>):<code>subscriptions.uncollected_id</code> 记录已停止收款的订阅,与组织状态不一致时每分钟对账一次,Stripe 故障不妨碍暂停。</li></ul>
 <p>密钥通过 <code>CAIRN_STRIPE_SECRET_KEY</code>、<code>CAIRN_STRIPE_WEBHOOK_SECRET</code>(或 <code>_FILE</code>)提供,不写入配置文件和日志。先全部在测试模式开发。</p>
 <p>现有的按单价计费页面(<code>billing.go</code>)保留给运营方做成本核算,不向客户显示。</p>
 <h2 id="组织注销">组织注销</h2>
-<p>已实现(<code>closure.go</code>,测试 <code>closure_test.go</code>):组织状态 <code>active → closing → closed</code>,记录在 <code>closures</code> 表。注销立即停用并撤销邀请,订阅设为到期不续(撤销时恢复续费,但注销前用户已自行取消的订阅保持取消);7 天后立即取消订阅、让文件退役、由现有回收流程删除本地文件和归档对象,全部删完后从审计文件中移除该组织的行(<code>removeAudit</code>),再清目录记录并写完成记录。注销后由 <code>closure_mail.go</code> 给每位所有者发一封邮件,<code>closures.told</code> 记录已收到的人,失败的每 10 分钟重试,直到开始删除。任一步失败下一分钟重试;开始删除后不能撤销。</p>
+<p>已实现(<code>closure.go</code>,测试 <code>closure_test.go</code>):组织状态 <code>active → closing → closed</code>,记录在 <code>closures</code> 表。注销立即停用并撤销邀请,订阅设为到期不续(撤销时恢复续费,但注销前用户已自行取消的订阅保持取消);7 天后立即取消订阅、让文件退役、由现有回收流程删除本地文件和归档对象,全部删完后从审计文件中移除该组织的行(<code>removeAudit</code>),再清目录记录并写完成记录。注销后由 <code>closure_mail.go</code> 给每位所有者发一封邮件,<code>closures.told</code> 记录已收到的人,失败的重试间隔从 10 分钟逐次加倍、最长一天,直到开始删除。任一步失败下一分钟重试;开始删除后不能撤销。</p>
 <p>缺口:备份和对象旧版本靠部署配置在 30 天内过期;注销前已打开的 Stripe 付款页若之后付款,会扣一次款,订阅在清除时取消;完成记录只在控制台显示,不发邮件。</p>
 <p>个人退出组织与账号注销在 <code>account.go</code>(测试 <code>account_test.go</code>)。缺口:身份服务中的用户需运营方手工删除。</p>
 <h2 id="阶段-4-aws-部署">阶段 4:AWS 部署</h2>

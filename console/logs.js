@@ -1,7 +1,7 @@
 import { $, $$, api, can, esc, ico, num, stamp, bytes, pageHead, empty, busy, dialog, options, localTime, pager, showError,
-  alertBox, codeBlock, bindCopy, saveFile, onForm, toast } from './ui.js';
+  alertBox, codeBlock, bindCopy, copyText, saveFile, onForm, toast, task, session } from './ui.js';
 import { levels, logButton, details } from './log-detail.js';
-import { ranges, natural, savedViews } from './views.js';
+import { ranges, natural, savedViews, searchAddress, readAddress } from './views.js';
 
 function histogram(target,bars,zoom){
   if(!bars?.length)return;
@@ -166,6 +166,7 @@ export async function mount(root) {
   root.innerHTML=pageHead('日志','搜索消息和属性，打开任意一条日志查看详情。',`
     <button id="live" class="btn btn--secondary" type="button" aria-pressed="false">自动刷新</button>
     <button id="save" class="btn btn--secondary">${ico('check')}保存视图</button>
+    <button id="share" class="btn btn--secondary" type="button">${ico('copy')}复制链接</button>
     <button id="ask" class="btn btn--secondary">${ico('sparkle')}用自然语言提问</button>`)+
    `<section class="panel log-panel">
     <form id="query" class="log-toolbar" role="search" autocomplete="off">
@@ -222,7 +223,7 @@ export async function mount(root) {
     try{
       // A refresh repeats the last search, not what is being typed.
       if(quiet)current=request(shown);
-      else if(!reuse){shown=readState();current=request(shown);views.mark(shown);}
+      else if(!reuse){shown=readState();current=request(shown);views.mark(shown);history.replaceState(null,'',location.pathname+searchAddress(shown));}
       if(shown.range==='custom'&&liveTimer)stopLive();
       if(!quiet)result.innerHTML=busy();
       result.setAttribute('aria-busy','true');
@@ -288,6 +289,20 @@ export async function mount(root) {
   $('#clear').onclick=()=>apply({range:'24h'});
   $('#ask').onclick=()=>natural(services,apply);
   views=savedViews(readState,apply);
+  $('#share').onclick=e=>task(e.currentTarget,alert,async()=>{
+    const state=readState(),address=searchAddress(state);
+    if(!address&&JSON.stringify(state).includes('cairn_'))throw new Error('请先移除查询中的密钥。');
+    // The organisation is named for people who are in several.
+    await copyText(location.origin+location.pathname+(session.email?'?org='+encodeURIComponent(session.tenant_id):'')+address,$('#share'));
+  });
+  // Someone pasted another link into this page.
+  const follow=()=>{
+    if(!result.isConnected)return window.removeEventListener('hashchange',follow);
+    apply(readAddress(location.hash)||{range:'24h'});
+  };
+  window.addEventListener('hashchange',follow);
+  const kept=readAddress(location.hash);
+  if(kept){await apply(kept);return;}
   const params=new URLSearchParams(location.search),filters=[];
   if(params.get('source'))filters.push({field:'attributes.cairn.source_id',op:'=',value:params.get('source')});
   if(params.get('parser'))filters.push({field:'attributes.cairn.parser_id',op:'=',value:params.get('parser')});

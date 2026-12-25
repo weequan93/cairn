@@ -26,7 +26,7 @@ type notice struct {
 	// Days are all that is kept from Until on.
 	Days  int        `json:"days,omitempty"`
 	Until *time.Time `json:"until,omitempty"`
-	// KeyID and Name are the write key that expires at Until.
+	// KeyID and Name are the write key that stops working at Until.
 	KeyID  string `json:"key_id,omitempty"`
 	Name   string `json:"name,omitempty"`
 	period string
@@ -37,25 +37,42 @@ const (
 	// A notice that could not be mailed for this long is out of date.
 	noticeMailWindow = 24 * time.Hour
 	keyNoticeAhead   = 7 * day
+	keyRetireAhead   = 3 * day
 	maxKeyNotices    = 5
+	// An address that refuses mail must not be tried all day: that harms the
+	// standing of the sender. The wait triples each time: 5 minutes to 7 hours.
+	noticeMailAttempts = 6
+	noticeMailRetry    = 5 * time.Minute
 )
+
+// mailWait is how long to wait after the given number of failed attempts.
+func mailWait(first time.Duration, factor int, attempts int, most time.Duration) time.Duration {
+	for ; attempts > 1 && first < most; attempts-- {
+		first *= time.Duration(factor)
+	}
+	return min(first, most)
+}
 
 // expiringKeys are the write keys in use that stop working soon. A key made for
 // less than a week is meant to be short; one that replaced another keeps the
-// expiry of that one, so its own age says nothing.
+// expiry of that one, so its own age says nothing. A key that was replaced counts
+// once it is still used in the second half of its grace period, or its last days.
 func (s *store) expiringKeys(tenant string, now time.Time) ([]notice, error) {
-	rows, err := s.catalog.Query(`SELECT id,name,expires_at FROM api_keys WHERE tenant_id=?1 AND type='write' AND revoked_at=0 AND grace_until=0
- AND expires_at>?2 AND expires_at<=?3 AND last_used_at>=?4 AND (created_at<=?4 OR rotated_from<>'') ORDER BY expires_at,id LIMIT ?5`,
-		tenant, now.UnixMilli(), now.Add(keyNoticeAhead).UnixMilli(), now.Add(-keyNoticeAhead).UnixMilli(), maxKeyNotices)
+	rows, err := s.catalog.Query(`SELECT 'key_expiring',id,name,expires_at at FROM api_keys WHERE tenant_id=?1 AND type='write' AND revoked_at=0 AND grace_until=0
+ AND expires_at>?2 AND expires_at<=?3 AND last_used_at>=?4 AND (created_at<=?4 OR rotated_from<>'')
+ UNION ALL SELECT 'key_retiring',k.id,k.name,k.grace_until FROM api_keys k JOIN api_keys n ON n.tenant_id=k.tenant_id AND n.rotated_from=k.id
+ WHERE k.tenant_id=?1 AND k.type='write' AND k.revoked_at=0 AND k.grace_until>?2
+ AND k.last_used_at>=k.grace_until-min((k.grace_until-n.created_at)/2,?6) ORDER BY at,id LIMIT ?5`,
+		tenant, now.UnixMilli(), now.Add(keyNoticeAhead).UnixMilli(), now.Add(-keyNoticeAhead).UnixMilli(), maxKeyNotices, keyRetireAhead.Milliseconds())
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []notice
 	for rows.Next() {
-		n := notice{Kind: "key_expiring"}
+		var n notice
 		var expires int64
-		if err := rows.Scan(&n.KeyID, &n.Name, &expires); err != nil {
+		if err := rows.Scan(&n.Kind, &n.KeyID, &n.Name, &expires); err != nil {
 			return nil, err
 		}
 		n.Until, n.period = timestamp(expires), n.KeyID
@@ -158,7 +175,7 @@ func (a *application) currentNotices(_ http.ResponseWriter, r *http.Request) (an
 }
 
 // mailNotices finds what is new and mails it. It is safe to run again: a notice
-// is mailed until every owner has it, once each.
+// is mailed until every owner has it, once each, or the attempts are used up.
 func (a *application) mailNotices(ctx context.Context, now time.Time) error {
 	if !a.options.Mail.enabled() {
 		return nil
@@ -197,13 +214,14 @@ func (a *application) mailNotice(tenant string, n notice, now time.Time) error {
 	if err := a.recordNotice(tenant, n.Kind, n.period, now); err != nil {
 		return err
 	}
-	var created, mailed int64
+	var created, mailed, next int64
+	var attempts int
 	var name, reached string
-	if err := a.catalog.QueryRow(`SELECT n.created_at,n.mailed_at,n.told,t.name FROM notices n JOIN tenants t ON t.id=n.tenant_id
- WHERE n.tenant_id=? AND n.kind=? AND n.period=?`, tenant, n.Kind, n.period).Scan(&created, &mailed, &reached, &name); err != nil {
+	if err := a.catalog.QueryRow(`SELECT n.created_at,n.mailed_at,n.mail_at,n.attempts,n.told,t.name FROM notices n JOIN tenants t ON t.id=n.tenant_id
+ WHERE n.tenant_id=? AND n.kind=? AND n.period=?`, tenant, n.Kind, n.period).Scan(&created, &mailed, &next, &attempts, &reached, &name); err != nil {
 		return err
 	}
-	if mailed != 0 || now.Sub(time.UnixMilli(created)) > noticeMailWindow {
+	if mailed != 0 || attempts >= noticeMailAttempts || now.UnixMilli() < next || now.Sub(time.UnixMilli(created)) > noticeMailWindow {
 		return nil
 	}
 	var told []string
@@ -219,7 +237,7 @@ func (a *application) mailNotice(tenant string, n notice, now time.Time) error {
 		text = "组织「" + name + "」：" + text
 	}
 	about, page := "查看用量和套餐：", "plan"
-	if n.Kind == "key_expiring" {
+	if n.KeyID != "" {
 		about, page = "查看密钥：", "keys"
 	}
 	text += "\r\n\r\n" + about + "\r\n" + a.consoleLink(page, tenant) + "\r\n\r\n你收到这封邮件是因为你是该组织的所有者。\r\n"
@@ -239,8 +257,13 @@ func (a *application) mailNotice(tenant string, n notice, now time.Time) error {
 			return err
 		}
 	}
-	if left > 0 || len(told) == 0 {
-		return nil // tried again until the window ends
+	if left > 0 {
+		_, err = a.catalog.Exec("UPDATE notices SET attempts=attempts+1,mail_at=? WHERE tenant_id=? AND kind=? AND period=?",
+			now.Add(mailWait(noticeMailRetry, 3, attempts+1, noticeMailWindow)).UnixMilli(), tenant, n.Kind, n.period)
+		return err
+	}
+	if len(told) == 0 {
+		return nil // nobody to tell yet
 	}
 	_, err = a.catalog.Exec("UPDATE notices SET mailed_at=? WHERE tenant_id=? AND kind=? AND period=?", now.UnixMilli(), tenant, n.Kind, n.period)
 	return err
@@ -263,6 +286,12 @@ func (n notice) message(now time.Time) (subject, text string) {
 			what = "写入密钥「" + n.Name + "」"
 		}
 		return "Cairn 写入密钥即将到期", what + "将在 " + n.Until.UTC().Format("2006-01-02 15:04") + "（UTC）到期，之后用它发送的日志会被拒绝。请在此之前创建新的写入密钥，并更换到采集端。轮换不会延长到期时间。"
+	case "key_retiring":
+		what := "一个已轮换的旧写入密钥"
+		if !linkLike.MatchString(n.Name) {
+			what = "已轮换的旧写入密钥「" + n.Name + "」"
+		}
+		return "Cairn 旧写入密钥即将停用", what + "仍在使用，将在 " + n.Until.UTC().Format("2006-01-02 15:04") + "（UTC）停用，之后用它发送的日志会被拒绝。请在此之前把采集端换成轮换时得到的新密钥。"
 	case "bytes_full", "events_full":
 		return "Cairn 本月写入额度已用完", "本月写入额度已用完，新日志会被拒绝，已有数据仍可查询。额度在 " + next + "（UTC）恢复，也可以升级套餐。"
 	case "queries_full":

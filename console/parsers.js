@@ -80,7 +80,7 @@ async function backtest(item,reload) {
 
 async function versions(item,reload){
   const {parser,versions}=await api('parsers/'+item.id);
-  const d=dialog({title:'版本历史',desc:parser.name+' · 只能回退到通过回测的旧版本。',wide:true,
+  const d=dialog({title:'版本历史',desc:parser.name+' · 只能回退到通过回测的旧版本。保留最近 50 个版本和使用中的版本。',wide:true,
     foot:'<button data-reparse class="btn btn--secondary">重新解析历史日志</button>',body:versions.map(v=>`
     <section class="flow compact"><div class="list-line"><strong>v${v.version} · ${formatName(v.rule.kind)} ${v.version===parser.active_version?' · 使用中':''}</strong>
     ${v.can_activate&&v.version<parser.active_version?`<button data-version="${v.version}" class="btn btn--secondary btn--sm">回退到此版本</button>`:''}</div>

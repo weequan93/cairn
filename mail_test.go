@@ -18,6 +18,7 @@ type fakeMailServer struct {
 	messages   []string
 	reject     bool
 	rejectOnly string // part of an address
+	refused    int
 }
 
 func newFakeMailServer(t *testing.T) *fakeMailServer {
@@ -54,6 +55,9 @@ func (s *fakeMailServer) serve(conn net.Conn) {
 		case "RCPT":
 			s.mu.Lock()
 			reject := s.reject || s.rejectOnly != "" && strings.Contains(line, s.rejectOnly)
+			if reject {
+				s.refused++
+			}
 			s.mu.Unlock()
 			if reject {
 				say("554 not verified")

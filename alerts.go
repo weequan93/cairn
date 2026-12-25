@@ -687,8 +687,12 @@ func (a *application) postWebhook(ctx context.Context, tenant, endpoint, secret 
 	return webhookRefusal(req, resp)
 }
 
-// testAlertRule sends a message marked as a test to the address of a rule, so
-// that a wrong one is found before an alert needs it. It is no alert event.
+// alertTestMails is how many test messages an organisation may mail in a day.
+const alertTestMails = 30
+
+// testAlertRule sends a message marked as a test to the address of a rule and,
+// if it notifies by mail, to the person who asks: that shows that mail works
+// without bothering the others. It makes no alert.
 func (a *application) testAlertRule(_ http.ResponseWriter, r *http.Request) (any, error) {
 	p, id := identity(r.Context()), r.PathValue("id")
 	tenant := tenantOrDefault(p.TenantID)
@@ -696,25 +700,66 @@ func (a *application) testAlertRule(_ http.ResponseWriter, r *http.Request) (any
 		return nil, err
 	}
 	var name, metric, endpoint, secret string
-	if err := a.catalog.QueryRow("SELECT name,metric,webhook_url,webhook_secret FROM alert_rules WHERE id=? AND tenant_id=?", id, tenant).Scan(&name, &metric, &endpoint, &secret); err != nil {
+	var byMail bool
+	if err := a.catalog.QueryRow("SELECT name,metric,webhook_url,webhook_secret,email FROM alert_rules WHERE id=? AND tenant_id=?", id, tenant).Scan(&name, &metric, &endpoint, &secret, &byMail); err != nil {
 		return nil, err
 	}
-	if endpoint == "" {
+	byMail = byMail && a.options.Mail.enabled()
+	if endpoint == "" && !byMail {
 		return nil, invalid("This rule has no notification address")
+	}
+	to := ""
+	if byMail {
+		var err error
+		if to, err = a.accountEmail(p.ID); err != nil {
+			return nil, err
+		}
+		if to == "" && endpoint == "" {
+			return nil, failure(409, "NO_EMAIL", "Your account has no email address to send a test to", "Sign in with an account that has one.")
+		}
 	}
 	if err := a.limiters.check("alert-test:"+tenant, 6); err != nil {
 		return nil, err
 	}
-	body, err := json.Marshal(map[string]any{"test": true, "state": "test", "rule_name": name, "metric": metric, "event_id": newID("alert_test"), "tenant_id": tenant, "rule_id": id, "occurred_at": time.Now().UTC()})
-	if err != nil {
-		return nil, err
+	if to != "" {
+		var sent int
+		if err := a.catalog.QueryRow("SELECT count(*) FROM audit_log WHERE tenant_id=? AND action='alert_rule_test' AND ts>?", tenant, time.Now().Add(-day).UnixMilli()).Scan(&sent); err != nil {
+			return nil, err
+		}
+		if sent >= alertTestMails {
+			return nil, failure(429, "ALERT_TEST_LIMIT", "Too many test messages today", "Retry tomorrow.")
+		}
 	}
-	sent := a.postWebhook(r.Context(), tenant, endpoint, secret, body, "Cairn 测试消息\n告警规则「"+name+"」的通知会发到这里。现在没有发生告警。")
-	out, detail := map[string]any{"delivered": sent == nil}, "Delivered"
-	if sent != nil {
-		out["error"], detail = sent.Error(), "Not delivered: "+sent.Error()
+	text := "告警规则「" + name + "」的通知会发到这里。现在没有发生告警。"
+	out, detail := map[string]any{"delivered": true}, []string{}
+	if endpoint != "" {
+		body, err := json.Marshal(map[string]any{"test": true, "state": "test", "rule_name": name, "metric": metric, "event_id": newID("alert_test"), "tenant_id": tenant, "rule_id": id, "occurred_at": time.Now().UTC()})
+		if err != nil {
+			return nil, err
+		}
+		if err := a.postWebhook(r.Context(), tenant, endpoint, secret, body, "Cairn 测试消息\n"+text); err != nil {
+			out["delivered"], out["error"] = false, err.Error()
+			detail = append(detail, "Not delivered: "+err.Error())
+		} else {
+			detail = append(detail, "Delivered")
+		}
 	}
-	return out, logAction(a.catalog, p, "alert_rule_test", id, detail)
+	if to != "" {
+		out["mailed_to"] = to
+		if linkLike.MatchString(name) {
+			text = "告警规则的通知会发到所有者和管理员的邮箱。现在没有发生告警。"
+		} else {
+			text = "告警规则「" + name + "」的通知会发到所有者和管理员的邮箱。现在没有发生告警。"
+		}
+		if err := a.options.Mail.send(to, "Cairn 测试消息", text+"\r\n\r\n查看告警：\r\n"+a.consoleLink("alerts", tenant)+"\r\n\r\n你收到这封邮件是因为你在控制台点了「测试通知」。\r\n"); err != nil {
+			slog.Warn("test mail not sent", "tenant", tenant, "error", err)
+			out["delivered"], out["mail_failed"] = false, true
+			detail = append(detail, "Mail failed")
+		} else {
+			detail = append(detail, "Mailed")
+		}
+	}
+	return out, logAction(a.catalog, p, "alert_rule_test", id, strings.Join(detail, ", "))
 }
 
 func (a *application) alertEvents(_ http.ResponseWriter, r *http.Request) (any, error) {

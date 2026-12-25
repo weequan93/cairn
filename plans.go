@@ -52,6 +52,8 @@ type subscription struct {
 	Cancelling                 bool
 	KeepDays                   int // the longer retention still honoured
 	KeepUntil                  int64
+	// MissingSince is when Stripe first did not know this subscription.
+	MissingSince int64
 }
 
 type rowQuerier interface {
@@ -60,12 +62,28 @@ type rowQuerier interface {
 
 func loadSubscription(q rowQuerier, tenant string) (subscription, bool, error) {
 	var s subscription
-	err := q.QueryRow(`SELECT plan,status,stripe_customer_id,stripe_subscription_id,period_end,past_due_since,cancelling,keep_days,keep_until FROM subscriptions WHERE tenant_id=?`, tenant).
-		Scan(&s.Plan, &s.Status, &s.Customer, &s.ID, &s.PeriodEnd, &s.PastDueSince, &s.Cancelling, &s.KeepDays, &s.KeepUntil)
+	err := q.QueryRow(`SELECT plan,status,stripe_customer_id,stripe_subscription_id,period_end,past_due_since,cancelling,keep_days,keep_until,missing_since FROM subscriptions WHERE tenant_id=?`, tenant).
+		Scan(&s.Plan, &s.Status, &s.Customer, &s.ID, &s.PeriodEnd, &s.PastDueSince, &s.Cancelling, &s.KeepDays, &s.KeepUntil, &s.MissingSince)
 	if errors.Is(err, sql.ErrNoRows) {
 		return s, false, nil
 	}
 	return s, err == nil, err
+}
+
+// billed reports whether this subscription is the one being paid for.
+func (s subscription) billed() bool {
+	return s.ID != "" && running(s.Status) && s.MissingSince == 0
+}
+
+// keepAfter gives next the grace period when it keeps logs for less long.
+func (s subscription) keepAfter(next *subscription, now time.Time) {
+	next.KeepDays, next.KeepUntil = s.KeepDays, s.KeepUntil
+	if after := next.effective(now).RetentionDays; after != s.effective(now).RetentionDays {
+		next.KeepDays, next.KeepUntil = 0, 0
+		if before := s.retentionDays(now); after < before {
+			next.KeepDays, next.KeepUntil = before, now.Add(retentionGrace).UnixMilli()
+		}
+	}
 }
 
 func (s subscription) overdue(now time.Time) time.Duration {
@@ -170,6 +188,9 @@ func (a *application) planInfo(_ http.ResponseWriter, r *http.Request) (any, err
 	out["billed"] = s.Customer != ""
 	out["cancelling"] = s.Cancelling
 	out["period_end"] = timestamp(s.PeriodEnd)
+	if s.MissingSince > 0 {
+		out["missing_until"] = time.UnixMilli(s.MissingSince).Add(missingGrace).UTC()
+	}
 	out["past_due_since"] = timestamp(s.PastDueSince)
 	out["writes_paused"] = s.writesPaused(now)
 	out["retention_days"] = s.retentionDays(now)

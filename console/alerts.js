@@ -137,7 +137,7 @@ export async function mount(root){
       <td><span class="cell-main">${esc(r.name)}</span><span class="badge badge--${tone[r.severity]}">${severities[r.severity]||esc(r.severity)}</span></td>
       <td>${esc(condition(r))}${scope(r)?`<br><span class="cell-sub">${esc(scope(r))}</span>`:''}</td><td>${state(r)}</td>
       <td>${[mail&&r.email?'邮件':'',r.webhook_host?chats[r.webhook_host]||`<span class="mono bounded">${esc(r.webhook_host)}</span>`:''].filter(Boolean).join('<br>')||'<span class="muted">仅本页显示</span>'}</td>
-      <td class="actions">${locked?'':`<button class="btn btn--link" data-edit>编辑</button><button class="btn btn--link" data-toggle>${r.enabled?'停用':'启用'}</button>${r.webhook_host?'<button class="btn btn--link" data-test>测试通知</button>':''}`}<button class="btn btn--link is-danger" data-remove>删除</button></td></tr>`).join(''))
+      <td class="actions">${locked?'':`<button class="btn btn--link" data-edit>编辑</button><button class="btn btn--link" data-toggle>${r.enabled?'停用':'启用'}</button>${r.webhook_host||mail&&r.email?'<button class="btn btn--link" data-test>测试通知</button>':''}`}<button class="btn btn--link is-danger" data-remove>删除</button></td></tr>`).join(''))
       :empty('还没有告警规则',locked?'升级到包含告警的套餐后可以创建。':'例如：5 分钟内错误日志达到 10 条时提醒。',add(),'alert');
     $$('[data-add]',root).forEach(b=>b.onclick=()=>editor(null,mail,services,load));
     $$('[data-row]',$('#rules')).forEach(tr=>{
@@ -150,8 +150,9 @@ export async function mount(root){
       });
       if($('[data-test]',tr))$('[data-test]',tr).onclick=e=>task(e.currentTarget,null,async()=>{
         const out=await api('alerts/'+r.id+'/test','POST',{});
-        if(!out.delivered)throw new Error('测试消息没有送达：'+deliveryError(out.error));
-        toast('测试消息已发出','success','请到群里或接收端确认收到。');
+        const failed=[out.error?'群或 Webhook：'+deliveryError(out.error):'',out.mail_failed?'邮件没有发出，请联系运营方检查邮件服务':''].filter(Boolean);
+        if(failed.length)throw new Error('测试消息没有全部送达。'+failed.join('；')+'。');
+        toast('测试消息已发出','success',[r.webhook_host?'请到群里或接收端确认收到。':'',out.mailed_to?`测试邮件只发给你：${out.mailed_to}。`:''].filter(Boolean).join(''));
       });
       $('[data-remove]',tr).onclick=e=>task(e.currentTarget,null,async()=>{
         if(!await confirmAction('删除告警规则？',`「${r.name}」将不再检查，它的告警记录也会删除。只想暂停请用「停用」。`,'删除规则'))return;

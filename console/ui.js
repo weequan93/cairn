@@ -53,7 +53,7 @@ const plainObjects=['session','csv','retention','files','wal','usage'];
 export const objectName=row=>row.object_name||(plainObjects.includes(row.object)?'—':row.object);
 const details={'Signed in':'已登录','Signed out':'已退出','OIDC sign-in':'通过单点登录','Data removed':'数据已删除',
   'Remove this user from the identity provider':'请在身份服务中删除这个用户',suspended:'已暂停',active:'已恢复','quota updated':'额度已更新',
-  Revoked:'已吊销','Source removed':'数据源已删除','Account deleted':'账号已注销','Hidden from new queries':'新的查询不再显示'};
+  Revoked:'已吊销','Source removed':'数据源已删除','Account deleted':'账号已注销','Hidden from new queries':'新的查询不再显示','Not known to Stripe':'支付服务中找不到订阅，已改为免费套餐'};
 export const detailText=text=>details[text]||text;
 export const roleName = role => ({owner:'所有者',admin:'管理员',operator:'操作员'})[role] || '只读用户';
 export const pageHead = (title, desc, actions = '') => `<div class="page-head"><div><h1>${esc(title)}</h1><p>${esc(desc)}</p></div><div class="page-head__actions">${actions}</div></div>`;
@@ -94,7 +94,7 @@ const messages = {
   INVITATION_INVALID:'邀请已失效，请索取新的邀请。', INVITATION_EMAIL:'这个邀请发给了另一个邮箱，请用受邀邮箱登录。',
   PLAN_REQUIRED:'当前套餐不支持此操作或已达上限，请到套餐页查看。', PAYMENT_OVERDUE:'付款逾期，写入已暂停。请到套餐页更新付款方式。',
   PAYMENTS_DISABLED:'本实例没有启用在线支付，请联系运营方。', NOT_ON_A_PLAN:'这个组织由运营方直接管理。', PLAN_MANAGED:'这个组织的限额由套餐决定。',
-  ALREADY_SUBSCRIBED:'已有订阅，请在账单管理里变更。', NO_CUSTOMER:'还没有购买记录，请先选择套餐。', CHECKOUT_BUSY:'正在打开付款页，请稍后重试。', PAYMENT_PROVIDER:'支付服务暂时没有响应，请稍后重试。',
+  ALREADY_SUBSCRIBED:'已有订阅，请在账单管理里变更。', NO_CUSTOMER:'还没有购买记录，请先选择套餐。', BILLING_RESET:'支付服务中找不到原来的付款资料，请重新选择套餐。', NO_EMAIL:'你的账号没有邮箱，无法接收测试邮件。', ALERT_TEST_LIMIT:'今天的测试次数已用完，请明天再试。', CHECKOUT_BUSY:'正在打开付款页，请稍后重试。', PAYMENT_PROVIDER:'支付服务暂时没有响应，请稍后重试。',
   ORGANISATION_CLOSED:'这个组织正在注销或已经删除。所有者可以在宽限期内撤销。', NOT_CLOSABLE:'运营方自己的组织不能注销。',
   BINDING_IN_USE:'该范围已有启用的规则，请先停用原规则。', TIME_RANGE_REQUIRED:'请选择有效的时间范围。', INTERNAL:'操作未完成，请查看服务日志。'
 };

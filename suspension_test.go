@@ -131,7 +131,7 @@ func TestNoticesAreShownAndMailedOnce(t *testing.T) {
 	mail.mu.Lock()
 	mail.reject = false
 	mail.mu.Unlock()
-	tick(now, 1, "已使用 85%")
+	tick(now.Add(noticeMailRetry), 1, "已使用 85%")
 
 	// A refused batch leaves the total below the limit.
 	if err := p.s.checkQuota(p.tenant, 1, free/5); err == nil {

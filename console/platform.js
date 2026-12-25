@@ -17,6 +17,7 @@ function problems(h){
   if(h.wal_segments>100)out.push(`WAL 积压 ${num(h.wal_segments)} 段。`);
   if(h.failed_alert_deliveries)out.push(`过去 24 小时有 ${num(h.failed_alert_deliveries)} 条告警通知投递失败。`);
   if(h.overdue_purges)out.push(`${num(h.overdue_purges)} 个组织的数据删除逾期超过 1 小时，请查看服务日志。`);
+  if(h.missing_subscriptions)out.push(`${num(h.missing_subscriptions)} 个组织的订阅在 Stripe 中找不到，满 7 天后会改为免费套餐。请检查 Stripe 密钥是否属于正确的账号和模式。`);
   return out;
 }
 

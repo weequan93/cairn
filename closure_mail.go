@@ -10,6 +10,7 @@ import (
 	"time"
 )
 
+// The wait doubles with each attempt, up to a day.
 const closureMailRetry = 10 * time.Minute
 
 // mailClosures tells every owner that the organisation was closed and until
@@ -22,14 +23,15 @@ func (a *application) mailClosures(ctx context.Context, now time.Time) error {
 	type closing struct {
 		tenant, name, told, by string
 		until                  int64
+		attempts               int
 	}
 	var list []closing
 	err := a.each(func(rows *sql.Rows) error {
 		var c closing
-		err := rows.Scan(&c.tenant, &c.name, &c.told, &c.by, &c.until)
+		err := rows.Scan(&c.tenant, &c.name, &c.told, &c.by, &c.until, &c.attempts)
 		list = append(list, c)
 		return err
-	}, `SELECT c.tenant_id,t.name,c.told,COALESCE(u.email,''),c.purge_after FROM closures c JOIN tenants t ON t.id=c.tenant_id
+	}, `SELECT c.tenant_id,t.name,c.told,COALESCE(u.email,''),c.purge_after,c.mail_attempts FROM closures c JOIN tenants t ON t.id=c.tenant_id
  LEFT JOIN users u ON u.subject=c.requested_by WHERE c.purging_at=0 AND c.purge_after>?1 AND c.mail_at<=?1 ORDER BY c.mail_at LIMIT 20`, now.UnixMilli())
 	if err != nil {
 		return err
@@ -67,9 +69,9 @@ func (a *application) mailClosures(ctx context.Context, now time.Time) error {
 					continue
 				}
 			}
-			next = now.Add(closureMailRetry).UnixMilli()
+			next = now.Add(mailWait(closureMailRetry, 2, c.attempts+1, day)).UnixMilli()
 		}
-		if _, err := a.catalog.Exec("UPDATE closures SET mail_at=? WHERE tenant_id=? AND requested_at<=?", next, c.tenant, now.UnixMilli()); err != nil {
+		if _, err := a.catalog.Exec("UPDATE closures SET mail_at=?,mail_attempts=mail_attempts+1 WHERE tenant_id=? AND requested_at<=?", next, c.tenant, now.UnixMilli()); err != nil {
 			return err
 		}
 	}

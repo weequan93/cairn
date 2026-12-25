@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"net/http"
 	"slices"
 	"time"
@@ -59,39 +58,31 @@ type monthMetrics struct {
 }
 
 func (s *store) usageSummary() (usage, error) {
-	return s.usageSummaryTenant("tenant_default")
+	return s.usageSummaryTenant("tenant_default"), nil
 }
 
-func (s *store) usageSummaryTenant(tenant string) (usage, error) {
+func (s *store) usageSummaryTenant(tenant string) usage {
 	out := usage{}
-	rows, err := s.catalog.Query("SELECT metadata FROM files WHERE tenant_id=? AND retired_at=0", tenant)
-	if err != nil {
-		return out, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
-			return out, err
-		}
-		var p part
-		if err := json.Unmarshal([]byte(raw), &p); err != nil {
-			return out, err
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, p := range s.files {
+		if tenantOrDefault(p.Tenant) != tenant {
+			continue
 		}
 		out.Files++
 		out.Rows += int64(p.Rows - len(s.hidden[p.Path]))
 		out.Raw += p.RawBytes
 		out.Compressed += p.totalBytes()
 	}
-	return out, rows.Err()
+	return out
 }
 
 // usageFor is what p may see of its organisation's storage. What storage costs
 // the operator is not a customer's business: they pay for a plan.
 func (s *store) usageFor(p principal) (usage, error) {
-	out, err := s.usageSummaryTenant(p.TenantID)
-	if err != nil || !p.PlatformAdmin {
-		return out, err
+	out := s.usageSummaryTenant(tenantOrDefault(p.TenantID))
+	if !p.PlatformAdmin {
+		return out, nil
 	}
 	var price float64
 	if err := s.setting("price", &price); err != nil {

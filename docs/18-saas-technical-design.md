@@ -109,9 +109,11 @@ org_close                             ✓
 
 对账(`reconcile.go`):回调可能丢失,后台按 `checked_at` 和 `checkout_at` 主动查询 Stripe,有效订阅每 24 小时、周期已结束的每小时、未完成的付款页两天内每 10 分钟。每轮最多 50 个,遇到故障停止本轮,出错的那个 10 分钟后重试。
 
+Stripe 不认识的订阅(例如换了账号或模式)记入 `subscriptions.missing_since`,每小时复查,重新找到即清除。期间套餐不变,所有者可以立即重新购买;连续 7 天找不到则改为免费套餐,日志再按 7 天留存宽限处理。平台运营页显示数量,因为多半是密钥配错。Stripe 不认识的客户编号在购买时自动弃用。
+
 ### 提醒与暂停
 
-- 提醒(`notices.go`):`notices(tenant_id, kind, period, created_at, mailed_at)` 记录每种提醒,`period` 为月份加额度、扣款失败时间或留存宽限的截止时间(`retention_shorter`),因此同一原因每位所有者只收一封邮件(`told` 记录已收到的人)。写入密钥到期前 7 天的提醒以密钥 ID 为 `period`。写入被拒时直接记录"已用完",因为超限的整批不计入用量,单看合计判断不出。
+- 提醒(`notices.go`):`notices(tenant_id, kind, period, created_at, mailed_at)` 记录每种提醒,`period` 为月份加额度、扣款失败时间或留存宽限的截止时间(`retention_shorter`),因此同一原因每位所有者只收一封邮件(`told` 记录已收到的人)。写入密钥到期前 7 天的提醒(`key_expiring`)和旧密钥停用提醒(`key_retiring`)以密钥 ID 为 `period`。发送失败按 `attempts`、`mail_at` 逐次拉长间隔,最多 6 次。写入被拒时直接记录"已用完",因为超限的整批不计入用量,单看合计判断不出。
 - 暂停(`suspension.go`):`subscriptions.uncollected_id` 记录已停止收款的订阅,与组织状态不一致时每分钟对账一次,Stripe 故障不妨碍暂停。
 
 密钥通过 `CAIRN_STRIPE_SECRET_KEY`、`CAIRN_STRIPE_WEBHOOK_SECRET`(或 `_FILE`)提供,不写入配置文件和日志。先全部在测试模式开发。
@@ -120,7 +122,7 @@ org_close                             ✓
 
 ## 组织注销
 
-已实现(`closure.go`,测试 `closure_test.go`):组织状态 `active → closing → closed`,记录在 `closures` 表。注销立即停用并撤销邀请,订阅设为到期不续(撤销时恢复续费,但注销前用户已自行取消的订阅保持取消);7 天后立即取消订阅、让文件退役、由现有回收流程删除本地文件和归档对象,全部删完后从审计文件中移除该组织的行(`removeAudit`),再清目录记录并写完成记录。注销后由 `closure_mail.go` 给每位所有者发一封邮件,`closures.told` 记录已收到的人,失败的每 10 分钟重试,直到开始删除。任一步失败下一分钟重试;开始删除后不能撤销。
+已实现(`closure.go`,测试 `closure_test.go`):组织状态 `active → closing → closed`,记录在 `closures` 表。注销立即停用并撤销邀请,订阅设为到期不续(撤销时恢复续费,但注销前用户已自行取消的订阅保持取消);7 天后立即取消订阅、让文件退役、由现有回收流程删除本地文件和归档对象,全部删完后从审计文件中移除该组织的行(`removeAudit`),再清目录记录并写完成记录。注销后由 `closure_mail.go` 给每位所有者发一封邮件,`closures.told` 记录已收到的人,失败的重试间隔从 10 分钟逐次加倍、最长一天,直到开始删除。任一步失败下一分钟重试;开始删除后不能撤销。
 
 缺口:备份和对象旧版本靠部署配置在 30 天内过期;注销前已打开的 Stripe 付款页若之后付款,会扣一次款,订阅在清除时取消;完成记录只在控制台显示,不发邮件。
 

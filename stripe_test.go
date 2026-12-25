@@ -23,6 +23,8 @@ type fakeStripe struct {
 	pages  []map[string]string // checkout sessions, oldest first
 	// afterPage runs once a page has been looked up.
 	afterPage func(map[string]string)
+	// noCustomer refuses requests that name a customer.
+	noCustomer bool
 }
 
 func newFakeStripe(t *testing.T) *fakeStripe {
@@ -36,6 +38,10 @@ func newFakeStripe(t *testing.T) *fakeStripe {
 		case r.Method == "POST":
 			r.ParseForm()
 			f.forms = append(f.forms, r.URL.Path+" "+r.PostForm.Encode())
+			if f.noCustomer && r.PostForm.Get("customer") != "" {
+				send(w, 400, map[string]any{"error": map[string]string{"type": "invalid_request_error", "code": "resource_missing", "param": "customer"}})
+				return
+			}
 			if r.URL.Path == "/v1/checkout/sessions" {
 				page := map[string]string{"id": fmt.Sprintf("cs_%d", len(f.pages)+1), "status": "open"}
 				f.pages = append(f.pages, page)

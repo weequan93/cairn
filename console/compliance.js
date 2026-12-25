@@ -3,9 +3,9 @@ import { $, $$, api, esc, ico, num, stamp, localTime, bytes, pageHead, empty, ta
 
 const stages=[['registered','已登记'],['hidden','已对查询隐藏'],['rewriting','重写中'],['completed','已完成']];
 const types=[['','全部类型'],['ai_query','AI 查询'],['human_query','人工 API 查询'],['console_query','控制台查询'],['model_assist','本地模型建议'],
-  ['oidc_login','单点登录'],['login','密码登录'],['logout','退出'],['key','密钥操作'],['key_create','创建密钥'],['key_rotate','轮换密钥'],['key_revoke','吊销密钥'],
+  ['oidc_login','单点登录'],['login','密码登录'],['logout','退出'],['sessions','退出其他设备'],['key','密钥操作'],['key_create','创建密钥'],['key_rotate','轮换密钥'],['key_revoke','吊销密钥'],
   ['tenant_invite','邀请'],['tenant_member','成员变更'],['source','数据源'],['parser','解析规则'],['alert','告警'],['retention','留存策略'],['deletion','删除请求'],
-  ['subscription_update','订阅变更'],['organisation','组织导出与注销'],['audit_export','审计导出']];
+  ['billing','付款与单价'],['subscription_update','订阅变更'],['quota','用量提醒'],['organisation','组织导出与注销'],['audit_export','审计导出']];
 function stageLine(status){
   const index=stages.findIndex(([v])=>v===status);
   return `<div class="stage-track">${stages.map(([,name],i)=>`<span class="${i<=index&&index===3||i<index?'done':i===index?'now':''}" ${i===index?'aria-current="step"':''}>${name}</span>`).join('')}</div>`;

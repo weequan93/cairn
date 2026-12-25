@@ -41,6 +41,35 @@ export function natural(services,apply){
   onForm($('form',d),async()=>{const state=preview();d.finish();apply(state);});
 }
 
+const secretLike=state=>/cairn_[wrbh]_[a-zA-Z0-9_-]{12}/i.test(JSON.stringify(state));
+
+// A search in the address survives a reload and can be passed on. It follows the
+// # so that browsers never send it to a server, where it could end up in logs.
+export function searchAddress(state){
+  if(secretLike(state))return '';
+  const out=new URLSearchParams();
+  if(state.q)out.set('q',state.q);
+  if(state.range!=='24h')out.set('range',state.range);
+  if(state.range==='custom'){out.set('from',state.from);out.set('to',state.to);}
+  if(state.levels.length)out.set('levels',state.levels.join(','));
+  for(const s of state.services)out.append('service',s);
+  for(const f of state.filters)out.append('filter',JSON.stringify([f.field,f.op,f.value]));
+  return out.size?'#'+out:'';
+}
+export function readAddress(hash){
+  const p=new URLSearchParams(hash.replace(/^#/,''));
+  if(!['q','range','levels','service','filter'].some(k=>p.has(k)))return null;
+  const from=p.get('from'),to=p.get('to'),custom=Date.parse(from)<Date.parse(to);
+  const range=p.get('range')==='custom'&&!custom?'24h':p.get('range')||'24h';
+  const filters=p.getAll('filter').slice(0,14).flatMap(raw=>{
+    try{
+      const f=JSON.parse(raw);
+      return Array.isArray(f)&&f.length===3&&f.every(v=>typeof v==='string')?[{field:f[0],op:f[1],value:f[2]}]:[];
+    }catch{return [];}
+  });
+  return {q:(p.get('q')||'').slice(0,512),range,from,to,levels:(p.get('levels')||'').split(','),services:p.getAll('service'),filters};
+}
+
 export function savedViews(read,apply){
   // People and organisations can share a browser. Views saved before they were
   // kept apart have no known owner; only the instance's local accounts adopt them.
@@ -105,7 +134,7 @@ export function savedViews(read,apply){
       const name=data.name.trim();
       if(!name)throw new Error('请填写视图名称。');
       const state=read();
-      if(/cairn_[wrbh]_[a-zA-Z0-9_-]{12}/i.test(JSON.stringify({name,state})))throw new Error('请先移除查询中的密钥。');
+      if(secretLike({name,state}))throw new Error('请先移除查询中的密钥。');
       if(saved.some(v=>v.name===name)&&!await confirmAction('替换同名视图？','该名称已存在，继续会替换已保存的筛选条件。','替换视图',false))return;
       const next=[{name,state},...saved.filter(v=>v.name!==name)];
       if(next.length>50)throw new Error('最多可保存 50 个视图，请先移除不再使用的视图。');

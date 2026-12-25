@@ -219,7 +219,7 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `POST /keys/{id}/revoke` | `{"confirm":true}`，调用方必须更换凭据 |
 | `GET /keys/{id}/usage`、`PUT /keys/{id}/limit` | 读取使用记录或用 `{"previous":60,"rate_limit":120}` 更新每分钟限额。客户组织的单个密钥最多 6,000，整个组织的所有密钥合计最多 12,000；`GET /keys` 的 `max_rate` 是当前组织可设的单密钥上限 |
 | `POST /parsers/detect`、`POST /parsers/preview` | `lines` 为 1 到 20 行字符串，预览另传 `rule` |
-| `GET /parsers`、`GET /parsers/{id}`、`POST /parsers`、`PUT /parsers/{id}` | 查看、创建或发布新草稿。正文含 `name`、`rule`、`service` 或 `source_id` |
+| `GET /parsers`、`GET /parsers/{id}`、`POST /parsers`、`PUT /parsers/{id}` | 查看、创建或发布新草稿。正文含 `name`、`rule`、`service` 或 `source_id`。每条规则保留最近 50 个版本和正在使用的版本 |
 | `POST /parsers/{id}/backtest` | 在最新最多 200 条可见记录上回测。成功率至少 95% 且有样本才可启用。列表的 `parse_fail` 按最近 24 小时实际写入计算 |
 | `POST /parsers/{id}/reparse` | `{"version":1,"from":"2026-12-14T00:00:00Z","to":"2026-12-14T01:00:00Z"}`。默认预览最多 10 条。加 `?format=ndjson` 导出，最多 100,000 条，扫描与输出分别限 64 MiB，限时 15 秒。保留现有日志和启用版本 |
 | `POST /parsers/{id}/activate`、`deactivate`、`rollback` | 指定 `version` 启用、停用或回到通过回测的旧版本 |
@@ -238,14 +238,14 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `PUT /platform/accounts` | 仅平台管理员。提交 `{"subject":"…","banned":true,"reason":"…"}` 封禁，`banned` 为 `false` 时解除 |
 | `GET /alerts`、`POST /alerts` | 按当前租户列出或创建指标告警，每个组织最多 50 条。`metric` 为 `error_logs`（ERROR 和 FATAL 日志条数，按收到的分钟统计）、`ingest_events`、`ingest_bytes` 或 `query_calls`。`condition` 为 `above`（默认，达到阈值时告警）或 `below`（低于阈值时告警，阈值 1 表示收不到日志）。`error_logs` 和 `ingest_events` 可用 `service`、`query` 限定服务和正文关键词，按日志自身的时间统计，窗口最多 1440 分钟，每个组织最多 10 条（`ALERT_SCOPE_LIMIT`），不计入查询次数。检查失败时列表中的 `last_error` 为错误代码。`email` 为 `true` 时给所有者和管理员发邮件，服务端没有配置邮件时返回 422；列表中的 `email_available` 表示能否使用。列表只返回 Webhook 的主机名 `webhook_host`。创建时可传 `webhook_url` 与 `webhook_secret`，密钥只写入服务端，不会出现在响应中。默认租户（运营方）可用 HTTPS 或本机 HTTP 地址；其他租户只能用公网 HTTPS，连接时还会校验解析出的地址，且不经过代理。Slack（`hooks.slack.com`）、飞书（`open.feishu.cn`、`open.larksuite.com`）、钉钉（`oapi.dingtalk.com`）和企业微信（`qyapi.weixin.qq.com`）的群机器人地址按原样填写，此时 `webhook_secret` 可省略；飞书和钉钉机器人开启签名时填它的密钥 |
 | `PUT /alerts/{id}` | 更新规则名称、指标、窗口、阈值、恢复值、冷却、级别、`enabled`、`email` 和 Webhook。省略 `email`、`condition`、`service`、`query` 时保持不变。省略 Webhook 字段时保留原配置，传 `clear_webhook:true` 可显式清除地址和密钥。省略 `webhook_secret` 且地址不变时保留原密钥 |
-| `POST /alerts/{id}/test` | 向规则的群机器人或 Webhook 地址发送一条测试消息，返回 `{"delivered","error"}`。每个组织每分钟最多 6 次，不产生告警记录。通用 Webhook 收到的 JSON 带 `"test":true` 和 `"state":"test"` |
+| `POST /alerts/{id}/test` | 向规则的群机器人或 Webhook 地址发送一条测试消息；规则启用邮件时，另发一封测试邮件给调用者本人。返回 `delivered`（全部送出）、`error`（Webhook 失败原因）、`mailed_to` 和 `mail_failed`。每个组织每分钟最多 6 次，发邮件的每天最多 30 次（`ALERT_TEST_LIMIT`），不产生告警记录。通用 Webhook 收到的 JSON 带 `"test":true` 和 `"state":"test"` |
 | `DELETE /alerts/{id}` | 提交 `{"confirm":true}` 删除当前租户的规则及其告警记录，并写入审计 |
-| `GET /plan` | 本组织的套餐、订阅状态、当前生效限额和本月用量。`managed` 为 `false` 表示由运营方直接管理 |
+| `GET /plan` | 本组织的套餐、订阅状态、当前生效限额和本月用量。`managed` 为 `false` 表示由运营方直接管理；`missing_until` 表示 Stripe 中找不到订阅，到这个时间改为免费套餐 |
 | `POST /billing/checkout` | 仅所有者。提交 `{"plan":"team","interval":"monthly"}`，返回 Stripe 付款页 `url`。每次调用会让上一个付款页失效；已有订阅或上一页已付款时返回 409 `ALREADY_SUBSCRIBED` |
 | `POST /billing/portal` | 仅所有者。返回 Stripe 客户门户 `url`，用于变更套餐、付款方式和取消 |
 | `POST /billing/stripe` | Stripe 回调，免登录，校验 `Stripe-Signature`，同一事件只处理一次 |
 | `GET /organization/export` | 仅所有者。以 NDJSON 下载本组织全部可见日志，每分钟最多 2 次；同一组织同时只能有一个（`EXPORT_RUNNING`），同一账号也只能有一个（`EXPORT_ACCOUNT`）。全实例最多 24 个，数据盘可用空间不足 10 GiB 时为 6 个（`EXPORT_BUSY`）。名额用满时，已发送超过 1 分钟且平均速度低于 256 KiB/s 的最慢下载会被中断，让出名额。加 `check=true` 只检查现在能否开始。下载中断时连接直接断开 |
-| `GET /notices` | 操作员及以上。当前的用量和扣款提醒：`kind` 为 `bytes`、`events`、`queries` 加 `_near` 或 `_full`，以及 `payment_failed`、`payment_writes_paused`、`payment_lapsed` |
+| `GET /notices` | 操作员及以上。当前的用量和扣款提醒：`kind` 为 `bytes`、`events`、`queries` 加 `_near` 或 `_full`，以及 `payment_failed`、`payment_writes_paused`、`payment_lapsed`、`retention_shorter`、`key_expiring`（写入密钥快到期）和 `key_retiring`（已轮换的旧密钥仍在使用，快要停用） |
 | `PUT /organization` | 仅所有者。提交 `{"name":"<新名称>"}` 修改组织名称，返回保存的 `name`。不同组织可以同名，以组织编号区分；编号不变 |
 | `POST /organization/close` | 仅所有者。组织被暂停时也可用，导出同样。提交 `{"confirm":"<组织名称>"}`，立即停用组织，7 天后删除数据 |
 | `POST /organizations/{id}/restore` | 该组织的所有者在删除开始前撤销注销 |

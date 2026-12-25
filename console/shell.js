@@ -133,6 +133,7 @@ const noticeText={
   payment_lapsed:'扣款逾期超过 30 天，现在按免费套餐的限额执行。',
   retention_shorter:n=>`套餐变更后只保留 ${n.days} 天的日志。更早的日志会在 ${stamp(n.until)} 之后删除，无法找回。`,
   key_expiring:n=>`写入密钥「${esc(n.name)}」将在 ${stamp(n.until)} 到期，之后用它发送的日志会被拒绝。请创建新密钥并更换到采集端。`,
+  key_retiring:n=>`已轮换的旧写入密钥「${esc(n.name)}」仍在使用，将在 ${stamp(n.until)} 停用。请在此之前把采集端换成轮换时得到的新密钥。`,
   bytes_full:'本月写入量已用完，新日志会被拒绝。',events_full:'本月写入条数已用完，新日志会被拒绝。',queries_full:'本月查询次数已用完，检索和 AI 查询会被拒绝。',
   bytes_near:'本月写入量即将用完。用完后新日志会被拒绝。',events_near:'本月写入条数即将用完。用完后新日志会被拒绝。',queries_near:'本月查询次数即将用完。用完后不能再检索。'
 };
@@ -140,9 +141,9 @@ const noticeText={
 // the browser is closed; anything already stopped cannot.
 function showNotices(page){
   const key=n=>'cairn.notice.'+session.tenant_id+'.'+n.kind+(n.key_id?'.'+n.key_id:'');
-  const hideable=n=>n.kind.endsWith('_near')||n.kind==='key_expiring';
+  const hideable=n=>n.kind.endsWith('_near')||Boolean(n.key_id);
   const link=n=>{
-    const [to,text]=n.kind==='key_expiring'?['keys','查看密钥']:['plan','查看套餐'];
+    const [to,text]=n.key_id?['keys','查看密钥']:['plan','查看套餐'];
     return page===to?'':`<a href="/console/${to}.html">${text}</a>`;
   };
   api('notices').then(({items})=>{
@@ -267,7 +268,7 @@ async function join(){
 const place='cairn.place';
 function keepPlace(){
   // The address has lost it when an earlier try failed; that one still counts.
-  if(location.pathname!=='/console/'||location.search)sessionStorage.setItem(place,location.pathname+location.search);
+  if(location.pathname!=='/console/'||location.search)sessionStorage.setItem(place,location.pathname+location.search+location.hash);
 }
 function returnToPlace(){
   const to=sessionStorage.getItem(place);
