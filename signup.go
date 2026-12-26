@@ -175,8 +175,8 @@ func (a *application) createOrganisation(w http.ResponseWriter, r *http.Request)
 		return nil, err
 	}
 	in.Name = strings.TrimSpace(in.Name)
-	if !validName(in.Name, 100) {
-		return nil, invalid("Enter an organisation name of up to 100 bytes")
+	if !validTitle(in.Name, 100) {
+		return nil, badTitle(100)
 	}
 	email, err := a.accountEmail(p.ID)
 	if err != nil {
@@ -231,8 +231,8 @@ func (a *application) renameOrganisation(_ http.ResponseWriter, r *http.Request)
 		return nil, err
 	}
 	in.Name = strings.TrimSpace(in.Name)
-	if !validName(in.Name, 100) {
-		return nil, invalid("Enter an organisation name of up to 100 bytes")
+	if !validTitle(in.Name, 100) {
+		return nil, badTitle(100)
 	}
 	tenant := tenantOrDefault(p.TenantID)
 	err := inTx(a.catalog, func(tx *sql.Tx) error {

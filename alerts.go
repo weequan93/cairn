@@ -104,7 +104,10 @@ func (in *alertRuleInput) check() error {
 	if in.Query == nil {
 		in.Query = new("")
 	}
-	if !validName(in.Name, 100) || !validName(in.Metric, 100) || in.WindowMinutes < 1 || in.WindowMinutes > 10080 || in.Threshold < 1 || in.Recovery < 0 || in.CooldownMinutes < 0 || in.CooldownMinutes > 10080 {
+	if !validTitle(in.Name, 100) {
+		return badTitle(100)
+	}
+	if !validName(in.Metric, 100) || in.WindowMinutes < 1 || in.WindowMinutes > 10080 || in.Threshold < 1 || in.Recovery < 0 || in.CooldownMinutes < 0 || in.CooldownMinutes > 10080 {
 		return invalid("Invalid alert rule")
 	}
 	switch *in.Condition {

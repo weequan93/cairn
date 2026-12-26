@@ -105,7 +105,7 @@ export OTEL_EXPORTER_OTLP_LOGS_HEADERS="Authorization=Bearer%20$CAIRN_WRITE_TOKE
 - **Loki push** 使用 `POST /loki/api/v1/push`，支持带字符串纳秒时间戳的 JSON 或 Snappy 压缩的 Protobuf。密钥通过 Bearer 头发送。服务标签按 `service`、`service_name`、`service.name`、`app`、`job` 查找。成功返回 204。
 - **Elasticsearch Bulk** 使用 `POST` 或 `PUT`，路径为 `/_bulk` 或 `/{index}/_bulk`。每条日志使用一行 `index` 或 `create` 元数据和一行文档。检查 `errors` 和每项 `status`。不支持修改、删除、索引管理或集群探测。需要这些接口的客户端请通过 Vector 或 HTTP 输出转发。
 - **Fluent Bit** 可用 [HTTP 输出](https://docs.fluentbit.io/manual/data-pipeline/outputs/http) 的 `json_lines`，把 URI 指向 `/ingest/ndjson`，增加授权头。将绑定服务名设为日志字段或使用仅限一个服务的密钥。
-- **Syslog** 需在服务端注入 `CAIRN_SYSLOG_TOKEN` 并开启独立监听。支持 UDP、按换行或长度分帧的 TCP，以及 TLS。非回环地址还要配置 `syslog_peers` CIDR。设备和服务端之间按来源网络限制，设备不发送 Bearer 头。优先使用 TLS 和受控网络。密钥超过每分钟次数或存储暂时不可用时，服务端保留已收到的日志并重试；密钥被撤销、组织停用或额度用完时丢弃并记入服务日志。等待期间最多保留 4096 条或 16 MiB，之后 TCP 设备会暂停发送，UDP 日志会丢弃。所有设备的日志合并写入，每批计一次调用。UDP 和未获得应用确认的发送方式可能丢包。
+- **Syslog** 需在服务端注入 `CAIRN_SYSLOG_TOKEN` 并开启独立监听。支持 UDP、按换行或长度分帧的 TCP，以及 TLS。非回环地址还要配置 `syslog_peers` CIDR。设备和服务端之间按来源网络限制，设备不发送 Bearer 头。优先使用 TLS 和受控网络。密钥超过每分钟次数或存储暂时不可用时，服务端保留已收到的日志并重试；密钥被撤销、组织停用或额度用完时丢弃并记入服务日志。等待期间最多保留 4096 条或 16 MiB，之后 TCP 设备会暂停发送，UDP 日志会丢弃。所有设备的日志合并写入，每批计一次调用。TCP 和 TLS 最多同时连接 1024 台设备，空闲的连接不会断开。单条日志超过 64 KiB 时保留开头，并在 `syslog_truncated_bytes` 属性中记录原始字节数。UDP 和未获得应用确认的发送方式可能丢包。
 
 ```sh
 curl -fsS "$CAIRN_URL/_bulk" \

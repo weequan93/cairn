@@ -82,6 +82,7 @@ export const status = s => {
   return `<span class="status status--${kind}">${esc(text)}</span>`;
 };
 const messages = {
+  INVALID_NAME:'请填写名称。名称不能只有空格，也不能太长。',
   LOGIN_REQUIRED:'登录已过期，请重新登录。',
   SOURCE_CHANGED:'数据源设置已更改，请刷新后再试。', KEY_ACTIVE:'该数据源已有有效密钥，请到密钥页轮换。',
   MODEL_UNAVAILABLE:'本地模型服务不可用，请检查配置或使用内置规则。', MODEL_OUTPUT:'模型未能生成有效建议，请修改描述或使用内置规则。', KEY_CHANGED:'该密钥或限额已更新，请刷新后重试。', NETWORK:'连接失败，请检查地址与网络。', CSRF:'会话验证失败，请刷新页面重试。', INVALID_LOGIN:'登录信息不正确。', ALERT_SCOPE_LIMIT:'每个组织最多 10 条限定服务或关键词的规则，请先删除不用的规则。', ALERT_LIMIT:'每个组织最多 50 条告警规则，请先删除不用的规则。', PARSER_LIMIT:'每个组织最多 100 条解析规则，请先删除不用的规则。', SOURCE_LIMIT:'每个组织最多 200 个数据源，请先删除不用的数据源。', KEY_LIMIT:'每个组织最多 500 个有效密钥（含宽限期内的旧密钥），请先吊销不用的密钥。', INVITE_REQUIRED:'请按邮箱邀请，对方接受后才会加入。', EXPORT_RUNNING:'本组织正在导出，请等它完成。', EXPORT_ACCOUNT:'你正在导出另一个组织，请等它完成。', DOWNLOAD_RUNNING:'本组织正在下载另一份检索结果，请稍后再试。', TERMS_CHANGED:'条款已有新版本，请刷新页面。', EXPORT_BUSY:'现在导出的人较多，请几分钟后再试。', LAST_OWNER:'组织必须保留一位所有者。请先把另一位成员设为所有者，或注销组织。', TENANT_SUSPENDED:'这个组织已被运营方暂停使用，请联系运营方。', QUOTA_QUERIES:'本月查询次数已用完，下月 1 日（UTC）恢复。要继续查询，请到套餐页升级或联系管理员。', QUOTA_EVENTS:'本月写入条数已达上限。', QUOTA_BYTES:'本月写入量已达上限。', FORBIDDEN:'当前账号没有此权限。',

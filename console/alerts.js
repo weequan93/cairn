@@ -37,7 +37,7 @@ function editor(rule,mail,known,reload){
   const services=[...new Set([...known,rule?.service].filter(Boolean))];
   const metric=rule?.metric||'error_logs';
   const d=dialog({title:rule?'编辑告警规则':'新建告警规则',wide:true,body:`<form autocomplete="off">
-    <label class="field">名称<input class="input" name="name" required maxlength="33" placeholder="例如：支付服务报错过多" value="${esc(rule?.name||'')}"></label>
+    <label class="field">名称<input class="input" name="name" required maxlength="100" placeholder="例如：支付服务报错过多" value="${esc(rule?.name||'')}"></label>
     <label class="field">监控内容<select class="select" name="metric">${options([...Object.entries(metrics).map(([id,[name]])=>[id,name]),...(metrics[metric]?[]:[[metric,metric]])],metric)}</select>
     <span class="field__hint" id="metric-note"></span></label>
     <div class="two-fields" id="scope">

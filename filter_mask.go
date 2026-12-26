@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/duckdb/duckdb-go/v2"
@@ -140,9 +141,20 @@ func secretPath(path string) bool {
 
 var maskedFilter = &problem{"FIELD_MASKED", "The value of this field is hidden from AI, so it cannot be used as a filter", "Filter by another field. IS NOT NULL finds the logs that have this one."}
 
-// masked compares the text of a column as an AI may know it.
+// needsWhole reports whether what hides an attribute can be outside of it: a
+// header is logged as {"name":"Authorization","value":"..."} or as a list, and
+// {"tokens":{"input":12}} is a count while {"tokens":{"a":"x"}} is not.
+func needsWhole(path string) bool {
+	return slices.ContainsFunc(strings.FieldsFunc(path, func(c rune) bool { return strings.ContainsRune("/.[]$", c) }), func(name string) bool {
+		_, err := strconv.Atoi(name)
+		return err == nil || name == "value" || strings.EqualFold(name, "pass") || secretField.MatchString(name)
+	})
+}
+
+// masked compares the text of a column as an AI may know it. Masking only the
+// value of an attribute is many times faster than masking all of them first.
 func (c predicateColumn) masked() string {
-	if c.name == "attributes" {
+	if c.name == "attributes" && needsWhole(c.args[len(c.args)-1].(string)) {
 		return strings.ReplaceAll(c.expr, "(attributes,", "("+maskSQL+"(attributes),")
 	}
 	return maskSQL + "(" + c.expr + ")"
@@ -202,6 +214,20 @@ func (q *searchPlan) compare(c predicateColumn, op string, values ...any) *probl
 		dest.add("(CASE WHEN "+form(c.expr)+" THEN "+form(c.masked())+" ELSE false END)", slices.Concat(raw, safe)...)
 	}
 	return nil
+}
+
+// before continues after a log the caller has seen. An address in its ID is not
+// shown to an AI, so it cannot be compared with one either.
+func (q *searchPlan) before(at, id string, ref ...any) {
+	column := "log_id"
+	if q.hide != nil {
+		column, id = maskSQL+"(log_id)", q.hide.wanted(id, "=", false)
+	}
+	if len(ref) > 0 {
+		q.fixed.add("(timestamp, "+column+", record_ref) < (CAST(? AS TIMESTAMP), ?, ?)", at, id, ref[0])
+		return
+	}
+	q.fixed.add("(timestamp, "+column+") < (CAST(? AS TIMESTAMP), ?)", at, id)
 }
 
 // maskFunction makes the masking available to DuckDB.

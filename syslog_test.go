@@ -129,3 +129,53 @@ func TestSyslogDeviceDoesNotCostOthersTheirLogs(t *testing.T) {
 		t.Fatal("rejected", b.a.stats.rejected.Load())
 	}
 }
+
+func TestSyslogTakesManyConnections(t *testing.T) {
+	b := newSyslogBench(t, 1000)
+	b.sink.peers = nil // loopback
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	var workers sync.WaitGroup
+	workers.Go(func() { b.sink.tcp(ctx, l) })
+	const devices = 150
+	for n := range devices {
+		conn, err := net.Dial("tcp", l.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		fmt.Fprintln(conn, syslogLine("api", n))
+		if n == 0 {
+			fmt.Fprintln(conn, syslogLine("api", devices)+strings.Repeat(" long", syslogLimit/5))
+			fmt.Fprintln(conn, syslogLine("api", devices+1))
+		}
+	}
+	var got []sysMessage
+	for len(got) < devices+2 {
+		select {
+		case m := <-b.sink.queue:
+			got = append(got, m)
+		case <-time.After(5 * time.Second):
+			t.Fatal("received", len(got))
+		}
+	}
+	cancel()
+	l.Close()
+	workers.Wait()
+	b.sink.flush(t.Context(), got)
+	if logs, _, _ := b.stored(); logs != devices+2 || b.a.stats.rejected.Load() != 0 {
+		t.Fatal("logs", logs, "rejected", b.a.stats.rejected.Load())
+	}
+	var cut int
+	for _, m := range got {
+		if m.bytes > syslogLimit {
+			cut++
+		}
+	}
+	if cut != 1 {
+		t.Fatal("long messages marked:", cut)
+	}
+}

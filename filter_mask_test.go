@@ -12,11 +12,12 @@ type maskedLogs struct {
 	t    *testing.T
 	s    *store
 	span window
+	at   time.Time
 }
 
 func newMaskedLogs(t *testing.T) maskedLogs {
 	s := testStore(t, t.TempDir())
-	now := time.Now().UTC()
+	now := time.Now().UTC().Truncate(time.Millisecond)
 	long := strings.Repeat("padding ", 2000)
 	add := func(n int, message string, attributes map[string]any) {
 		e := event{ID: fmt.Sprint("m", n), Trace: "bob@example.com", Service: "api", Timestamp: now, Message: message, Attributes: asText(attributes)}
@@ -25,11 +26,14 @@ func newMaskedLogs(t *testing.T) maskedLogs {
 		}
 	}
 	for n, tail := range []string{"", long} { // in the log file, and in a file of its own
-		add(10*n, "login password=hunter2 timeout "+tail, map[string]any{"password": "hunter2", "dsn": "postgres://app:hunter2@db/x", "status": "503",
+		add(10*n, "login password=hunter2 timeout "+tail, map[string]any{"password": "hunter2", "dsn": "postgres://app:hunter2@db/x", "status": "503", "headers": []any{"Authorization", "hunter2"},
 			"auth": map[string]any{"name": "Authorization", "value": "hunter2"}, "credential": map[string]any{"inner": "hunter2"}, "email": "bob@example.com", "max_tokens": 4096})
 		add(10*n+1, `{"password":"hunter2","note":"disk full"}`+strings.Repeat(" ", len(tail)), map[string]any{"by": "bob@example.com", "tel": "+86 138-0013-8000"})
 	}
-	return maskedLogs{t, s, window{now.Add(-time.Minute).Format(time.RFC3339Nano), now.Add(time.Minute).Format(time.RFC3339Nano)}}
+	if _, err := s.ingest(batch{events: []event{{ID: "bob@example.com", Service: "other", Timestamp: now, Message: "m", Attributes: "{}"}}}, "id"); err != nil {
+		t.Fatal(err)
+	}
+	return maskedLogs{t, s, window{now.Add(-time.Minute).Format(time.RFC3339Nano), now.Add(time.Minute).Format(time.RFC3339Nano)}, now}
 }
 
 func (m maskedLogs) ask(kind, where string) (result, *problem) {
@@ -50,7 +54,8 @@ func TestAIFiltersDoNotRevealSecrets(t *testing.T) {
 		"attributes.dsn = 'postgres://app:%s@db/x'", "attributes.dsn != 'postgres://app:%s@db/x'", "attributes.dsn IS DISTINCT FROM 'postgres://app:%s@db/x'",
 		"contains(lower(attributes.dsn),lower('app:%s'))", "message LIKE '%%password=%s%%'", "message ILIKE '%%%s%%'", "message >= 'login password=%s'",
 		"message LIKE '{\"password\":\"%s%%'", "msg_preview LIKE '%%=%s%%'", "msg_preview > 'login password=%s'", "contains(lower(message),lower('=%s'))",
-		"json_extract_string(attributes,'/auth/value') LIKE '%s%%'", "json_extract_string(attributes,'$.auth.value') = '%s'", "msg_preview IN ('login password=%s timeout ','z')",
+		"json_extract_string(attributes,'/auth/value') LIKE '%s%%'", "json_extract_string(attributes,'$.auth.value') = '%s'",
+		"attributes.auth.value > '%s'", "json_extract_string(attributes,'$.headers[1]') >= '%s'", "attributes.auth > '{\"name\":\"Authorization\",\"value\":\"%s'", "msg_preview IN ('login password=%s timeout ','z')",
 	} {
 		guesses := []string{"hunter2", "hunter9"}
 		if strings.Contains(form, "%%'") || strings.Contains(form, "%s'))") {
@@ -80,6 +85,30 @@ func TestAIFiltersDoNotRevealSecrets(t *testing.T) {
 		"trace_id LIKE 'bob%'", "trace_id > 'bob@' AND trace_id < 'bob@z'"} {
 		if out, issue := m.ask("ai_read", where); issue != nil || out.Count != 0 {
 			t.Error(where, out.Rows, issue)
+		}
+	}
+	// Nor can the cursor of the next page compare with one.
+	for _, id := range []string{"bo", "bp"} {
+		in := queryInput{SQL: "SELECT log_id FROM logs WHERE service='other' AND (timestamp, log_id) < ('" + m.at.Format("2006-01-02 15:04:05.000000") + "', '" + id + "')", Range: m.span}
+		out, issue := m.s.run(asPrincipal(t.Context(), principal{ID: "k", Type: "ai_read", TenantID: "tenant_default"}), "http", in)
+		if issue != nil || out.(result).Count != 0 {
+			t.Error("a page after", id, "finds", out, issue)
+		}
+	}
+}
+
+// Masking every log before comparing one attribute took so long that a filter
+// over some hundred thousand logs timed out.
+func TestAIFiltersMaskOnlyWhatTheyCompare(t *testing.T) {
+	for where, whole := range map[string]bool{
+		"attributes.duration_ms > '500'": false, "json_extract_string(attributes,'/http/status') >= '500'": false,
+		"attributes.auth.value > 'a'": true, "attributes.headers.1 > 'a'": true, "json_extract_string(attributes,'$.h[1]') > 'a'": true, "attributes.tokens.input > '5'": true, "attributes.email > 'a'": true,
+	} {
+		r, _ := newRedactor(nil)
+		hide := newFilterMask(r)
+		q, issue := compileFor("SELECT log_id FROM logs WHERE "+where, 0, &hide)
+		if issue != nil || strings.Contains(q.filter.dynamic.sql, maskSQL+"(attributes)") != whole {
+			t.Error(where, q.filter.dynamic.sql, issue)
 		}
 	}
 }

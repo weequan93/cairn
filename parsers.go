@@ -166,8 +166,11 @@ func (a *application) saveParser(_ http.ResponseWriter, r *http.Request) (any, e
 		return nil, err
 	}
 	in.Name = strings.TrimSpace(in.Name)
-	if !validName(in.Name, 100) || !validName(in.Service, 128) && in.Source == "" {
-		return nil, invalid("Enter a name and bind to a source or service")
+	if !validTitle(in.Name, 100) {
+		return nil, badTitle(100)
+	}
+	if !validName(in.Service, 128) && in.Source == "" {
+		return nil, invalid("Bind to a source or service")
 	}
 	if _, err := compileRule(in.Rule); err != nil {
 		return nil, err

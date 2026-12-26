@@ -93,7 +93,8 @@ var defaultRules = []maskRule{
 		`|(?:sk|rk)_(?:live|test)_\w{10,}|whsec_[\w+/=]{16,}|SG\.[\w-]{16,}\.[\w-]{16,})`)},
 	{needs: []string{"hooks.slack.com"}, re: regexp.MustCompile(`(hooks\.slack\.com/)[^\s"'<>\\]+`), with: keepStart},
 	{contact: true, needs: []string{"@"}, re: regexp.MustCompile(`(?i)\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b`)},
-	{contact: true, digits: 8, re: regexp.MustCompile(`\b1[3-9]\d{9}\b|\+\d{1,3}[-. ]?(\d[-. ]?){7,13}\d\b`)},
+	{contact: true, digits: 11, re: regexp.MustCompile(`\b1[3-9]\d{9}\b`)},
+	{contact: true, digits: 8, needs: []string{"+"}, re: regexp.MustCompile(`\+\d{1,3}[-. ]?(\d[-. ]?){7,13}\d\b`)},
 	// Numbers of cards and Chinese identity cards carry a check digit, which
 	// tells most of them from order numbers and other IDs.
 	{contact: true, digits: 17, re: regexp.MustCompile(`\b[1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx]\b`), with: onlyIf(validIdentityNumber)},

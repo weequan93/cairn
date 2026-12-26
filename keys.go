@@ -62,8 +62,8 @@ func millis(t *time.Time) int64 {
 
 func (in *keySpec) validate() error {
 	in.Name = strings.TrimSpace(in.Name)
-	if !validName(in.Name, 100) {
-		return invalid("Enter a key name of up to 100 bytes")
+	if !validTitle(in.Name, 100) {
+		return badTitle(100)
 	}
 	if in.Type != "write" && in.Type != "ai_read" && in.Type != "human_read" {
 		return invalid("Choose write, ai_read or human_read")

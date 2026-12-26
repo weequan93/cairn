@@ -48,7 +48,10 @@ func (a *application) createTenant(_ http.ResponseWriter, r *http.Request) (any,
 	if err := bodyJSON(r, &in); err != nil {
 		return nil, err
 	}
-	if !validName(in.ID, 100) || !validName(in.Name, 200) || in.Status != "active" && in.Status != "suspended" {
+	if !validTitle(in.Name, 200) {
+		return nil, badTitle(200)
+	}
+	if !validName(in.ID, 100) || in.Status != "active" && in.Status != "suspended" {
 		return nil, invalid("Invalid tenant")
 	}
 	now := time.Now().UTC()

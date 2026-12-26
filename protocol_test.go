@@ -81,13 +81,28 @@ plain text`), 200)
 func TestSyslogFrames(t *testing.T) {
 	r := bufio.NewReader(strings.NewReader("5 hello6 world!<13>test\r\n"))
 	for _, want := range []string{"hello", "world!", "<13>test"} {
-		got, err := readSyslog(r)
+		got, _, err := readSyslog(r)
 		if err != nil || got != want {
 			t.Fatal(err, got)
 		}
 	}
-	if _, err := readSyslog(bufio.NewReader(strings.NewReader("9999999 x"))); err == nil {
+	if _, _, err := readSyslog(bufio.NewReader(strings.NewReader("9999999 x"))); err == nil {
 		t.Fatal("accepted oversized frame")
+	}
+	// Of a long message the beginning is kept, and the next one is not lost.
+	long := strings.Repeat("x", syslogLimit-1) + "日志"
+	for name, stream := range map[string]string{"lines": long + "\nnext\n", "counted": fmt.Sprintf("%d %s4 next", len(long), long)} {
+		r := bufio.NewReader(strings.NewReader(stream))
+		if got, whole, err := readSyslog(r); err != nil || got != long[:syslogLimit-1] || whole < len(long) {
+			t.Fatal(name, len(got), whole, err)
+		}
+		if got, whole, err := readSyslog(r); err != nil || got != "next" || whole != 0 {
+			t.Fatal(name, "after a long message:", got, whole, err)
+		}
+	}
+	exact := strings.Repeat("y", syslogLimit)
+	if got, whole, err := readSyslog(bufio.NewReader(strings.NewReader(exact + "\r\n"))); err != nil || got != exact || whole != 0 {
+		t.Fatal("at the limit:", len(got), whole, err)
 	}
 }
 

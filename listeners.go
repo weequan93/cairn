@@ -265,6 +265,7 @@ type syslogSink struct {
 type sysMessage struct {
 	ip, line string
 	at       time.Time
+	bytes    int // of the whole message, if line is only its beginning
 }
 
 const (
@@ -396,6 +397,9 @@ func (s *syslogSink) deliver(messages []sysMessage, key string, now time.Time) e
 		}
 		attrs := decodeObject(e.Attributes)
 		rule.apply(&e, attrs, at)
+		if m.bytes > 0 {
+			attrs["syslog_truncated_bytes"] = m.bytes
+		}
 		e.Attributes = asText(attrs)
 		if !p.allows(e.Service) {
 			// Counted here, because one such log would refuse the whole batch.
@@ -478,43 +482,82 @@ func (m sysMessage) size() int64 { return int64(len(m.line)) + 64 }
 
 const syslogLimit = 65536
 
-// RFC 6587 octet-counting and newline-delimited framing.
-func readSyslog(r *bufio.Reader) (string, error) {
+// syslogPatience is how long a message that has begun may take to arrive.
+const syslogPatience = 2 * time.Minute
+
+// syslogConnections is how many devices can be connected at a time.
+const syslogConnections = 1024
+
+// RFC 6587 octet-counting and newline-delimited framing. Of a message above the
+// limit it returns the beginning, and the size of all of it.
+func readSyslog(r *bufio.Reader) (line string, whole int, err error) {
 	if first, err := r.Peek(1); err != nil {
-		return "", err
+		return "", 0, err
 	} else if first[0] >= '1' && first[0] <= '9' {
 		var n int
-		for i := 0; i < 6; i++ {
+		for i := 0; i < 7; i++ {
 			c, err := r.ReadByte()
 			if err != nil {
-				return "", err
+				return "", 0, err
 			}
-			if c == ' ' && n > 0 && n <= syslogLimit {
-				data := make([]byte, n)
-				_, err = io.ReadFull(r, data)
-				return string(data), err
+			if c == ' ' {
+				data := make([]byte, min(n, syslogLimit))
+				if _, err = io.ReadFull(r, data); err != nil {
+					return "", 0, err
+				}
+				if n > syslogLimit {
+					_, err = r.Discard(n - syslogLimit)
+					return wholeRunes(data), n, err
+				}
+				return string(data), 0, nil
 			}
 			if c < '0' || c > '9' {
 				break
 			}
 			n = n*10 + int(c-'0')
 		}
-		return "", errors.New("invalid Syslog octet count")
+		return "", 0, errSyslogFrame
 	}
-	data, err := r.ReadSlice('\n')
-	if err == io.EOF && len(data) > 0 {
-		err = nil
+	var data []byte
+	size := 0
+	for {
+		piece, err := r.ReadSlice('\n')
+		size += len(piece)
+		data = append(data, piece[:min(len(piece), syslogLimit+2-len(data))]...)
+		if err == bufio.ErrBufferFull {
+			continue
+		}
+		if err != nil && (err != io.EOF || size == 0) {
+			return "", 0, err
+		}
+		break
 	}
-	if err != nil {
-		return "", err
+	if text := strings.TrimRight(string(data), "\r\n"); len(text) <= syslogLimit {
+		return text, 0, nil
 	}
-	return strings.TrimRight(string(data), "\r\n"), nil
+	return wholeRunes(data[:syslogLimit]), size, nil
+}
+
+var errSyslogFrame = errors.New("invalid Syslog octet count")
+
+// wholeRunes drops a character that was cut at the end.
+func wholeRunes(data []byte) string {
+	for n := 1; n < utf8.UTFMax && n <= len(data); n++ {
+		if c := data[len(data)-n]; utf8.RuneStart(c) {
+			if !utf8.FullRune(data[len(data)-n:]) {
+				data = data[:len(data)-n]
+			}
+			break
+		}
+	}
+	return string(data)
 }
 
 func (s *syslogSink) tcp(ctx context.Context, l net.Listener) {
 	var active sync.WaitGroup
 	defer active.Wait()
-	slots := make(chan struct{}, 64)
+	slots := make(chan struct{}, syslogConnections)
+	var warned time.Time
 	for {
 		conn, err := l.Accept()
 		if err != nil {
@@ -529,6 +572,11 @@ func (s *syslogSink) tcp(ctx context.Context, l net.Listener) {
 		case slots <- struct{}{}:
 		default:
 			conn.Close()
+			s.app.stats.rejected.Add(1)
+			if time.Since(warned) > time.Minute {
+				warned = time.Now()
+				slog.Warn("syslog connection refused: too many devices are connected", "ip", ip, "limit", syslogConnections)
+			}
 			continue
 		}
 		active.Add(1)
@@ -538,15 +586,33 @@ func (s *syslogSink) tcp(ctx context.Context, l net.Listener) {
 			defer conn.Close()
 			stop := context.AfterFunc(ctx, func() { conn.Close() })
 			defer stop()
-			reader := bufio.NewReaderSize(conn, syslogLimit)
+			reader := bufio.NewReader(conn)
+			// A device may be silent for days. Closing its connection would lose the
+			// next message, which it can still send without an error. TCP itself
+			// finds out about devices that are gone. Only what has begun must end.
+			if secure, ok := conn.(*tls.Conn); ok {
+				conn.SetDeadline(time.Now().Add(syslogPatience))
+				if secure.Handshake() != nil {
+					return
+				}
+				conn.SetDeadline(time.Time{})
+			}
 			for {
-				conn.SetReadDeadline(time.Now().Add(2 * time.Minute))
-				line, err := readSyslog(reader)
+				if _, err := reader.Peek(1); err != nil {
+					return
+				}
+				conn.SetReadDeadline(time.Now().Add(syslogPatience))
+				line, whole, err := readSyslog(reader)
+				conn.SetReadDeadline(time.Time{})
 				if err != nil {
+					if ctx.Err() == nil {
+						s.app.stats.rejected.Add(1)
+						slog.Warn("syslog message not readable, connection closed", "ip", ip, "error", err)
+					}
 					return
 				}
 				if line != "" {
-					m := sysMessage{ip, line, time.Now().UTC()}
+					m := sysMessage{ip: ip, line: line, at: time.Now().UTC(), bytes: whole}
 					if s.room.Acquire(ctx, m.size()) != nil {
 						return
 					}
@@ -576,7 +642,7 @@ func (s *syslogSink) udp(c net.PacketConn) {
 		if n == 0 || !s.allowed(ip) {
 			continue
 		}
-		m := sysMessage{ip, strings.TrimRight(string(buf[:n]), "\r\n"), time.Now().UTC()}
+		m := sysMessage{ip: ip, line: strings.TrimRight(string(buf[:n]), "\r\n"), at: time.Now().UTC()}
 		if !s.room.TryAcquire(m.size()) {
 			s.app.stats.rejected.Add(1)
 			continue

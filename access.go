@@ -290,6 +290,17 @@ func (e *apiError) Error() string { return e.body.Code + ": " + e.body.Message }
 func failure(status int, code, message, hint string) error {
 	return &apiError{status, problem{code, message, hint}}
 }
+
+// validTitle is for names people write, so it counts characters: a Chinese one
+// takes three bytes.
+func validTitle(s string, n int) bool {
+	return validName(s, 4*n) && utf8.RuneCountInString(s) <= n
+}
+
+func badTitle(n int) error {
+	return failure(422, "INVALID_NAME", fmt.Sprintf("Enter a name of 1 to %d characters on one line", n), "Shorten the name or fill it in.")
+}
+
 func invalid(message string) error {
 	return failure(422, "VALIDATION", message, "Check the supplied fields and retry.")
 }

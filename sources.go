@@ -56,8 +56,11 @@ func (a *application) createSource(_ http.ResponseWriter, r *http.Request) (any,
 	if _, err := location(in.Timezone); err != nil {
 		return nil, err
 	}
-	if !validName(in.Name, 90) || !safeIdentifier.MatchString(in.Service) || !safeIdentifier.MatchString(in.Env) {
-		return nil, invalid("Enter a name and use letters, digits, dot, dash or underscore for service and environment")
+	if !validTitle(in.Name, 90) {
+		return nil, badTitle(90)
+	}
+	if !safeIdentifier.MatchString(in.Service) || !safeIdentifier.MatchString(in.Env) {
+		return nil, invalid("Use letters, digits, dot, dash or underscore for service and environment")
 	}
 	if !slices.Contains([]string{"http", "server", "docker", "k8s", "otel", "loki", "bulk", "syslog", "file", "cloudwatch", "worker", "browser"}, in.Scenario) {
 		return nil, invalid("Choose a supported source scenario")

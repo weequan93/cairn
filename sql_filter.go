@@ -153,10 +153,10 @@ func (p *parser) beforeCursor(q *searchPlan) {
 	p.columns["log_id"] = true
 	if withRef {
 		p.columns["record_ref"] = true
-		q.fixed.add("(timestamp, log_id, record_ref) < (CAST(? AS TIMESTAMP), ?, ?)", ts, id, ref)
+		q.before(ts, id, ref)
 		return
 	}
-	q.fixed.add("(timestamp, log_id) < (CAST(? AS TIMESTAMP), ?)", ts, id)
+	q.before(ts, id)
 }
 
 func (p *parser) predicates(q *searchPlan) *problem {
