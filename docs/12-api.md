@@ -47,7 +47,7 @@ WHERE service = 'payments' AND message ILIKE '%timeout%'
 ORDER BY timestamp DESC LIMIT 10
 ```
 
-支持 `*`、列名、`count(*)`、`count(列)`、`count(distinct 列)`、`min(列)`、`max(列)`、`date_trunc('hour', timestamp)`、`AS` 别名、`WHERE` 的 `AND` 条件、`GROUP BY`、`ORDER BY` 及正整数 `LIMIT`。字符串用单引号，字符串中的单引号写两次。`has_payload` 可与 `true` 或 `false` 比较。比较支持 `=`、`!=`、`<>`、`<`、`>`、`<=`、`>=`、`IS NULL`、`IS NOT NULL`。字符串列支持最多 64 个值的 `IN`。
+支持 `*`、列名、`count(*)`、`count(列)`、`count(distinct 列)`、`min(列)`、`max(列)`、`date_trunc('hour', timestamp)`、`AS` 别名、`WHERE` 的 `AND` 条件、`GROUP BY`、`ORDER BY` 及正整数 `LIMIT`。字符串用单引号，字符串中的单引号写两次。`has_payload` 可与 `true` 或 `false` 比较。比较支持 `=`、`!=`、`<>`、`<`、`>`、`<=`、`>=`、`IS NULL`、`IS NOT NULL`、`IS DISTINCT FROM '值'`。`level` 的值不区分大小写，也接受 `warning`、`err` 等常见写法，如 `level='error'`。没有某个属性的日志不满足 `属性 != '值'`；需要包含这些日志时用 `IS DISTINCT FROM`。字符串列支持最多 64 个值的 `IN`。
 
 ```sql
 SELECT date_trunc('hour', timestamp) AS hour_start,
@@ -201,7 +201,7 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 }
 ```
 
-把示例时间替换为实际事件范围。`q` 按消息子串匹配。`levels` 与 `services` 各自可多选，同组满足任意一项，不同组需同时满足。最多 16 个字段条件，支持 `service`、`level`、`trace_id`、`log_id`、`message` 及 `attributes.<键>`，操作为 `=`、`!=` 或 `contains`。属性先尝试匹配带点的完整键名，再尝试嵌套对象和数组路径。`attributes.cairn.source_id` 只匹配服务器标注的来源。响应包含 `rows`、`total`、`histogram`、`sql`、`scanned_bytes`、`file_count`、`took_ms`。有 `next_cursor` 时保持原条件，把它作为 `cursor` 请求下一页。
+把示例时间替换为实际事件范围。`q` 按消息子串匹配。`levels` 与 `services` 各自可多选，同组满足任意一项，不同组需同时满足。最多 16 个字段条件，支持 `service`、`level`、`trace_id`、`log_id`、`message` 及 `attributes.<键>`，操作为 `=`、`!=` 或 `contains`。属性使用 `!=` 时，结果包含没有该属性的日志。属性先尝试匹配带点的完整键名，再尝试嵌套对象和数组路径。`attributes.cairn.source_id` 只匹配服务器标注的来源。响应包含 `rows`、`total`、`histogram`、`sql`、`scanned_bytes`、`file_count`、`took_ms`。有 `next_cursor` 时保持原条件，把它作为 `cursor` 请求下一页。
 
 ## 管理员接口
 
@@ -238,7 +238,7 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `GET /announcements` | 任何已登录账号。当前公告；账号还没有同意现行条款时另有 `terms` |
 | `POST /terms` | 任何通过单点登录的账号。提交 `{"version":"<terms 中的版本>"}` 记录同意，版本不是现行版本时返回 `409 TERMS_CHANGED` |
 | `PUT /platform/accounts` | 仅平台管理员。提交 `{"subject":"…","banned":true,"reason":"…"}` 封禁，`banned` 为 `false` 时解除 |
-| `GET /alerts`、`POST /alerts` | 按当前租户列出或创建指标告警，每个组织最多 50 条。`metric` 为 `error_logs`（ERROR 和 FATAL 日志条数，按收到的分钟统计）、`ingest_events`、`ingest_bytes` 或 `query_calls`。`condition` 为 `above`（默认，达到阈值时告警）或 `below`（低于阈值时告警，阈值 1 表示收不到日志）。`error_logs` 和 `ingest_events` 可用 `service`、`query` 限定服务和正文关键词，按日志自身的时间统计，窗口最多 1440 分钟，每个组织最多 10 条（`ALERT_SCOPE_LIMIT`），不计入查询次数。检查失败时列表中的 `last_error` 为错误代码。`email` 为 `true` 时给所有者和管理员发邮件，服务端没有配置邮件时返回 422；列表中的 `email_available` 表示能否使用。列表只返回 Webhook 的主机名 `webhook_host`。创建时可传 `webhook_url` 与 `webhook_secret`，密钥只写入服务端，不会出现在响应中。默认租户（运营方）可用 HTTPS 或本机 HTTP 地址；其他租户只能用公网 HTTPS，连接时还会校验解析出的地址，且不经过代理。Slack（`hooks.slack.com`）、飞书（`open.feishu.cn`、`open.larksuite.com`）、钉钉（`oapi.dingtalk.com`）和企业微信（`qyapi.weixin.qq.com`）的群机器人地址按原样填写，此时 `webhook_secret` 可省略；飞书和钉钉机器人开启签名时填它的密钥 |
+| `GET /alerts`、`POST /alerts` | 按当前租户列出或创建指标告警，每个组织最多 50 条。`metric` 为 `error_logs`（ERROR 和 FATAL 日志条数，按收到的分钟统计，取进行中的窗口和最近一个完整窗口中较大的值，因此窗口为 1 分钟时也不会漏掉短时间的错误）、`ingest_events`、`ingest_bytes` 或 `query_calls`。`condition` 为 `above`（默认，达到阈值时告警）或 `below`（低于阈值时告警，阈值 1 表示收不到日志）。`error_logs` 和 `ingest_events` 可用 `service`、`query` 限定服务和正文关键词，按日志自身的时间统计，窗口最多 1440 分钟，每个组织最多 10 条（`ALERT_SCOPE_LIMIT`），不计入查询次数。检查失败时列表中的 `last_error` 为错误代码。`email` 为 `true` 时给所有者和管理员发邮件，服务端没有配置邮件时返回 422；列表中的 `email_available` 表示能否使用。列表只返回 Webhook 的主机名 `webhook_host`。创建时可传 `webhook_url` 与 `webhook_secret`，密钥只写入服务端，不会出现在响应中。默认租户（运营方）可用 HTTPS 或本机 HTTP 地址；其他租户只能用公网 HTTPS，连接时还会校验解析出的地址，且不经过代理。Slack（`hooks.slack.com`）、飞书（`open.feishu.cn`、`open.larksuite.com`）、钉钉（`oapi.dingtalk.com`）和企业微信（`qyapi.weixin.qq.com`）的群机器人地址按原样填写，此时 `webhook_secret` 可省略；飞书和钉钉机器人开启签名时填它的密钥 |
 | `PUT /alerts/{id}` | 更新规则名称、指标、窗口、阈值、恢复值、冷却、级别、`enabled`、`email` 和 Webhook。省略 `email`、`condition`、`service`、`query` 时保持不变。省略 Webhook 字段时保留原配置，传 `clear_webhook:true` 可显式清除地址和密钥。省略 `webhook_secret` 且地址不变时保留原密钥 |
 | `POST /alerts/{id}/test` | 向规则的群机器人或 Webhook 地址发送一条测试消息；规则启用邮件时，另发一封测试邮件给调用者本人。返回 `delivered`（全部送出）、`error`（Webhook 失败原因）、`mailed_to` 和 `mail_failed`。每个组织每分钟最多 6 次，发邮件的每天最多 30 次（`ALERT_TEST_LIMIT`），不产生告警记录。通用 Webhook 收到的 JSON 带 `"test":true` 和 `"state":"test"` |
 | `DELETE /alerts/{id}` | 提交 `{"confirm":true}` 删除当前租户的规则及其告警记录，并写入审计 |

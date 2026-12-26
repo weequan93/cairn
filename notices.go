@@ -129,6 +129,13 @@ func (s *store) notices(tenant string, now time.Time) ([]notice, error) {
 		return nil, err
 	}
 	out = append(out, keys...)
+	var crowded bool
+	if err := s.catalog.QueryRow("SELECT count(*)>0 FROM notices WHERE tenant_id=? AND kind='services_full' AND period=?", tenant, usageMonth(now)).Scan(&crowded); err != nil {
+		return nil, err
+	}
+	if crowded {
+		out = append(out, notice{Kind: "services_full", period: usageMonth(now)})
+	}
 	q, err := s.quotaFor(tenant)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, nil
@@ -240,6 +247,9 @@ func (a *application) mailNotice(tenant string, n notice, now time.Time) error {
 	if n.KeyID != "" {
 		about, page = "查看密钥：", "keys"
 	}
+	if n.Kind == "services_full" {
+		about, page = "查看日志：", "logs"
+	}
 	text += "\r\n\r\n" + about + "\r\n" + a.consoleLink(page, tenant) + "\r\n\r\n你收到这封邮件是因为你是该组织的所有者。\r\n"
 	left := 0
 	for _, to := range owners {
@@ -292,6 +302,8 @@ func (n notice) message(now time.Time) (subject, text string) {
 			what = "已轮换的旧写入密钥「" + n.Name + "」"
 		}
 		return "Cairn 旧写入密钥即将停用", what + "仍在使用，将在 " + n.Until.UTC().Format("2006-01-02 15:04") + "（UTC）停用，之后用它发送的日志会被拒绝。请在此之前把采集端换成轮换时得到的新密钥。"
+	case "services_full":
+		return "Cairn 服务名数量已达上限", fmt.Sprintf("一个组织最多有 %d 个服务名。超出后，新服务名的日志仍会保存，但归入服务「%s」，原名在属性 service_raw 中。常见原因是把请求 ID 或主机名当成了服务名，请检查采集端的设置。", maxServices, otherServices)
 	case "bytes_full", "events_full":
 		return "Cairn 本月写入额度已用完", "本月写入额度已用完，新日志会被拒绝，已有数据仍可查询。额度在 " + next + "（UTC）恢复，也可以升级套餐。"
 	case "queries_full":

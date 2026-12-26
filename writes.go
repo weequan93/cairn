@@ -5,6 +5,8 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -13,7 +15,7 @@ import (
 // one of the few processing slots. Bodies are read first, within a memory
 // allowance per organisation; only then does the request wait for a slot.
 const (
-	writeWait      = time.Second
+	writeWait      = 3 * time.Second // longer than one long write keeps the writer
 	tenantBodies   = 16 << 20
 	allBodies      = 192 << 20
 	smallBody      = 64 << 10
@@ -140,8 +142,144 @@ func (a *application) receiveWrite(w http.ResponseWriter, r *http.Request) {
 		busy()
 		return
 	}
+	done = sync.OnceFunc(done)
 	defer done()
-	a.receive(w, r)
+	a.receive(w, r.WithContext(context.WithValue(r.Context(), writeSlot{}, done)))
+}
+
+// writeSlot is where a request keeps the function that gives its slot back.
+type writeSlot struct{}
+
+// Batches that take long are stored apart from the others: old logs, those with
+// very many logs, and those for many services and hours, because each of these
+// is a file. They give their processing slot back and take turns for each
+// commit, first come first served among organisations. So a large import holds
+// up neither the ordinary writes nor the imports of others for long.
+const (
+	wideBatch = 16 // services and hours
+	turnWait  = 10 * time.Second
+	// The answer must be sent before the server closes the connection.
+	longWriteTime  = 25 * time.Second
+	longWriteBytes = 128 << 20
+)
+
+type longWrites struct {
+	turn  chan struct{}
+	turns tenantSlots
+	mu    sync.Mutex
+	total int64
+	held  map[string]int64 // by organisation
+}
+
+// enter admits a batch of that size if there is memory for it. Each
+// organisation may hold a third of what is free. turn waits until the
+// next part may be stored. A resumable batch is given up when that takes too
+// long or its sender has gone.
+func (l *longWrites) enter(ctx context.Context, tenant string, size int64, resumable bool) (turn func(part int) (func(), error), done func(), ok bool) {
+	tenant = tenantOrDefault(tenant)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.held[tenant]+size > (longWriteBytes-l.total)/3 {
+		return nil, nil, false
+	}
+	if l.held == nil {
+		l.held = map[string]int64{}
+	}
+	l.held[tenant] += size
+	l.total += size
+	started := time.Now()
+	turn = func(part int) (func(), error) {
+		waiting, wait := ctx, turnWait
+		if part > 0 && !resumable {
+			waiting, wait = context.WithoutCancel(ctx), time.Hour
+		} else if part > 0 && time.Since(started) > longWriteTime {
+			return nil, limited()
+		}
+		release, ok := l.turns.acquire(waiting, l.turn, tenant, 1, maxWriteWaiter, wait)
+		if !ok {
+			return nil, limited()
+		}
+		return release, nil
+	}
+	return turn, func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.total -= size
+		if l.held[tenant] -= size; l.held[tenant] == 0 {
+			delete(l.held, tenant)
+		}
+	}, true
+}
+
+// wide reports whether a batch becomes many files.
+func (b batch) wide() bool {
+	parts := map[string]bool{}
+	for _, e := range b.events {
+		if parts[partition(e)] = true; len(parts) > wideBatch {
+			return true
+		}
+	}
+	return false
+}
+
+// untimed reports whether logs have only the time of their arrival.
+func (b batch) untimed() bool {
+	return slices.ContainsFunc(b.events, func(e event) bool { return strings.Contains(e.Attributes, `"timestamp_fallback":true`) })
+}
+
+// Every service gets files of its own each hour, so their number is limited.
+// Names above that are usually a mistake, such as a request ID. Their logs are
+// kept under one name, with the original in service_raw.
+const (
+	maxServices   = 500
+	otherServices = "other"
+	servicesFresh = 10 * time.Minute
+)
+
+type knownServices struct {
+	mu      sync.Mutex
+	tenants map[string]*serviceSet
+}
+
+type serviceSet struct {
+	read  time.Time
+	names map[string]bool
+	full  bool
+}
+
+// admitService reports whether an organisation may store logs under a name. It
+// may use those it has, and new ones up to the limit. first is true for the
+// first refusal in a while.
+func (s *store) admitService(tenant, name string) (ok, first bool) {
+	tenant = tenantOrDefault(tenant)
+	k := &s.services
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	set := k.tenants[tenant]
+	if set == nil || time.Since(set.read) > servicesFresh {
+		set = &serviceSet{read: time.Now(), names: map[string]bool{otherServices: true}}
+		s.mu.RLock()
+		for _, f := range s.files {
+			if tenantOrDefault(f.Tenant) == tenant {
+				set.names[f.Service] = true
+			}
+		}
+		s.mu.RUnlock()
+		if k.tenants == nil {
+			k.tenants = map[string]*serviceSet{}
+		}
+		k.tenants[tenant] = set
+	}
+	if set.names[name] {
+		return true, false
+	}
+	if len(set.names) > maxServices {
+		first = !set.full
+		set.full = true
+		return false, first
+	}
+	set.names[name] = true
+	return true, false
 }
 
 // acquireWrite reserves a processing slot. With several organisations each may

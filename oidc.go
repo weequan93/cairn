@@ -75,16 +75,15 @@ func parseOIDCJWKS(raw []byte) (map[string]*rsa.PublicKey, error) {
 		return nil, errors.New("invalid OIDC JWKS")
 	}
 	keys := make(map[string]*rsa.PublicKey, len(doc.Keys))
+	// Providers also list keys for other algorithms and purposes.
 	for _, item := range doc.Keys {
-		kid, ok := item["kid"].(string)
-		if !ok || kid == "" {
-			return nil, errors.New("OIDC JWK missing kid")
+		kid, _ := item["kid"].(string)
+		if key, err := rsaPublicKeyFromJWK(item); err == nil && kid != "" && item["use"] != "enc" {
+			keys[kid] = key
 		}
-		key, err := rsaPublicKeyFromJWK(item)
-		if err != nil {
-			return nil, err
-		}
-		keys[kid] = key
+	}
+	if len(keys) == 0 {
+		return nil, errors.New("OIDC JWKS has no RSA signing key")
 	}
 	return keys, nil
 }

@@ -12,6 +12,18 @@ type predicateColumn struct {
 	args       []any
 }
 
+// levelName is a level as it is stored, for one written in another way.
+func levelName(value string) string {
+	upper := strings.ToUpper(strings.TrimSpace(value))
+	if name := levels[upper]; name != "" {
+		return name
+	}
+	if upper == "UNKNOWN" {
+		return upper
+	}
+	return value
+}
+
 func (p *parser) literal() string {
 	tok := p.pop()
 	if len(tok) < 2 || tok[0] != '\'' {
@@ -86,6 +98,9 @@ func (p *parser) membership(q *searchPlan, col predicateColumn) bool {
 	scoped := col.name == "service"
 	for {
 		value := p.literal()
+		if col.name == "level" {
+			value = levelName(value)
+		}
 		if value == "" {
 			scoped = false
 		}
@@ -176,6 +191,11 @@ func (p *parser) predicates(q *searchPlan) *problem {
 					scoped = true
 				}
 			case "is":
+				if p.eat("distinct") {
+					p.need("from")
+					dest.add(col.expr+" IS DISTINCT FROM ?", append(col.args, p.literal())...)
+					break
+				}
 				suffix := " IS NULL"
 				if p.eat("not") {
 					suffix = " IS NOT NULL"
@@ -198,6 +218,9 @@ func (p *parser) predicates(q *searchPlan) *problem {
 					bound = tok == "true"
 				} else {
 					val := p.literal()
+					if col.name == "level" && (op == "=" || op == "!=" || op == "<>") {
+						val = levelName(val)
+					}
 					bound = val
 					if op == "=" && val != "" {
 						switch col.name {

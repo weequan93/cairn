@@ -34,8 +34,9 @@ curl -fsS "$CAIRN_URL/ingest/ndjson" \
 - 日志已注明时区时按原时间转换到 UTC。缺少时区时采用解析规则指定的时区，其次为数据源时区，默认 UTC。例如把来源配置为 `Asia/Singapore`，`2026-12-15 09:00:00` 对应 `2026-12-15T01:00:00Z`。修改时区只影响之后的写入。时间缺失或无效时使用接收时间并标记。
 - 级别取自 `level`、`severity` 或 `lvl`，没有可识别的值时再看 `log.level`、`levelname`、`level_name`、`loglevel`、`severity_text` 和 `@l`。不区分大小写，`crit`、`alert`、`emergency` 记为 FATAL，`severe` 记为 ERROR，`notice` 记为 INFO，`verbose` 记为 DEBUG，Pino 和 Bunyan 的数字 10 至 60 记为 TRACE 至 FATAL。含义不完全相同时，原值保留在 `level_raw`；无法识别的记为 UNKNOWN。时间取自 `timestamp`、`ts`、`time` 或 `@timestamp`，都没有时再看 `datetime`、`asctime` 和 `@t`。
 - `source_id` 可用于检查 HTTP 请求与绑定来源是否一致。密钥决定来源与权限。写入不能通过日志中的 `cairn.source_id` 改变归属。有效密钥丢失时请轮换，密钥过期或吊销后可在数据源设置重新签发。
-- 服务器端 HTTP 批次建议控制在 4 MiB 以内，压缩前后均有上限。一次最多 65,536 条，归一化后最多 32 MiB，HTTP、OTLP（含 gRPC）、Elasticsearch Bulk 和 Loki 相同，因此 OpenTelemetry Collector 默认的每批 8,192 条可以直接使用。超过 4,096 条、8 MiB 或 64 个服务与事件小时组合的批次会分几次写入，回执合并返回；中途失败时原样重发即可，已写入的部分计为重复。浏览器 SDK 和其他协议还有各自的限制。遇到 413 时按完整事件拆分，子批次使用不同的请求键。
+- 服务器端 HTTP 批次建议控制在 4 MiB 以内，压缩前后均有上限。一次最多 65,536 条，归一化后最多 32 MiB，HTTP、OTLP（含 gRPC）、Elasticsearch Bulk 和 Loki 相同，因此 OpenTelemetry Collector 默认的每批 8,192 条可以直接使用。超过 4,096 条、8 MiB 或 64 个服务与事件小时组合的批次会分几次写入，回执合并返回；中途失败时原样重发即可，已写入的部分计为重复。这类大批次、涉及 16 个以上服务与小时组合的批次、迟到日志和历史导入按组织轮流写入，不占用普通写入的名额；等候较久时返回 429，原样重发会从中断处继续。浏览器 SDK 和其他协议还有各自的限制。遇到 413 时按完整事件拆分，子批次使用不同的请求键。
 - `/ingest/ndjson` 与 `/ingest/text` 的成功回执包含 `accepted`、`duplicates`、`rejected`，有问题时查看 `errors` 和 `truncated`。历史导入中早于留存期的条数在 `expired`，已包含在 `rejected` 内。一个字段被截短的事件仍可计入成功数。`message` 和序列化后的 `attributes` 各限 512 KiB，超过时保留合法 UTF-8 和 JSON，并将原字节数写入 `attributes` 中的 `cairn.truncated`。小于上限、超过 4 KiB 的原文另存，可通过详情取回。被截去的尾部或在写入时脱敏的值无法恢复。
+- 每个组织最多使用 500 个服务名。超出后，新服务名的日志仍会保存，但归入服务 `other`，原名写入属性 `service_raw`，控制台会提示，所有者会收到邮件。已有的服务名和密钥中指定的服务不受影响。请勿把请求 ID、容器 ID 等不断变化的值作为服务名，应放在属性中。
 - 收到 429 时遵守 `Retry-After`，收到 503 或连接中断时使用有上限的退避重试。`Idempotency-Key` 用于同一请求的重试。客户端 `log_id` 应在项目内唯一。服务为每个组织保留最近 50,000 个请求键与客户端日志 ID 的指纹，互不影响，超出后重复发送可能再次入库。没有带 `log_id` 的日志由服务端生成 ID，不占用这个窗口，重试时靠 `Idempotency-Key` 识别。不要在确认后改变正文并复用原请求键。
 
 ## 服务器文件与 Docker
@@ -221,6 +222,8 @@ const log = createLogger({
 log.log('checkout loaded', { fields: { route: 'checkout' } });
 await log.flush();
 ```
+
+断网或服务不可用时，日志留在页面内存的队列中（最多 256 条），重试间隔从 1 秒逐步加长到 30 秒，网络恢复后立即补发。连续失败四次时 `onError` 会收到一次通知，日志仍会继续发送。服务明确拒绝的批次不再重试，并交给 `onError`。`flush()` 在连续失败四次后返回错误，日志仍留在队列；`close()` 此时放弃未发出的日志并说明条数。关闭或刷新页面后，队列中的日志不会保留。
 
 ## 历史回填
 

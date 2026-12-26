@@ -128,6 +128,7 @@ func (g *otlpServer) export(stream grpc.ServerStream) error {
 		g.app.stats.throttled.Add(1)
 		return grpcFailure(limited())
 	}
+	release = sync.OnceFunc(release)
 	defer release()
 	request := plogotlp.NewExportRequest()
 	if err := request.UnmarshalProto(raw); err != nil {
@@ -141,7 +142,7 @@ func (g *otlpServer) export(stream grpc.ServerStream) error {
 	if ids := md.Get("idempotency-key"); len(ids) == 1 {
 		key = ids[0]
 	}
-	rec, err := g.app.accept(b, p, key)
+	rec, err := g.app.acceptFrom(ctx, b, p, key, release)
 	if err != nil {
 		return grpcFailure(err)
 	}

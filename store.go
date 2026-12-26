@@ -84,7 +84,8 @@ type store struct {
 	batches        batchBuffer
 	mirror         *walMirror
 	lateWindow     time.Duration
-	backfill       chan struct{}
+	longWrites     longWrites
+	services       knownServices
 	results        resultCache
 	querySlots     tenantSlots
 	redact         redactor
@@ -156,7 +157,7 @@ func openWithLease(dir string, cfg archiveConfig, remote archive, mirror, leaseP
 	if strings.ContainsAny(root, "*?[]") {
 		return nil, errors.New("data path cannot contain glob characters")
 	}
-	s := &store{root: root, lateWindow: time.Hour, backfill: make(chan struct{}, 1), queries: make(chan struct{}, 2)}
+	s := &store{root: root, lateWindow: time.Hour, longWrites: longWrites{turn: make(chan struct{}, 1)}, queries: make(chan struct{}, 2)}
 	if leasePath != "" {
 		s.lease = fileLeaseStore{path: leasePath}
 	}

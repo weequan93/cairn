@@ -62,7 +62,7 @@ docker compose up --build
 | `syslog_udp`、`syslog_tcp`、`syslog_tls` | `CAIRN_SYSLOG_UDP`、`CAIRN_SYSLOG_TCP`、`CAIRN_SYSLOG_TLS` | 独立端口，默认都关闭。TLS 端口需要证书 |
 | `syslog_peers` | `CAIRN_SYSLOG_PEERS` | 允许的 CIDR 数组。环境变量使用逗号分隔，非回环监听时必填 |
 | `trusted_proxies` | `CAIRN_TRUSTED_PROXIES` | 前置代理的 CIDR 数组，环境变量用逗号分隔。只采信这些网段转发的来源地址，HTTP 和 OTLP/gRPC 都适用 |
-| `late_minutes` | `CAIRN_LATE_MINUTES` | 迟到阈值，默认 60 分钟。迟到写入和历史回填共用一个受限名额 |
+| `late_minutes` | `CAIRN_LATE_MINUTES` | 迟到阈值，默认 60 分钟。迟到写入、历史回填和大批次按组织轮流提交，不占用普通写入的名额 |
 | `audit_days` | `CAIRN_AUDIT_DAYS` | 审计记录保留天数，默认 365，最少 30。填 `0` 表示永久保留 |
 | `storage.hot_minutes`、`storage.cache_mb` | `CAIRN_HOT_MINUTES`、`CAIRN_CACHE_MB` | 远端归档后保留的热窗口和额外冷缓存，默认 15 分钟和 256 MiB |
 | `assistant.model`、`assistant.endpoint` | `CAIRN_LOCAL_MODEL`、`CAIRN_LOCAL_ENDPOINT` | 可选的本机 Ollama 模型和回环地址 |

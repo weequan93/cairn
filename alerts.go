@@ -502,7 +502,11 @@ func (a *application) measureAlert(tenant string, r alertRule, from, to time.Tim
 	}
 	query, args := `SELECT COALESCE(SUM(quantity),0) FROM usage_events WHERE tenant_id=? AND metric=? AND occurred_at>=?`, []any{tenant, r.Metric, from.UnixMilli()}
 	if r.Metric == errorLogs {
-		query, args = `SELECT COALESCE(SUM(errors),0) FROM traffic WHERE tenant_id=? AND minute>?`, []any{tenant, from.UnixMilli() / 60000}
+		// Counted by the minute. The minute in progress would hide part of the
+		// oldest one, so the latest complete ones are looked at as well.
+		first := from.UnixMilli() / 60000
+		query, args = `SELECT max(COALESCE(SUM(errors) FILTER (WHERE minute>?2),0),COALESCE(SUM(errors) FILTER (WHERE minute<?3),0)) FROM traffic
+ WHERE tenant_id=?1 AND minute>=?2`, []any{tenant, first, to.UnixMilli() / 60000}
 	}
 	err = a.catalog.QueryRow(query, args...).Scan(&value)
 	return value, err

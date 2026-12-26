@@ -195,6 +195,19 @@ func (s *store) bindBatch(b *batch, p principal) error {
 		if !p.allows(e.Service) {
 			return forbidden()
 		}
+		// A key for certain services names them, so those are meant.
+		if len(p.Services) == 0 {
+			ok, first := s.admitService(p.TenantID, e.Service)
+			if first {
+				if err := s.recordNotice(tenantOrDefault(p.TenantID), "services_full", usageMonth(now), now); err != nil {
+					return err
+				}
+			}
+			if !ok {
+				put(attrs, "service_raw", e.Service)
+				e.Service = otherServices
+			}
+		}
 		if b.history {
 			// Storing it would only charge for a log that maintenance removes.
 			if limit := policy.days(e.Service); expired(e.Timestamp, limit, now) {

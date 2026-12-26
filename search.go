@@ -141,7 +141,10 @@ func (p *searchPlan) useIndexes(files []part) {
 	}
 }
 func (c *condition) field(name string, f searchFilter, args ...any) {
-	if f.Op == "contains" {
+	if f.Op == "!=" && len(args) > 0 {
+		// An attribute that a log does not have is not equal to anything.
+		c.add(name+" IS DISTINCT FROM ?", append(args, f.Value)...)
+	} else if f.Op == "contains" {
 		c.add("contains(lower("+name+"), lower(?))", append(args, f.Value)...)
 	} else {
 		c.add(name+" "+f.Op+" ?", append(args, f.Value)...)
@@ -212,6 +215,9 @@ func buildSearch(in searchRequest, actor principal) (searchPlan, error) {
 		}
 		switch f.Field {
 		case "service", "level", "log_id", "trace_id":
+			if f.Field == "level" && f.Op != "contains" {
+				f.Value = levelName(f.Value)
+			}
 			p.fixed.field(f.Field, f)
 			if f.Op == "=" {
 				switch f.Field {

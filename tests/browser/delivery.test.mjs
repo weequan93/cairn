@@ -71,6 +71,39 @@ test('trace IDs the server would refuse are left out',()=>{
   assert.equal(traceID(12),'12');
   for(const bad of [undefined,null,{},'','a\nb','.','x'.repeat(257)])assert.equal(traceID(bad),undefined);
 });
+test('browser OTLP keeps logs while offline and sends them once online',async t=>{
+  let online=false,stored=0,calls=0;
+  const errors=[];
+  t.mock.method(globalThis,'fetch',async (_,opts)=>{
+    calls++;
+    if(!online)throw new TypeError('Failed to fetch');
+    stored+=JSON.parse(opts.body).resourceLogs[0].scopeLogs[0].logRecords.length;
+    return Response.json({});
+  });
+  t.mock.timers.enable({apis:['setTimeout']});
+  const pass=async ms=>{for(;ms>0;ms-=500){t.mock.timers.tick(500);for(let i=0;i<20;i++)await Promise.resolve();await new Promise(setImmediate);}};
+  const writer=createLogger({endpoint:target,token:'cairn_b_test',service:'web',interval:500,onError:e=>errors.push(e)});
+  for(let i=0;i<120;i++)assert.equal(writer.log('line '+i),true);
+  await pass(120000);
+  assert.equal(stored,0);
+  assert.equal(errors.length,1); // told once
+  assert.ok(calls<12,'attempts slow down: '+calls);
+  online=true;
+  events.dispatchEvent(new Event('online'));
+  await pass(1000);
+  assert.equal(stored,120);
+  await writer.close();
+});
+test('browser OTLP close gives up while offline and says so',async t=>{
+  t.mock.method(globalThis,'fetch',async ()=>{throw new TypeError('Failed to fetch');});
+  t.mock.timers.enable({apis:['setTimeout']});
+  const writer=createLogger({endpoint:target,token:'cairn_b_test',service:'web'});
+  for(let i=0;i<60;i++)writer.log('line '+i);
+  const closing=assert.rejects(writer.close(),/60 logs/);
+  for(let i=0;i<40;i++){t.mock.timers.tick(500);await new Promise(setImmediate);}
+  await closing;
+  assert.equal(writer.log('late'),false);
+});
 test('browser OTLP recovers after an outage that filled the queue',async t=>{
   let down=true,stored=0;
   const errors=[];

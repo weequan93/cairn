@@ -147,7 +147,8 @@ func (s *store) receive(w http.ResponseWriter, r *http.Request) {
 		send(w, 400, b.receipt)
 		return
 	}
-	rec, err := s.accept(b, identity(r.Context()), r.Header.Get("Idempotency-Key"))
+	leave, _ := r.Context().Value(writeSlot{}).(func())
+	rec, err := s.acceptFrom(r.Context(), b, identity(r.Context()), r.Header.Get("Idempotency-Key"), leave)
 	if err != nil {
 		writeFailure(w, err)
 		return
@@ -254,6 +255,12 @@ func (s *store) mcpHandler() http.Handler {
 }
 
 func (s *store) accept(b batch, p principal, key string) (receipt, error) {
+	return s.acceptFrom(context.Background(), b, p, key, nil)
+}
+
+// acceptFrom stores a batch. leave gives the caller's processing slot back
+// early, if it has one: a batch that takes long must not keep it from others.
+func (s *store) acceptFrom(ctx context.Context, b batch, p principal, key string, leave func()) (receipt, error) {
 	settle, err := s.reserveQuota(p.TenantID, int64(len(b.events)), int64(b.size))
 	if err != nil {
 		return receipt{}, err
@@ -268,22 +275,33 @@ func (s *store) accept(b batch, p principal, key string) (receipt, error) {
 	}
 	s.stats.bufferedBytes.Add(int64(b.size))
 	defer s.stats.bufferedBytes.Add(-int64(b.size))
-	// Backfills and late arrivals share one slot, reserving capacity for
-	// real-time traffic. All paths still commit through the single writer.
-	if b.late || b.history {
-		select {
-		case s.backfill <- struct{}{}:
-			defer func() { <-s.backfill }()
-		case <-time.After(250 * time.Millisecond):
+	parts, stored := b.split(scopedKey(p, key))
+	turn := func(int) (func(), error) { return func() {}, nil }
+	if b.late || b.history || len(parts) > 2 || b.wide() {
+		// Repeating a batch continues where it stopped, unless nothing tells
+		// that its logs are the same. Then it has to be finished here.
+		resumable := key != "" || !b.untimed()
+		var done func()
+		var ok bool
+		if turn, done, ok = s.longWrites.enter(ctx, p.TenantID, int64(b.size), resumable); !ok {
 			s.stats.throttled.Add(1)
 			return receipt{}, limited()
 		}
+		defer done()
+		if leave != nil {
+			leave()
+		}
 	}
-	parts, key := b.split(scopedKey(p, key))
 	rec := b.receipt
 	var failed error
-	for _, part := range parts {
-		done, err := s.bufferedIngest(part, key)
+	for i, part := range parts {
+		release, err := turn(i)
+		if err != nil {
+			failed = err
+			break
+		}
+		done, err := s.bufferedIngest(part, stored)
+		release()
 		if err != nil {
 			failed = err
 			break
@@ -304,6 +322,11 @@ func (s *store) accept(b batch, p principal, key string) (receipt, error) {
 	}
 	if err := s.recordUsage(p.TenantID, "ingest_bytes", int64(rec.acceptedBytes), "ingest"); err != nil {
 		return receipt{}, failure(500, "USAGE", "Failed to record usage", "Retry the request")
+	}
+	var refused *apiError
+	if errors.As(failed, &refused) {
+		s.stats.throttled.Add(1)
+		return receipt{}, failed
 	}
 	if failed != nil {
 		s.stats.backpressure.Add(1)
