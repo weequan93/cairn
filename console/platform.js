@@ -22,6 +22,7 @@ function problems(h){
   if(h.failed_alert_deliveries)out.push(`过去 24 小时有 ${num(h.failed_alert_deliveries)} 条告警通知投递失败。`);
   if(h.overdue_purges)out.push(`${num(h.overdue_purges)} 个组织的数据删除逾期超过 1 小时，请查看服务日志。`);
   if(h.missing_subscriptions)out.push(`${num(h.missing_subscriptions)} 个组织的订阅在 Stripe 中找不到，满 7 天后会改为免费套餐。请检查 Stripe 密钥是否属于正确的账号和模式。`);
+  if(h.unknown_prices?.length)out.push(`有订阅使用了未配置的 Stripe 价格：${h.unknown_prices.join('、')}。这些组织暂按已知的套餐处理，无法判断时按免费套餐限制。请把价格 ID 加入 stripe.old_prices 并重启。`);
   return out;
 }
 

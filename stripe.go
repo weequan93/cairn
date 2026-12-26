@@ -30,7 +30,10 @@ const (
 type stripeConfig struct {
 	// Prices maps team_monthly, team_yearly, business_monthly and
 	// business_yearly to Stripe price IDs.
-	Prices        map[string]string `json:"prices"`
+	Prices map[string]string `json:"prices"`
+	// OldPrices maps price IDs that are no longer sold to their plan. Stripe
+	// prices cannot change, so earlier subscribers stay on the one they bought.
+	OldPrices     map[string]string `json:"old_prices"`
 	SecretKey     string            `json:"-"`
 	WebhookSecret string            `json:"-"`
 }
@@ -44,8 +47,11 @@ func (c stripeConfig) planFor(price string) string {
 			return plan
 		}
 	}
-	return ""
+	return c.OldPrices[price]
 }
+
+// paidPlan reports whether this names a plan that is sold.
+func paidPlan(id string) bool { return id != "free" && planByID(id).ID == id }
 
 // errStripeMissing means Stripe does not know the object that was asked for.
 var errStripeMissing = failure(503, "PAYMENT_PROVIDER", "The payment service does not know this item", "Contact the operator.")
@@ -213,6 +219,8 @@ func (a *application) checkout(_ http.ResponseWriter, r *http.Request) (any, err
 		"mode": {"subscription"}, "line_items[0][price]": {price}, "line_items[0][quantity]": {"1"},
 		"success_url": {page + "?checkout=done"}, "cancel_url": {page},
 		"client_reference_id": {tenant}, "subscription_data[metadata][tenant]": {tenant},
+		// Only read when the price is unknown: the portal can change the plan later.
+		"subscription_data[metadata][plan]": {in.Plan},
 	}
 	email, err := a.accountEmail(identity(r.Context()).ID)
 	if err != nil {
@@ -386,9 +394,12 @@ func (a *application) syncSubscription(id string) (string, error) {
 	}
 	item := remote.Items.Data[0]
 	bought := a.options.Stripe.planFor(item.Price.ID)
+	unknown := ""
 	if bought == "" {
-		slog.Error("subscription uses a price that is not configured", "subscription", id, "price", item.Price.ID)
-		return remote.Status, nil
+		slog.Error("subscription uses a price that is not configured; add it to stripe.old_prices", "subscription", id, "price", item.Price.ID)
+		if running(remote.Status) {
+			unknown = item.Price.ID
+		}
 	}
 	now := time.Now()
 	return remote.Status, inTx(a.catalog, func(tx *sql.Tx) error {
@@ -407,7 +418,18 @@ func (a *application) syncSubscription(id string) (string, error) {
 			}
 			return nil
 		}
-		next := subscription{Plan: bought, Status: remote.Status, Customer: remote.Customer, ID: remote.ID,
+		plan := bought
+		if plan == "" {
+			// The price only says which plan it is. Payment and cancellation
+			// count all the same, and the subscription must not be bought twice.
+			plan = "free"
+			if old.ID == remote.ID && old.Plan != "free" {
+				plan = old.Plan
+			} else if paidPlan(remote.Metadata["plan"]) {
+				plan = remote.Metadata["plan"]
+			}
+		}
+		next := subscription{Plan: plan, Status: remote.Status, Customer: remote.Customer, ID: remote.ID,
 			PeriodEnd: item.PeriodEnd * 1000, Cancelling: remote.CancelAtPeriodEnd || remote.CancelAt > 0}
 		if next.Status == "past_due" || next.Status == "unpaid" {
 			next.PastDueSince = old.PastDueSince
@@ -416,8 +438,8 @@ func (a *application) syncSubscription(id string) (string, error) {
 			}
 		}
 		old.keepAfter(&next, now)
-		if _, err := tx.Exec(`UPDATE subscriptions SET plan=?,status=?,stripe_customer_id=?,stripe_subscription_id=?,period_end=?,past_due_since=?,cancelling=?,keep_days=?,keep_until=?,missing_since=0,updated_at=? WHERE tenant_id=?`,
-			next.Plan, next.Status, next.Customer, next.ID, next.PeriodEnd, next.PastDueSince, next.Cancelling, next.KeepDays, next.KeepUntil, now.UnixMilli(), tenant); err != nil {
+		if _, err := tx.Exec(`UPDATE subscriptions SET plan=?,status=?,stripe_customer_id=?,stripe_subscription_id=?,period_end=?,past_due_since=?,cancelling=?,keep_days=?,keep_until=?,missing_since=0,unknown_price=?,updated_at=? WHERE tenant_id=?`,
+			next.Plan, next.Status, next.Customer, next.ID, next.PeriodEnd, next.PastDueSince, next.Cancelling, next.KeepDays, next.KeepUntil, unknown, now.UnixMilli(), tenant); err != nil {
 			return err
 		}
 		if next.Plan == old.Plan && next.Status == old.Status && next.Cancelling == old.Cancelling {
@@ -443,6 +465,16 @@ func checkStripe(c stripeConfig, publicURL string) error {
 		}
 		if !validName(id, 200) {
 			return errors.New("stripe.prices holds Stripe price IDs")
+		}
+	}
+	for id, plan := range c.OldPrices {
+		if !validName(id, 200) || !paidPlan(plan) {
+			return errors.New("stripe.old_prices maps Stripe price IDs to team or business")
+		}
+		for name, sold := range c.Prices {
+			if sold == id && !strings.HasPrefix(name, plan+"_") {
+				return errors.New("stripe.old_prices gives " + id + " another plan than stripe.prices")
+			}
 		}
 	}
 	return nil

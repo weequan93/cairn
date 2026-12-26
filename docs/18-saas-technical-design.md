@@ -106,7 +106,7 @@ org_close                             ✓
 
 一个组织同时只有一个可付款的页面,编号存在 `subscriptions.checkout_id`。新建付款页或注销组织前先处理上一个:未付款则让它过期,已付款则立即同步订阅,不等回调。Stripe 拒绝过期时不建新页面。
 
-价格 ID 在配置文件 `stripe.prices` 中。降级前由门户自身确认;生效后的留存宽限和欠费由 Cairn 提醒。
+价格 ID 在配置文件 `stripe.prices` 中,停售的旧价格在 `stripe.old_prices`(价格 ID 到套餐)中。遇到未配置的价格时照常同步状态,套餐依次取现有套餐、付款时写入订阅的 `metadata.plan`、Free;价格 ID 记入 `subscriptions.unknown_price`,每小时复查,平台运营页列出。降级前由门户自身确认;生效后的留存宽限和欠费由 Cairn 提醒。
 
 对账(`reconcile.go`):回调可能丢失,后台按 `checked_at` 和 `checkout_at` 主动查询 Stripe,有效订阅每 24 小时、周期已结束的每小时、未完成的付款页两天内每 10 分钟。每轮最多 50 个,遇到故障停止本轮,出错的那个 10 分钟后重试。
 

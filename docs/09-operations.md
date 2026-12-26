@@ -230,6 +230,19 @@ docker compose up --build
 
 接口密钥和签名密钥用 `CAIRN_STRIPE_SECRET_KEY`、`CAIRN_STRIPE_WEBHOOK_SECRET`（或 `_FILE`）提供。先用测试模式的密钥和价格验证全流程。
 
+**调整价格**　Stripe 的价格不能修改金额，调价要新建价格。把新的价格 ID 填入 `prices`，同时把旧 ID 移到 `old_prices` 并注明所属套餐，然后重启：
+
+```json
+{
+  "stripe": {
+    "prices": { "team_monthly": "price_新" },
+    "old_prices": { "price_旧": "team" }
+  }
+}
+```
+
+老客户继续按旧价格付款。漏填时，欠费和取消仍会生效，套餐保持不变；无法判断套餐的新订阅按 Free 限制，但不会让客户重复购买。平台运营页会列出未配置的价格 ID，补上并重启后约一小时内恢复。套餐页显示的金额来自 `plans.go`，调价时一并修改。
+
 在 Stripe 后台还要完成两项：
 
 1. 添加回调端点 `https://logs.example.com/api/v1/billing/stripe`，订阅事件 `checkout.session.completed`、`customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`、`invoice.paid`、`invoice.payment_failed`。

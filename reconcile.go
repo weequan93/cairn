@@ -47,7 +47,7 @@ func (a *application) checkSubscriptions(ctx context.Context, now time.Time) err
 	}, `SELECT tenant_id,CASE WHEN live THEN stripe_subscription_id ELSE checkout_id END,checkout_id,NOT live,missing_since>0,
  CASE WHEN NOT live THEN ?6 WHEN overdue THEN ?7 ELSE ?8 END FROM
  (SELECT *,stripe_subscription_id<>'' AND status IN ('active','trialing','past_due','unpaid','paused','incomplete') live,
- period_end>0 AND period_end<?2 OR missing_since>0 overdue FROM subscriptions)
+ period_end>0 AND period_end<?2 OR missing_since>0 OR unknown_price<>'' overdue FROM subscriptions)
  WHERE live AND (checked_at<?1 OR overdue AND checked_at<?2)
  OR NOT live AND checkout_id<>'' AND checkout_at>?3 AND checked_at<?4 ORDER BY checked_at LIMIT ?5`,
 		now.Add(-subscriptionCheck).UnixMilli(), now.Add(-overdueCheck).UnixMilli(), now.Add(-checkoutLife).UnixMilli(), now.Add(-checkoutCheck).UnixMilli(), stripeBatch,
@@ -123,7 +123,7 @@ func (a *application) missingSubscription(tenant, id string, now time.Time) erro
 		}
 		next := subscription{Plan: s.Plan, Status: "canceled"}
 		s.keepAfter(&next, now)
-		if _, err := tx.Exec(`UPDATE subscriptions SET status=?,stripe_customer_id='',period_end=0,past_due_since=0,cancelling=0,missing_since=0,keep_days=?,keep_until=?,updated_at=? WHERE tenant_id=?`,
+		if _, err := tx.Exec(`UPDATE subscriptions SET status=?,stripe_customer_id='',period_end=0,past_due_since=0,cancelling=0,missing_since=0,unknown_price='',keep_days=?,keep_until=?,updated_at=? WHERE tenant_id=?`,
 			next.Status, next.KeepDays, next.KeepUntil, now.UnixMilli(), tenant); err != nil {
 			return err
 		}

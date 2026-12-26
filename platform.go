@@ -191,6 +191,8 @@ type platformStatus struct {
 	StuckPurges  int `json:"overdue_purges"`
 	// Paid plans whose subscription Stripe does not know.
 	LostPlans int `json:"missing_subscriptions"`
+	// Prices of running subscriptions that the configuration does not list.
+	UnknownPrices []string `json:"unknown_prices,omitempty"`
 	// A proxy that trusted_proxies does not list.
 	UnknownProxy *string `json:"unknown_proxy,omitempty"`
 }
@@ -231,6 +233,18 @@ func (a *application) platformHealth(_ http.ResponseWriter, _ *http.Request) (an
  WHERE d.status='failed' AND d.updated_at>?3 AND NOT `+alertRetried+`),
  (SELECT count(*) FROM closures WHERE completed_at=0 AND purge_after<?4),
  (SELECT count(*) FROM subscriptions WHERE missing_since>0)`, now.Add(-alertRetryAge).UnixMilli(), alertAttempts, now.Add(-day).UnixMilli(), now.Add(-time.Hour).UnixMilli()).Scan(&out.FailedAlerts, &out.StuckPurges, &out.LostPlans)
+	if err != nil {
+		return nil, err
+	}
+	err = a.each(func(rows *sql.Rows) error {
+		var price string
+		err := rows.Scan(&price)
+		// Just configured, and not read back from Stripe yet.
+		if a.options.Stripe.planFor(price) == "" {
+			out.UnknownPrices = append(out.UnknownPrices, price)
+		}
+		return err
+	}, "SELECT DISTINCT unknown_price FROM subscriptions WHERE unknown_price<>'' ORDER BY 1 LIMIT 20")
 	return out, err
 }
 

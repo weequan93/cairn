@@ -99,6 +99,8 @@ with Client(&quot;payments&quot;) as client:
         log.warning(&quot;payment delayed&quot;, extra={&quot;trace_id&quot;: &quot;test-7&quot;, &quot;attributes&quot;: {&quot;order&quot;: 42}})
     finally:
         log.removeHandler(handler)</pre></div>
+<p><code>extra</code> 中的字段都会成为属性，例如 <code>extra={"user_id": 42}</code> 记为 <code>attributes.user_id</code>，日志过滤器加到记录上的字段也一样。也可以像上例那样放进 <code>attributes</code>，同名时以它为准。对象按 <code>str()</code> 的结果记录，例如 Django 自动附带的 <code>request</code> 会包含请求路径和查询参数；不想发送的字段请用日志过滤器删除。整条日志超过 480 KiB 时先舍去这些附加字段。</p>
+<p>进程 fork 后（例如 Gunicorn 的 <code>--preload</code>、Celery 和 <code>multiprocessing</code>）可以继续使用同一个客户端，子进程会启动自己的发送线程，fork 之前排队的日志由父进程发送。<code>multiprocessing</code> 的子进程结束前请调用 <code>client.flush()</code>。uWSGI 需要开启 <code>enable-threads</code>。</p>
 <p>调用 <code>logger.exception</code> 时，<code>attributes.exception</code> 保留完整堆栈。Python 和下方的 Logback 适配器还会分别提供 <code>attributes.exception.message</code> 与 <code>attributes.exception.type</code>，可以用 <code>fetch_full_payload</code> 单独读取。显式提供的同名字段会保留。若增加这些字段会使事件超过 480 KiB，适配器会尝试只发送原本的记录和堆栈。</p>
 <h3 id="go-slog">Go slog</h3>
 <p>在当前模块下可直接执行 <code>go run ./tests/sdk</code>，测试程序使用服务名 <code>sdk-go</code>。其他本地 Go 项目可通过 <code>go mod edit -replace=github.com/weequan93/cairn=/absolute/path/to/cairn</code> 指向检出目录，并在导入后执行 <code>go mod tidy</code>。</p>

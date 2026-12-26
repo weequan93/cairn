@@ -4,10 +4,12 @@ from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
+import os
 from pathlib import Path
 import sys
 import threading
 import unittest
+import warnings
 from uuid import UUID
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sdk/python"))
@@ -88,6 +90,57 @@ class Delivery(unittest.TestCase):
                                           "id": str(UUID(int=1)), "raw": "ab", "tags": ["x"]})
         self.assertEqual(found["odd"], {"ratio": "nan", "(1, 2)": "key", "loop": {"self": "<circular>"}, "bad": "?", "n": 3})
         self.assertEqual(found["handled"]["at"], "2026-01-02T00:00:00+00:00")
+
+    def test_extra(self):
+        self.server.down = False
+        client = self.client()
+        logger = logging.getLogger("extra-test")
+        logger.propagate = False
+        logger.addHandler(CairnHandler(client))
+        logger.warning("extra", extra={"user_id": 42, "order": "A1", "trace_id": "t1", "attributes": {"order": "B2"}})
+        logger.warning("large", extra={"blob": "x" * 500_000, "attributes": {"kept": 1}})
+        try:
+            raise ValueError("broken")
+        except ValueError:
+            logger.exception("large error", extra={"blob": "x" * 500_000, "attributes": {"kept": 1}})
+        client.close()
+        found = {log["message"]: log for log in self.server.logs}
+        self.assertEqual(found["extra"]["attributes"], {"user_id": 42, "order": "B2", "logger": "extra-test"})
+        self.assertEqual(found["extra"]["trace_id"], "t1")
+        self.assertEqual(found["large"]["attributes"], {"kept": 1, "logger": "extra-test"})
+        self.assertEqual(found["large error"]["attributes"]["kept"], 1)
+        self.assertIn("ValueError: broken", found["large error"]["attributes"]["exception"])
+        self.assertNotIn("blob", found["large error"]["attributes"])
+
+    @unittest.skipUnless(hasattr(os, "fork"), "needs fork")
+    def test_fork(self):
+        client = self.client()
+        client.log("before")
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            # As if another thread was logging at that moment.
+            held, release = threading.Event(), threading.Event()
+
+            def hold():
+                with client._condition:
+                    held.set()
+                    release.wait(10)
+            threading.Thread(target=hold, daemon=True).start()
+            held.wait(10)
+            pid = os.fork()
+        if pid == 0:
+            status = 1
+            try:
+                client.log("child")
+                client.flush(timeout=20)
+                status = 0
+            finally:
+                os._exit(status)
+        release.set()
+        self.server.down = False
+        self.assertEqual(os.waitpid(pid, 0)[1], 0)
+        client.close()
+        self.assertEqual(sorted(log["message"] for log in self.server.logs), ["before", "child"])
 
 
 if __name__ == "__main__":

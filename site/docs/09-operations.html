@@ -121,6 +121,14 @@ docker compose up --build</pre></div>
   }
 }</pre></div>
 <p>接口密钥和签名密钥用 <code>CAIRN_STRIPE_SECRET_KEY</code>、<code>CAIRN_STRIPE_WEBHOOK_SECRET</code>（或 <code>_FILE</code>）提供。先用测试模式的密钥和价格验证全流程。</p>
+<p><strong>调整价格</strong>　Stripe 的价格不能修改金额，调价要新建价格。把新的价格 ID 填入 <code>prices</code>，同时把旧 ID 移到 <code>old_prices</code> 并注明所属套餐，然后重启：</p>
+<div class="code"><div class="code__bar"><span>json</span></div><pre tabindex="0" role="group" aria-label="json 代码">{
+  &quot;stripe&quot;: {
+    &quot;prices&quot;: { &quot;team_monthly&quot;: &quot;price_新&quot; },
+    &quot;old_prices&quot;: { &quot;price_旧&quot;: &quot;team&quot; }
+  }
+}</pre></div>
+<p>老客户继续按旧价格付款。漏填时，欠费和取消仍会生效，套餐保持不变；无法判断套餐的新订阅按 Free 限制，但不会让客户重复购买。平台运营页会列出未配置的价格 ID，补上并重启后约一小时内恢复。套餐页显示的金额来自 <code>plans.go</code>，调价时一并修改。</p>
 <p>在 Stripe 后台还要完成两项：</p>
 <ol><li>添加回调端点 <code>https://logs.example.com/api/v1/billing/stripe</code>，订阅事件 <code>checkout.session.completed</code>、<code>customer.subscription.created</code>、<code>customer.subscription.updated</code>、<code>customer.subscription.deleted</code>、<code>invoice.paid</code>、<code>invoice.payment_failed</code>。</li><li>开启客户门户，允许更换付款方式、在上述价格间切换和取消订阅。降级和取消设为当前周期结束时生效。Cairn 会自行发送扣款失败提醒，不需要重复收到时在 Stripe 关闭对应邮件。</li></ol>
 <p>扣款失败 7 天后暂停写入，读取照常；30 天后按 Free 限制处理。套餐缩小导致留存变短时，旧数据再保留 7 天才删除，这期间控制台和邮件会提醒，套餐页显示具体日期。成员数超过新套餐上限时，现有成员仍可使用，套餐页会提示，但不能再邀请。</p>

@@ -16,6 +16,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from uuid import uuid4
+from weakref import WeakSet
 
 __all__ = ["Client", "CairnHandler", "DeliveryError"]
 
@@ -79,12 +80,28 @@ class _NoRedirect(HTTPRedirectHandler):
         return None
 
 
+_clients = WeakSet()
+
+
+def _forked():
+    for client in list(_clients):
+        client._reset()
+
+
+# A forked process has the client but not its thread.
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_forked)
+
+
 class Client:
     """Call flush() or close() to check delivery.
 
     While Cairn cannot be reached the queue is kept and sent later. log() does
     not raise when it is full: it returns "", and on_error, flush() and close()
     report the loss. on_error may run in another thread.
+
+    A forked process can go on using the client. What was queued before the
+    fork is sent by the parent process.
     """
 
     def __init__(self, service: str, *, url: str | None = None, token: str | None = None,
@@ -110,15 +127,24 @@ class Client:
         self._endpoint = url.rstrip("/") + "/ingest/ndjson"
         self._service = service
         self._http = build_opener(_NoRedirect, ProxyHandler({})) if local else build_opener(_NoRedirect)
-        self._queue = deque()
         self._interval = interval
         self._capacity = capacity
+        self._closed = self._stopped = False
+        self._on_error = on_error
+        self._reset()
+        _clients.add(self)
+        self._start()
+
+    def _reset(self):
+        # After a fork another thread may have held the old condition for good.
         self._condition = Condition()
+        self._queue = deque()
         self._queued_bytes = self._submitted = self._delivered = self._target = 0
         self._misses = self._urgent = 0
-        self._closed = self._stopped = False
         self._failure = None
-        self._on_error = on_error
+        self._thread = None
+
+    def _start(self):
         self._thread = Thread(target=self._run, name="cairn", daemon=True)
         self._thread.start()
 
@@ -147,6 +173,8 @@ class Client:
         with self._condition:
             if self._closed:
                 raise DeliveryError("Client closed")
+            if self._thread is None:
+                self._start()
             full = len(self._queue) >= self._capacity or self._queued_bytes + len(raw) > 8 << 20
             if not full:
                 self._submitted += 1
@@ -283,8 +311,16 @@ class Client:
             delay = 0.25 if hurried else min(delay * 2, _MAX_WAIT)
 
 
+# What every record has. Anything else was passed as extra.
+_STANDARD = {*logging.makeLogRecord({}).__dict__, "message", "asctime", "taskName", "trace_id", "attributes"}
+
+
 class CairnHandler(logging.Handler):
-    """Attach to a logger. The caller owns and closes the shared Client."""
+    """Attach to a logger. The caller owns and closes the shared Client.
+
+    Values passed as extra become attributes, also those a filter adds to the
+    record. extra={"attributes": {...}} does the same and wins on equal names.
+    """
 
     def __init__(self, client: Client, level=logging.NOTSET):
         super().__init__(level)
@@ -292,14 +328,18 @@ class CairnHandler(logging.Handler):
 
     def emit(self, record: logging.LogRecord):
         try:
-            fields = {**getattr(record, "attributes", {}), "logger": record.name}
-            original = None
+            required = {**getattr(record, "attributes", {}), "logger": record.name}
+            extra = {k: v for k, v in record.__dict__.items() if k not in _STANDARD}
+            fields = {**extra, **required}
+            # Smaller versions for when the log is too large, best first.
+            smaller = [required] if extra else []
             if record.exc_info and record.exc_info[1] is not None:
                 error = record.exc_info[1]
                 fields["exception"] = "".join(traceback.format_exception(*record.exc_info))
                 # Keep the full traceback for humans and expose the exception
                 # as individual fields for a bounded MCP read.
-                original = fields.copy()
+                required["exception"] = fields["exception"]
+                smaller.insert(0, fields.copy())
                 cls = type(error)
                 fields.setdefault("exception.type", f"{cls.__module__}.{cls.__qualname__}")
                 if "exception.message" not in fields:
@@ -312,12 +352,14 @@ class CairnHandler(logging.Handler):
             message = record.getMessage()
             options = dict(level=record.levelname, timestamp=datetime.fromtimestamp(record.created, timezone.utc),
                            trace_id=getattr(record, "trace_id", ""))
-            try:
-                self.client._add(message, attributes=fields, **options)
-            except _EventTooLarge:
-                if original is None:
-                    raise
-                self.client._add(message, attributes=original, **options)
+            while True:
+                try:
+                    self.client._add(message, attributes=fields, **options)
+                    return
+                except _EventTooLarge:
+                    if not smaller:
+                        raise
+                    fields = smaller.pop(0)
         except Exception:
             self.handleError(record)
 

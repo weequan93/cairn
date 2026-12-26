@@ -142,6 +142,10 @@ with Client("payments") as client:
         log.removeHandler(handler)
 ```
 
+`extra` 中的字段都会成为属性，例如 `extra={"user_id": 42}` 记为 `attributes.user_id`，日志过滤器加到记录上的字段也一样。也可以像上例那样放进 `attributes`，同名时以它为准。对象按 `str()` 的结果记录，例如 Django 自动附带的 `request` 会包含请求路径和查询参数；不想发送的字段请用日志过滤器删除。整条日志超过 480 KiB 时先舍去这些附加字段。
+
+进程 fork 后（例如 Gunicorn 的 `--preload`、Celery 和 `multiprocessing`）可以继续使用同一个客户端，子进程会启动自己的发送线程，fork 之前排队的日志由父进程发送。`multiprocessing` 的子进程结束前请调用 `client.flush()`。uWSGI 需要开启 `enable-threads`。
+
 调用 `logger.exception` 时，`attributes.exception` 保留完整堆栈。Python 和下方的 Logback 适配器还会分别提供 `attributes.exception.message` 与 `attributes.exception.type`，可以用 `fetch_full_payload` 单独读取。显式提供的同名字段会保留。若增加这些字段会使事件超过 480 KiB，适配器会尝试只发送原本的记录和堆栈。
 
 ### Go slog
