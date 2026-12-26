@@ -15,6 +15,9 @@ import (
 const bannedAccount = `SELECT count(*) FROM banned_accounts b LEFT JOIN users u ON u.subject=?1
  WHERE b.subject=?1 OR b.email<>'' AND b.email=u.email`
 
+// notBanned is the same rule for the recipients of a mail, as users u.
+const notBanned = `NOT EXISTS (SELECT 1 FROM banned_accounts b WHERE b.subject=u.subject OR b.email<>'' AND b.email=u.email)`
+
 func (a *application) refuseBanned(subject string) error {
 	var banned int
 	if err := a.catalog.QueryRow(bannedAccount, subject).Scan(&banned); err != nil {

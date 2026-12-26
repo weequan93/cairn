@@ -26,7 +26,8 @@ PY
 ## 排查
 
 - 400 时确认 Loki JSON 每条时间戳使用纳秒数字字符串，检查压缩和实际请求格式是否相符。
-- 服务名按 `service`、`service_name`、`service.name`、`app`、`job` 依次查找。检查已有标签是否和密钥冲突。
+- 无法用作 Trace ID 的值不影响写入，原值保留在 Attributes 中，但不能按 Trace 检索。
+- 服务名按 `service`、`service_name`、`service.name`、`app`、`job` 依次查找。检查已有标签是否和密钥冲突。过长或含控制字符的服务名会被修正。
 - JSON Lines 使用 NDJSON 路径，每行放一个对象。核对回执的 `accepted`、`duplicates` 和 `rejected`。
 
 [全部接入方式](10-collectors.md) · [运行与恢复](09-operations.md) · [接口与错误处理](12-api.md)

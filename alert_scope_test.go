@@ -137,6 +137,14 @@ func TestAlertWhenLogsStop(t *testing.T) {
 		}
 	}
 	p.fill(p.owner, "back")
+	if state, _, err := p.a.evaluateAlert(p.tenant, id, now.Add(11*time.Minute)); err != nil || state != "firing" || alertStates(t, p.s, id) != "firing" {
+		t.Fatal(state, err, alertStates(t, p.s, id))
+	}
+	p.fill(p.owner, "still there")
+	// Within the window of both, and calm for long enough.
+	if _, err := p.s.catalog.Exec("UPDATE alert_rules SET quiet_since=? WHERE id=?", now.UnixMilli(), id); err != nil {
+		t.Fatal(err)
+	}
 	if state, _, err := p.a.evaluateAlert(p.tenant, id, now.Add(11*time.Minute)); err != nil || state != "ok" || alertStates(t, p.s, id) != "ok firing" {
 		t.Fatal(state, err, alertStates(t, p.s, id))
 	}

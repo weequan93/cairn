@@ -80,7 +80,8 @@ func (a *application) mailClosures(ctx context.Context, now time.Time) error {
 
 type ownerMail struct{ subject, email string }
 
-// ownerMails are the owners of an organisation, each address once.
+// ownerMails are the owners of an organisation, each address once. Banned
+// people cannot sign in, so they hear nothing more about it either.
 func (a *application) ownerMails(tenant string) ([]ownerMail, error) {
 	var owners []ownerMail
 	err := a.each(func(rows *sql.Rows) error {
@@ -89,7 +90,7 @@ func (a *application) ownerMails(tenant string) ([]ownerMail, error) {
 		owners = append(owners, o)
 		return err
 	}, `SELECT min(u.subject),u.email FROM tenant_memberships m JOIN users u ON u.subject=m.subject AND u.email<>''
- WHERE m.tenant_id=? AND m.role='owner' GROUP BY u.email ORDER BY u.email`, tenant)
+ WHERE m.tenant_id=? AND m.role='owner' AND `+notBanned+` GROUP BY u.email ORDER BY u.email`, tenant)
 	return owners, err
 }
 

@@ -279,22 +279,38 @@ func (s *store) accept(b batch, p principal, key string) (receipt, error) {
 			return receipt{}, limited()
 		}
 	}
-	rec, err := s.bufferedIngest(b, scopedKey(p, key))
-	if errors.Is(err, errPartitions) {
-		return receipt{}, failure(413, "TOO_MANY_PARTITIONS", err.Error(), "Split by service or event hour")
+	parts, key := b.split(scopedKey(p, key))
+	rec := b.receipt
+	var failed error
+	for _, part := range parts {
+		done, err := s.bufferedIngest(part, key)
+		if err != nil {
+			failed = err
+			break
+		}
+		if len(parts) == 1 {
+			rec = done
+			break
+		}
+		rec.Accepted += done.Accepted
+		rec.Duplicates += done.Duplicates
+		rec.Truncated += done.Truncated
+		rec.acceptedBytes += done.acceptedBytes
 	}
-	if err != nil {
-		s.stats.backpressure.Add(1)
-		slog.Error("ingest failed", "error", err)
-		return receipt{}, failure(503, "STORAGE", "Failed to persist batch", "Retry with the same Idempotency-Key")
-	}
-	s.stats.duplicates.Add(uint64(rec.Duplicates))
-	s.stats.rejected.Add(uint64(rec.Rejected))
+	// What was stored before a failure counts: when it is sent again it is a
+	// duplicate.
 	if err := s.recordUsage(p.TenantID, "ingest_events", int64(rec.Accepted), "ingest"); err != nil {
 		return receipt{}, failure(500, "USAGE", "Failed to record usage", "Retry the request")
 	}
 	if err := s.recordUsage(p.TenantID, "ingest_bytes", int64(rec.acceptedBytes), "ingest"); err != nil {
 		return receipt{}, failure(500, "USAGE", "Failed to record usage", "Retry the request")
 	}
+	if failed != nil {
+		s.stats.backpressure.Add(1)
+		slog.Error("ingest failed", "error", failed)
+		return receipt{}, failure(503, "STORAGE", "Failed to persist batch", "Retry with the same Idempotency-Key")
+	}
+	s.stats.duplicates.Add(uint64(rec.Duplicates))
+	s.stats.rejected.Add(uint64(rec.Rejected))
 	return rec, nil
 }

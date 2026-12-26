@@ -125,7 +125,8 @@ func TestErrorLogAlertReportsStartAndEnd(t *testing.T) {
 	}
 	check(now.Add(time.Second), "firing")
 	check(now.Add(2*time.Second), "firing")
-	check(now.Add(10*time.Minute), "ok")
+	check(now.Add(10*time.Minute), "firing") // normal again, but for how long
+	check(now.Add(20*time.Minute), "ok")
 	check(now.Add(3*time.Hour), "ok")
 	if got := alertStates(t, p.s, id); got != "firing ok" || len(sent) != 2 || !strings.Contains(sent[0], `"rule_name":"errors"`) || !strings.Contains(sent[0], `"value":2`) {
 		t.Error(got, sent)
@@ -143,11 +144,14 @@ func TestErrorLogAlertReportsStartAndEnd(t *testing.T) {
 func TestAlertWaitsForRecoveryLimit(t *testing.T) {
 	p := newPayingInstance(t)
 	addRule(t, p.s, p.tenant, "band", "ingest_events", "", 2)
-	set := func(n int) {
+	set := func(n int, at time.Time) {
 		if _, err := p.s.catalog.Exec("DELETE FROM usage_events"); err != nil {
 			t.Fatal(err)
 		}
 		if err := p.s.recordUsage(p.tenant, "ingest_events", int64(n), "test"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.s.catalog.Exec("UPDATE usage_events SET occurred_at=?", at.UnixMilli()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -155,9 +159,10 @@ func TestAlertWaitsForRecoveryLimit(t *testing.T) {
 	for i, step := range []struct {
 		value int
 		want  string
-	}{{12, "firing"}, {5, "firing"}, {2, "resolved"}, {5, "ok"}} {
-		set(step.value)
-		if state, _, err := p.a.evaluateAlert(p.tenant, "band", now.Add(time.Duration(i+1)*time.Second)); err != nil || state != step.want {
+	}{{12, "firing"}, {5, "firing"}, {2, "firing"}, {5, "firing"}, {2, "firing"}, {2, "firing"}, {2, "resolved"}, {5, "ok"}} {
+		at := now.Add(time.Duration(i+1) * 5 * time.Minute)
+		set(step.value, at)
+		if state, _, err := p.a.evaluateAlert(p.tenant, "band", at); err != nil || state != step.want {
 			t.Fatal(step, state, err)
 		}
 	}

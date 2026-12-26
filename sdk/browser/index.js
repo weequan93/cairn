@@ -73,10 +73,19 @@ export function createLogger({endpoint, token, service, interval=2000, capacity=
   function flush() {
     clearTimeout(timer);
     timer=undefined;
-    if (!active) active=drain().finally(()=>{active=undefined;});
+    if (!active) active=drain().finally(()=>{
+      active=undefined;
+      // What a failed delivery left behind goes with the next one.
+      if (queue.length) timer ??= setTimeout(background,interval);
+    });
     return active;
   }
-  function background() {flush().catch(onError);}
+  function background() {
+    clearTimeout(timer);
+    timer=undefined;
+    // The delivery in progress takes the queue along and reports its own failure.
+    if (!active) flush().catch(onError);
+  }
   addEventListener('pagehide',background);
   function log(message, {level='INFO',traceId,fields={}}={}) {
     if (closed || queue.length>=capacity) return false;

@@ -38,7 +38,7 @@ type announcement struct {
 // Owners who can still sign in, of organisations in use.
 const ownersToTell = `SELECT DISTINCT u.subject,u.email FROM users u JOIN tenant_memberships m ON m.subject=u.subject AND m.role='owner'
  JOIN tenants t ON t.id=m.tenant_id AND t.status IN ('active','suspended')
- WHERE u.email<>'' AND NOT EXISTS (SELECT 1 FROM banned_accounts b WHERE b.subject=u.subject)`
+ WHERE u.email<>'' AND ` + notBanned
 
 // currentAnnouncements is what every signed-in person sees, with the terms if
 // this person has yet to agree to the present version.

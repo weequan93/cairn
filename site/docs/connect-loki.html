@@ -37,7 +37,7 @@ print(json.dumps({&quot;streams&quot;: [{
 }]}))
 PY</pre></div>
 <h2 id="排查">排查</h2>
-<ul><li>400 时确认 Loki JSON 每条时间戳使用纳秒数字字符串，检查压缩和实际请求格式是否相符。</li><li>服务名按 <code>service</code>、<code>service_name</code>、<code>service.name</code>、<code>app</code>、<code>job</code> 依次查找。检查已有标签是否和密钥冲突。</li><li>JSON Lines 使用 NDJSON 路径，每行放一个对象。核对回执的 <code>accepted</code>、<code>duplicates</code> 和 <code>rejected</code>。</li></ul>
+<ul><li>400 时确认 Loki JSON 每条时间戳使用纳秒数字字符串，检查压缩和实际请求格式是否相符。</li><li>无法用作 Trace ID 的值不影响写入，原值保留在 Attributes 中，但不能按 Trace 检索。</li><li>服务名按 <code>service</code>、<code>service_name</code>、<code>service.name</code>、<code>app</code>、<code>job</code> 依次查找。检查已有标签是否和密钥冲突。过长或含控制字符的服务名会被修正。</li><li>JSON Lines 使用 NDJSON 路径，每行放一个对象。核对回执的 <code>accepted</code>、<code>duplicates</code> 和 <code>rejected</code>。</li></ul>
 <p><a href="10-collectors.html">全部接入方式</a> · <a href="09-operations.html">运行与恢复</a> · <a href="12-api.html">接口与错误处理</a></p><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/connect-loki.md</code> 生成。</p></main>
 </div>
 <script src="../assets/js/main.js"></script>

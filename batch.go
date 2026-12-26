@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"sync"
@@ -92,6 +93,77 @@ func (s *store) bufferedIngest(b batch, key string) (receipt, error) {
 	return request.batch.receipt, nil
 }
 
+func keyFingerprint(tenant, key string) string {
+	return "key:" + digest(dedupeScope(tenant)+key)
+}
+
+// lineID names a log by its place in the batch with this key.
+func lineID(key string, line int) string {
+	return fmt.Sprintf("import-%s-%d", digest(key)[:32], line)
+}
+
+// split divides a batch that is too much for one commit. The parts are stored
+// one after the other, so each log is recognised by its place in the batch when
+// the sender repeats it after a failure, with or without a key.
+func (b batch) split(key string) ([]batch, string) {
+	if len(b.events) <= maxPartitions {
+		return []batch{b}, key
+	}
+	var order []string
+	byPart := map[string][]event{}
+	for _, e := range b.events {
+		p := partition(e)
+		if _, ok := byPart[p]; !ok {
+			order = append(order, p)
+		}
+		byPart[p] = append(byPart[p], e)
+	}
+	if len(order) <= maxPartitions && len(b.events) <= maxRecords {
+		return []batch{b}, key
+	}
+	if key == "" {
+		h := sha256.New()
+		for _, e := range b.events {
+			at := e.rawTimestamp // the time stored may be that of arrival
+			if at == nil {
+				at = e.Timestamp.UnixNano()
+			}
+			fmt.Fprintf(h, "%q %q %q %q %q\n", asText(at), e.Service, e.Trace, e.Message, e.Attributes)
+		}
+		key = b.sourceID + ":" + hex.EncodeToString(h.Sum(nil))
+	}
+	key = keyFingerprint(b.tenantID, key)
+	var out []batch
+	var part batch
+	parts := 0
+	flush := func() {
+		if len(part.events) > 0 {
+			out = append(out, part)
+		}
+		part, parts = batch{history: b.history, late: b.late, sourceID: b.sourceID, tenantID: b.tenantID}, 0
+	}
+	flush()
+	for _, p := range order {
+		if parts == maxPartitions {
+			flush()
+		}
+		parts++
+		for _, e := range byPart[p] {
+			if len(part.events) == maxRecords {
+				flush()
+				parts = 1
+			}
+			if e.ID == "" {
+				e.ID = lineID(key, e.line)
+			}
+			part.events = append(part.events, e)
+			part.size += len(e.Message) + len(e.Attributes) + len(e.Service) + len(e.Trace) + len(e.ID)
+		}
+	}
+	flush()
+	return out, ""
+}
+
 func (s *store) ingest(b batch, key string) (receipt, error) {
 	request := &writeRequest{b, key}
 	if err := s.commitRequests([]*writeRequest{request}); err != nil {
@@ -128,7 +200,7 @@ func (s *store) commitRequests(requests []*writeRequest) error {
 		b := &request.batch
 		key := request.key
 		if key != "" {
-			key = "key:" + digest(dedupeScope(b.tenantID)+key)
+			key = keyFingerprint(b.tenantID, key)
 			known, err := s.arrived(window, key)
 			if err != nil {
 				return err
@@ -150,7 +222,7 @@ func (s *store) commitRequests(requests []*writeRequest) error {
 			if b.Expired > 0 || known {
 				for i := range b.events {
 					if e := &b.events[i]; e.ID == "" {
-						e.ID = fmt.Sprintf("import-%s-%d", digest(key)[:32], e.line)
+						e.ID = lineID(key, e.line)
 					}
 				}
 				key = partial

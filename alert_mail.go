@@ -17,6 +17,7 @@ import (
 // alert_mails, which holds the attempts and what they came to.
 const (
 	alertMailsPerDay   = 200 // messages of one organisation in 24 hours
+	alertMailsPerRule  = 100 // after which one rule leaves the rest to the others
 	alertMailAttempts  = 5
 	alertMailRetry     = 2 * time.Minute
 	alertMailWindow    = 24 * time.Hour
@@ -80,12 +81,13 @@ func (a *application) mailAlert(ctx context.Context, tenant, event string, now t
 	}
 	var rule alertRule
 	var organisation, state, delivered string
-	var value, at, used int64
+	var value, at, used, byRule int64
 	if err := a.catalog.QueryRow(`SELECT r.name,r.metric,r.window_minutes,r.threshold,r.condition,r.service,r.query,m.sent_to,t.name,e.state,e.value,e.occurred_at,
- (SELECT COALESCE(sum(messages),0) FROM alert_mails WHERE tenant_id=?2 AND updated_at>?3)
+ (SELECT COALESCE(sum(messages),0) FROM alert_mails WHERE tenant_id=?2 AND updated_at>?3),
+ (SELECT COALESCE(sum(o.messages),0) FROM alert_mails o JOIN alert_events oe ON oe.id=o.event_id WHERE o.tenant_id=?2 AND o.updated_at>?3 AND oe.rule_id=e.rule_id AND o.event_id<>e.id)
  FROM alert_events e JOIN alert_mails m ON m.event_id=e.id JOIN alert_rules r ON r.id=e.rule_id AND r.tenant_id=e.tenant_id JOIN tenants t ON t.id=e.tenant_id
  WHERE e.id=?1 AND e.tenant_id=?2`, event, tenant, now.Add(-24*time.Hour).UnixMilli()).
-		Scan(&rule.Name, &rule.Metric, &rule.WindowMinutes, &rule.Threshold, &rule.Condition, &rule.Service, &rule.Query, &delivered, &organisation, &state, &value, &at, &used); err != nil {
+		Scan(&rule.Name, &rule.Metric, &rule.WindowMinutes, &rule.Threshold, &rule.Condition, &rule.Service, &rule.Query, &delivered, &organisation, &state, &value, &at, &used, &byRule); err != nil {
 		return err
 	}
 	// By account, not address: who already has this message on an earlier attempt.
@@ -101,7 +103,7 @@ func (a *application) mailAlert(ctx context.Context, tenant, event string, now t
 		recipients = append(recipients, r)
 		return err
 	}, `SELECT min(u.subject),u.email FROM tenant_memberships m JOIN users u ON u.subject=m.subject AND u.email<>''
- WHERE m.tenant_id=? AND m.role IN ('owner','admin') GROUP BY u.email ORDER BY u.email`, tenant); err != nil {
+ WHERE m.tenant_id=? AND m.role IN ('owner','admin') AND `+notBanned+` GROUP BY u.email ORDER BY u.email`, tenant); err != nil {
 		return err
 	}
 	subject, text := rule.message(organisation, state, value, time.UnixMilli(at))
@@ -114,7 +116,7 @@ func (a *application) mailAlert(ctx context.Context, tenant, event string, now t
 		if slices.Contains(done, to.subject) {
 			continue
 		}
-		if used+sent >= alertMailsPerDay {
+		if used+sent >= alertMailsPerDay || byRule >= alertMailsPerRule {
 			status = "limited"
 			break
 		}

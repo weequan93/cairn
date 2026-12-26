@@ -60,6 +60,10 @@ func TestTenantAlertRulesAndEvaluation(t *testing.T) {
 		t.Fatal(err)
 	}
 	state, value, err = a.evaluateAlert("tenant_default", id, now.Add(2*time.Second))
+	if err != nil || state != "firing" || value != 0 {
+		t.Fatalf("the alert ended at the first normal value: state=%s value=%d err=%v", state, value, err)
+	}
+	state, value, err = a.evaluateAlert("tenant_default", id, now.Add(5*time.Minute+2*time.Second)) // the cooldown is shorter than ten minutes
 	if err != nil || state != "resolved" || value != 0 {
 		t.Fatalf("resolved evaluation: state=%s value=%d err=%v", state, value, err)
 	}

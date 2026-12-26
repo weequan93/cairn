@@ -33,7 +33,7 @@ curl -fsS "$CAIRN_URL/ingest/ndjson" \
 
 - 日志已注明时区时按原时间转换到 UTC。缺少时区时采用解析规则指定的时区，其次为数据源时区，默认 UTC。例如把来源配置为 `Asia/Singapore`，`2026-12-15 09:00:00` 对应 `2026-12-15T01:00:00Z`。修改时区只影响之后的写入。时间缺失或无效时使用接收时间并标记。
 - `source_id` 可用于检查 HTTP 请求与绑定来源是否一致。密钥决定来源与权限。写入不能通过日志中的 `cairn.source_id` 改变归属。有效密钥丢失时请轮换，密钥过期或吊销后可在数据源设置重新签发。
-- 服务器端 HTTP 批次建议控制在 4 MiB 以内，压缩前后均有上限。最多 4,096 条、64 个服务与事件小时组合，归一化后最多 8 MiB。浏览器 SDK 和其他协议还有各自的限制。遇到 413 时按完整事件拆分，子批次使用不同的请求键。
+- 服务器端 HTTP 批次建议控制在 4 MiB 以内，压缩前后均有上限。最多 4,096 条，归一化后最多 8 MiB。涉及超过 64 个服务与事件小时组合的批次会分几次写入，回执合并返回；中途失败时原样重发即可，已写入的部分计为重复。Loki 推送最多 65,536 条。浏览器 SDK 和其他协议还有各自的限制。遇到 413 时按完整事件拆分，子批次使用不同的请求键。
 - `/ingest/ndjson` 与 `/ingest/text` 的成功回执包含 `accepted`、`duplicates`、`rejected`，有问题时查看 `errors` 和 `truncated`。历史导入中早于留存期的条数在 `expired`，已包含在 `rejected` 内。一个字段被截短的事件仍可计入成功数。`message` 和序列化后的 `attributes` 各限 512 KiB，超过时保留合法 UTF-8 和 JSON，并将原字节数写入 `attributes` 中的 `cairn.truncated`。小于上限、超过 4 KiB 的原文另存，可通过详情取回。被截去的尾部或在写入时脱敏的值无法恢复。
 - 收到 429 时遵守 `Retry-After`，收到 503 或连接中断时使用有上限的退避重试。`Idempotency-Key` 用于同一请求的重试。客户端 `log_id` 应在项目内唯一。服务为每个组织保留最近 50,000 个请求键与客户端日志 ID 的指纹，互不影响，超出后重复发送可能再次入库。没有带 `log_id` 的日志由服务端生成 ID，不占用这个窗口，重试时靠 `Idempotency-Key` 识别。不要在确认后改变正文并复用原请求键。
 
@@ -239,7 +239,7 @@ await log.flush();
 
 ## 云日志转发
 
-两套模板只接受部署者指定的 `CAIRN_URL`、`CAIRN_SERVICE` 与 `CAIRN_WRITE_TOKEN`，在云平台将密钥作为机密保存。使用平台能访问的 HTTPS 源地址。处理非成功响应，监控函数执行失败和重试。不要把转发器自身日志再次接回同一个转发器。
+两套模板只接受部署者指定的 `CAIRN_URL`、`CAIRN_SERVICE` 与 `CAIRN_WRITE_TOKEN`，在云平台将密钥作为机密保存。使用平台能访问的 HTTPS 源地址。处理非成功响应，监控函数执行失败和重试。个别日志被拒收时，其余批次照常发送，函数最后仍报告失败并写明原因。不要把转发器自身日志再次接回同一个转发器。
 
 - **AWS CloudWatch Logs** 下载 `/console/downloads/cairn-cloudwatch.zip`，原样作为部署包上传，使用具备原生 fetch 和 Web Crypto 的 Node.js 运行时，入口 `aws.handler`。配置允许日志组调用的权限和[订阅过滤器](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters.html)。转发器解码 gzip 数据，处理控制消息，根据来源及事件 ID 生成日志 ID。
 - **Cloudflare Workers** 下载 `/console/downloads/cairn-worker.tar.gz`，其中 `cloudflare.mjs` 为入口，与 `forward.mjs` 一起部署为 [Tail Worker](https://developers.cloudflare.com/workers/observability/logs/tail-workers/)，在生产者上声明 `tail_consumers`。接收[日志和异常](https://developers.cloudflare.com/workers/runtime-apis/handlers/tail/)，不复制请求体、地址或 Cookie。优先使用请求关联 ID，缺失时根据调用时间和内容计算标识。缺少两者时无法保证跨调用重试去重。

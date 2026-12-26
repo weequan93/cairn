@@ -69,7 +69,7 @@ var endpointRoles = map[string]string{
 	"PUT billing/prices": "platform", "GET storage": "platform", "POST storage/test": "platform",
 	"PUT storage/price": "platform", "POST tenants": "platform", "PUT tenants/{id}": "platform",
 	"GET platform/organizations": "platform", "GET platform/health": "platform", "GET platform/audit": "platform",
-	"GET platform/accounts": "platform", "PUT platform/accounts": "platform",
+	"POST platform/organizations/{id}/owner": "platform", "GET platform/accounts": "platform", "PUT platform/accounts": "platform",
 	"GET platform/announcements": "platform", "POST platform/announcements": "platform", "DELETE platform/announcements/{id}": "platform",
 	"GET announcements": "viewer", "POST terms": "viewer", "POST logs/download": "operator",
 	"GET account/sessions": "viewer", "DELETE account/sessions": "viewer", "DELETE account/sessions/{id}": "viewer",

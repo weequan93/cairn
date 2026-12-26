@@ -121,7 +121,7 @@ export async function mount(root){
   const add=()=>locked?'':`<button type="button" class="btn btn--primary" data-add>${ico('alert')}新建规则</button>`;
   root.innerHTML=pageHead('告警','错误增多、写入量过大或收不到日志时提醒你。',add())+
     (locked?info(`当前的 ${esc(plan.plan.name)} 套餐不含告警，规则不会运行。<a href="/console/plan.html">查看套餐</a>`,true):'')+
-    `<section class="panel"><div class="panel__head"><div><h2>告警规则</h2><p>每 30 秒检查一次。</p></div></div><div id="rules">${busy()}</div></section>
+    `<section class="panel"><div class="panel__head"><div><h2>告警规则</h2><p>每 30 秒检查一次。数值恢复正常并保持 10 分钟后才算结束，避免反复通知。</p></div></div><div id="rules">${busy()}</div></section>
     <section class="panel"><div class="panel__head"><div><h2>告警记录</h2><p>最近 200 条，包括套餐用量提醒。</p></div>
     <button type="button" class="icon-btn" id="refresh" aria-label="刷新告警">${ico('replay')}</button></div><div id="events">${busy()}</div></section>`;
 

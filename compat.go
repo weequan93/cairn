@@ -165,10 +165,29 @@ type lokiStream struct {
 	Values [][]json.RawMessage `json:"values"`
 }
 
-func addLoki(b *batch, labels map[string]string, ts, msg string, metadata map[string]string, now time.Time) error {
-	if !utf8.ValidString(msg) {
-		return badPush
+// Collectors never send a refused push again, so one odd entry must not cost
+// the others: what cannot be used as it is, is corrected here. The labels and
+// metadata keep the original.
+const maxPushEntries = 16 * maxRecords
+
+func lokiService(name string) string {
+	name = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if strings.ContainsRune("\x00\r\n\t", r) {
+			return ' '
+		}
+		return r
+	}, strings.ToValidUTF8(name, "\uFFFD")))
+	if len(name) > 128 {
+		name = strings.TrimSpace(strings.ToValidUTF8(name[:128], ""))
 	}
+	return name
+}
+
+func addLoki(b *batch, labels map[string]string, ts, msg string, metadata map[string]string, now time.Time) error {
+	if len(b.events) >= maxPushEntries {
+		return errExpandedBatch
+	}
+	msg = strings.ToValidUTF8(msg, "\uFFFD")
 	attrs := map[string]any{}
 	for k, v := range labels {
 		attrs[k] = v
@@ -176,10 +195,14 @@ func addLoki(b *batch, labels map[string]string, ts, msg string, metadata map[st
 	for k, v := range metadata {
 		put(attrs, k, v)
 	}
+	trace := strings.TrimSpace(asText(firstField(attrs, "trace_id", "traceId")))
+	if !validLogID(trace) {
+		trace = ""
+	}
 	m := map[string]any{"message": msg, "timestamp": ts, "attributes": attrs,
-		"level": firstField(attrs, "level", "severity", "lvl"), "trace_id": firstField(attrs, "trace_id", "traceId"),
-		"service": firstField(attrs, "service", "service_name", "service.name", "app", "job")}
-	if err := b.add(normalize(m, "loki", now), len(b.events)+1); err != nil {
+		"level": firstField(attrs, "level", "severity", "lvl"), "trace_id": trace,
+		"service": lokiService(asText(firstField(attrs, "service", "service_name", "service.name", "app", "job")))}
+	if err := b.add(normalize(m, "loki", now), 1); err != nil {
 		return err
 	}
 	if b.Rejected != 0 {
@@ -300,13 +323,16 @@ func lokiWireStream(b *batch, raw []byte, now time.Time) error {
 			labels, err = parseLabels(string(val))
 			return err
 		case 2:
-			if len(entries) >= maxRecords {
-				return badPush
+			if len(entries) >= maxPushEntries {
+				return errExpandedBatch
 			}
 			entries = append(entries, val)
 		}
 		return nil
 	})
+	if errors.Is(err, errExpandedBatch) {
+		return err
+	}
 	if err != nil || labels == nil {
 		return badPush
 	}

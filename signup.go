@@ -360,8 +360,11 @@ func (a *application) createInvitation(_ http.ResponseWriter, r *http.Request) (
 		if _, err := tx.Exec(replace, args...); err != nil {
 			return err
 		}
-		if err := checkSeats(tx, tenant, seats, true); err != nil {
-			return err
+		// A full plan must not keep an ownerless organisation without one.
+		if !other {
+			if err := checkSeats(tx, tenant, seats, true); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec("INSERT INTO invitations(id,tenant_id,email,role,token_hash,invited_by,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)", id, tenant, email, in.Role, digest(token), actor.ID, now.UnixMilli(), expires.UnixMilli()); err != nil {
 			return err
@@ -427,10 +430,10 @@ func (a *application) acceptInvitation(w http.ResponseWriter, r *http.Request) (
 	}
 	var tenant, role string
 	err = inTx(a.catalog, func(tx *sql.Tx) error {
-		var id, invited string
+		var id, invited, by string
 		now := time.Now().UnixMilli()
-		err := tx.QueryRow("SELECT i.id,i.tenant_id,i.email,i.role FROM invitations i JOIN tenants t ON t.id=i.tenant_id AND t.status='active' WHERE "+match+
-			" AND i.accepted_at=0 AND i.revoked_at=0 AND i.expires_at>?", append(args, now)...).Scan(&id, &tenant, &invited, &role)
+		err := tx.QueryRow("SELECT i.id,i.tenant_id,i.email,i.role,i.invited_by FROM invitations i JOIN tenants t ON t.id=i.tenant_id AND t.status='active' WHERE "+match+
+			" AND i.accepted_at=0 AND i.revoked_at=0 AND i.expires_at>?", append(args, now)...).Scan(&id, &tenant, &invited, &role, &by)
 		if errors.Is(err, sql.ErrNoRows) {
 			return failure(404, "INVITATION_INVALID", "This invitation is no longer valid", "Ask for a new invitation.")
 		}
@@ -444,7 +447,8 @@ func (a *application) acceptInvitation(w http.ResponseWriter, r *http.Request) (
 		if err := tx.QueryRow("SELECT count(*) FROM tenant_memberships WHERE tenant_id=? AND subject=?", tenant, p.ID).Scan(&member); err != nil {
 			return err
 		}
-		if member == 0 {
+		// The operator invites only the owner an organisation is missing.
+		if member == 0 && by != "admin" {
 			seats, err := memberLimit(tx, tenant)
 			if err != nil {
 				return err

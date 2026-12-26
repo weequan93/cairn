@@ -66,6 +66,7 @@ func (a *application) controls(mux *http.ServeMux) {
 	a.api(mux, "PUT /api/v1/members/{subject}", capMembers, a.addMember)
 	a.api(mux, "DELETE /api/v1/members/{subject}", capMembers, a.removeMember)
 	a.api(mux, "GET /api/v1/platform/organizations", capRead, platformOnly(a.platformOrganisations))
+	a.api(mux, "POST /api/v1/platform/organizations/{id}/owner", capRead, platformOnly(a.assignOwner))
 	a.api(mux, "GET /api/v1/platform/health", capRead, platformOnly(a.platformHealth))
 	a.api(mux, "GET /api/v1/platform/audit", capRead, platformOnly(a.platformAudit))
 	a.api(mux, "GET /api/v1/platform/accounts", capRead, platformOnly(a.platformAccounts))
@@ -210,6 +211,7 @@ func (s *store) bindBatch(b *batch, p principal) error {
 			put(attrs, "ts_raw", raw)
 			attrs["timestamp_fallback"] = true
 			e.Timestamp = now.Truncate(time.Microsecond)
+			e.rawTimestamp = raw
 		}
 		if !b.history && e.Timestamp.Before(now.Add(-s.lateWindow)) {
 			b.late = true

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -52,10 +53,16 @@ func (a *application) each(scan func(*sql.Rows) error, query string, args ...any
 	return rows.Err()
 }
 
-func (a *application) platformOrganisations(_ http.ResponseWriter, _ *http.Request) (any, error) {
+// platformOrganisations lists the newest first, those already removed last. q
+// finds a name, an ID or the address of an owner.
+func (a *application) platformOrganisations(_ http.ResponseWriter, r *http.Request) (any, error) {
+	limit, offset, err := pagination(r)
+	if err != nil {
+		return nil, err
+	}
 	items := []*platformOrganisation{}
 	byID := map[string]*platformOrganisation{}
-	err := a.each(func(rows *sql.Rows) error {
+	err = a.each(func(rows *sql.Rows) error {
 		var o platformOrganisation
 		var created, purge, completed int64
 		if err := rows.Scan(&o.ID, &o.Name, &o.Status, &created, &purge, &completed); err != nil {
@@ -66,13 +73,23 @@ func (a *application) platformOrganisations(_ http.ResponseWriter, _ *http.Reque
 			o.PurgeAfter = timestamp(purge)
 		}
 		items = append(items, &o)
-		byID[o.ID] = &o
 		return nil
 	}, `SELECT t.id,t.name,t.status,t.created_at,COALESCE(c.purge_after,0),COALESCE(c.completed_at,0)
- FROM tenants t LEFT JOIN closures c ON c.tenant_id=t.id ORDER BY t.created_at,t.id`)
+ FROM tenants t LEFT JOIN closures c ON c.tenant_id=t.id
+ WHERE ?1='' OR instr(lower(t.name),lower(?1))>0 OR instr(t.id,?1)>0 OR EXISTS(SELECT 1 FROM tenant_memberships m JOIN users u ON u.subject=m.subject
+  WHERE m.tenant_id=t.id AND m.role='owner' AND instr(lower(u.email),lower(?1))>0)
+ ORDER BY t.status='closed',t.created_at DESC,t.id LIMIT ?2 OFFSET ?3`, strings.TrimSpace(r.URL.Query().Get("q")), limit+1, offset)
 	if err != nil {
 		return nil, err
 	}
+	out := page(items, limit, offset)
+	items = out["items"].([]*platformOrganisation)
+	ids := []string{}
+	for _, o := range items {
+		byID[o.ID] = o
+		ids = append(ids, o.ID)
+	}
+	shown := asText(ids)
 	err = a.each(func(rows *sql.Rows) error {
 		var id, owners string
 		var members int
@@ -84,7 +101,8 @@ func (a *application) platformOrganisations(_ http.ResponseWriter, _ *http.Reque
 		}
 		return nil
 	}, `SELECT m.tenant_id,count(*),COALESCE(group_concat(CASE WHEN m.role='owner' THEN COALESCE(NULLIF(u.email,''),m.subject) END,', '),'')
- FROM tenant_memberships m LEFT JOIN users u ON u.subject=m.subject GROUP BY m.tenant_id`)
+ FROM tenant_memberships m LEFT JOIN users u ON u.subject=m.subject
+ WHERE m.tenant_id IN (SELECT value FROM json_each(?)) GROUP BY m.tenant_id`, shown)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +122,7 @@ func (a *application) platformOrganisations(_ http.ResponseWriter, _ *http.Reque
  COALESCE(SUM(CASE WHEN metric='ingest_events' AND month=?1 THEN quantity END),0),
  COALESCE(SUM(CASE WHEN metric='query_calls' AND month=?1 THEN quantity END),0),
  COALESCE(MAX(CASE WHEN metric='ingest_events' THEN last_at END),0)
- FROM usage_months GROUP BY tenant_id`, usageMonth(now))
+ FROM usage_months WHERE tenant_id IN (SELECT value FROM json_each(?2)) GROUP BY tenant_id`, usageMonth(now), shown)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +152,7 @@ func (a *application) platformOrganisations(_ http.ResponseWriter, _ *http.Reque
 		}
 	}
 	a.mu.RUnlock()
-	return map[string]any{"items": items}, nil
+	return out, nil
 }
 
 // troubledFile is a data file that maintenance cannot process. The path names a

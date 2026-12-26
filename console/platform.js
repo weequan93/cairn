@@ -1,5 +1,5 @@
-import { $, $$, api, ico, esc, num, bytes, stamp, ago, pageHead, empty, table, busy, toast, dialog, confirmAction,
-  onForm, alertBox, task, info, loadError, pairList, pages, actionName, objectName, detailText } from './ui.js';
+import { session, $, $$, api, ico, esc, num, bytes, stamp, ago, pageHead, empty, table, busy, toast, dialog, confirmAction,
+  onForm, alertBox, task, info, loadError, pairList, pages, actionName, objectName, detailText, copyText } from './ui.js';
 
 const statusNames={active:'正常',suspended:'已暂停',closing:'注销中',closed:'已删除'};
 const subscriptionNames={free:'免费',active:'生效中',trialing:'试用中',past_due:'扣款失败',unpaid:'未付款',paused:'已暂停',canceled:'已取消',incomplete:'等待付款',incomplete_expired:'付款未完成'};
@@ -42,7 +42,9 @@ export async function mount(root) {
   root.innerHTML=pageHead('平台运营','本实例的组织、用量和运行状态。这里看不到其他组织的日志内容。',
     '<button class="btn btn--secondary" id="refresh">刷新</button>')+
     `<section class="panel"><div class="panel__head"><h2>运行状态</h2></div><div class="panel__body" id="health">${busy()}</div></section>
-     <section class="panel"><div class="panel__head"><div><h2>组织</h2><p>本月用量按自然月（UTC）计算。</p></div></div><div id="organisations">${busy()}</div></section>
+     <section class="panel"><div class="panel__head"><div><h2>组织</h2><p>本月用量按自然月（UTC）计算。</p></div></div>
+     <form class="log-toolbar" id="find-organisation"><div class="log-toolbar__row"><div class="search-box">${ico('search')}<input type="search" class="input" name="q" aria-label="搜索组织" placeholder="按名称、组织 ID 或所有者邮箱搜索"></div>
+     <button type="submit" class="btn btn--primary">搜索</button></div>${alertBox}</form><div id="organisations">${busy()}</div></section>
      <section class="panel"><div class="panel__head"><div><h2>公告</h2><p>在所有客户的控制台顶部显示，也可以发邮件给组织所有者。</p></div><button type="button" class="btn btn--secondary btn--sm" id="announce">发布公告</button></div><div id="announcement-list">${busy()}</div></section>
      <section class="panel"><div class="panel__head"><div><h2>账号</h2><p>封禁后立即退出登录，也不能再登录。只列出通过单点登录进入的账号。</p></div></div>
      <form class="log-toolbar" id="find-account"><div class="log-toolbar__row"><div class="search-box">${ico('search')}<input type="search" class="input" name="q" aria-label="搜索账号" placeholder="按邮箱或账号 ID 搜索"></div>
@@ -56,13 +58,10 @@ export async function mount(root) {
     catch(err){loadError(box,err,loadHealth);}
   }
 
-  async function loadOrganisations(){
-    const box=$('#organisations');
-    let items;
-    try{({items}=await api('platform/organizations'));}
-    catch(err){loadError(box,err,loadOrganisations);return;}
-    if(!items.length){box.innerHTML=empty('还没有组织','','','lock');return;}
-    box.innerHTML=table(['组织','状态与套餐','本月写入','本月查询','已存储','最近写入','操作'],items.map((o,i)=>{
+  let wanted='';
+  const loadOrganisations=pages($('#organisations'),async cursor=>{
+    const {items,next_cursor}=await api('platform/organizations?limit=20&q='+encodeURIComponent(wanted)+'&cursor='+encodeURIComponent(cursor));
+    const html=items.length?table(['组织','状态与套餐','本月写入','本月查询','已存储','最近写入','操作'],items.map((o,i)=>{
       const open=o.status==='active'||o.status==='suspended';
       const plan=o.plan?`${o.plan} · ${subscriptionNames[o.subscription_status]||o.subscription_status}`:'手工管理';
       return `<tr data-row="${i}">
@@ -74,11 +73,35 @@ export async function mount(root) {
         <td>${o.last_ingest?esc(ago(o.last_ingest)):'—'}</td>
         <td><div class="actions-row">${open&&!o.plan?'<button type="button" class="btn btn--secondary btn--sm" data-act="quota">额度</button>':''}
           ${open&&o.plan?'<span class="muted">额度随套餐</span>':''}
-          ${open&&o.id!=='tenant_default'?`<button type="button" class="btn btn--${o.status==='active'?'danger':'secondary'} btn--sm" data-act="status">${o.status==='active'?'暂停':'恢复'}</button>`:''}</div></td></tr>`;
-    }).join(''));
-    $$('[data-act]',box).forEach(button=>button.onclick=()=>{
+          ${open&&o.id!=='tenant_default'?`<button type="button" class="btn btn--${o.status==='active'?'danger':'secondary'} btn--sm" data-act="status">${o.status==='active'?'暂停':'恢复'}</button>`:''}
+          ${o.status==='active'?'<button type="button" class="btn btn--link" data-act="owner">指定所有者</button>':''}</div></td></tr>`;
+    }).join('')):empty(wanted?'没有找到组织':'还没有组织',wanted?'请检查名称或邮箱，或换一部分关键词。':'','',wanted?'search':'lock');
+    return {html,next_cursor,bind:box=>$$('[data-act]',box).forEach(button=>button.onclick=()=>{
       const o=items[button.closest('[data-row]').dataset.row];
-      if(button.dataset.act==='quota')editQuota(o);else setStatus(button,o);
+      if(button.dataset.act==='quota')editQuota(o);
+      else if(button.dataset.act==='owner')assignOwner(o);
+      else setStatus(button,o);
+    })};
+  });
+  onForm($('#find-organisation'),async data=>{wanted=data.q.trim();await loadOrganisations(true);});
+
+  // For an organisation whose owners can no longer sign in.
+  function assignOwner(o){
+    const d=dialog({title:'指定新的所有者',desc:'组织：'+o.name,body:`<form autocomplete="off">
+      <p class="muted">仅用于所有者无法登录的情况：现有所有者 30 天内登录过时不能指定。请先核实对方的身份。</p>
+      <p class="muted">对方已是成员时立即成为所有者，否则会收到邀请。现有所有者会收到邮件，邮箱和原因记入该组织的审计。</p>
+      <label class="field">邮箱<input class="input" type="email" name="email" maxlength="254" required></label>
+      <label class="field">原因（该组织能看到）<input class="input" name="reason" maxlength="100" required></label>
+      ${alertBox}<div class="modal__foot"><button data-close type="button" class="btn btn--ghost">取消</button><button class="btn btn--primary" type="submit">指定所有者</button></div></form>`});
+    onForm($('form',d),async data=>{
+      const out=await api('platform/organizations/'+encodeURIComponent(o.id)+'/owner','POST',{email:data.email.trim(),reason:data.reason.trim()});
+      d.finish();
+      await Promise.all([loadOrganisations(),loadAudit()]);
+      if(out.promoted){toast('对方已成为所有者','success','重新登录后生效。');return;}
+      const link=(session.public_url||location.origin)+out.path;
+      const shown=dialog({title:out.email==='sent'?'邀请邮件已发出':'把链接发给对方',desc:'链接 7 天内有效，只显示这一次。对方须用受邀邮箱登录。',
+        body:`<div class="secret-box"><span>${esc(link)}</span><button type="button" class="btn btn--secondary btn--sm">复制</button></div>`});
+      $('.secret-box button',shown).onclick=e=>copyText(link,e.currentTarget);
     });
   }
 
@@ -197,7 +220,7 @@ export async function mount(root) {
       <td>${esc(actionName(r.action))}</td><td>${esc(objectName(r))}</td><td>${esc(detailText(r.detail))}</td></tr>`).join(''));
   }
 
-  const all=()=>Promise.all([loadHealth(),loadOrganisations(),loadAnnouncements(),loadAccounts(true),loadAudit()]);
+  const all=()=>Promise.all([loadHealth(),loadOrganisations(true),loadAnnouncements(),loadAccounts(true),loadAudit()]);
   $('#refresh').onclick=e=>task(e.currentTarget,null,all);
   $('#older').onclick=e=>task(e.currentTarget,null,()=>loadAudit(true));
   await all();

@@ -40,7 +40,7 @@ export const actionNames={
   tenant_invite:'邀请成员',tenant_invite_accept:'接受邀请',tenant_invite_decline:'拒绝邀请',tenant_invite_revoke:'撤销邀请',
   tenant_member_update:'修改成员角色',tenant_member_delete:'移除成员',tenant_member_leave:'成员退出',sessions_end:'退出其他设备',
   organisation_rename:'修改组织名称',organisation_export:'导出组织日志',organisation_close:'注销组织',organisation_restore:'撤销注销',organisation_purged:'组织数据已删除',
-  account_deleted:'账号已注销',announcement_publish:'发布公告',announcement_withdraw:'撤回公告',account_ban:'封禁账号',account_unban:'解除封禁',
+  account_deleted:'账号已注销',announcement_publish:'发布公告',announcement_withdraw:'撤回公告',tenant_owner_assign:'运营方指定所有者',account_ban:'封禁账号',account_unban:'解除封禁',
   billing_checkout:'打开付款页',subscription_update:'订阅变更',billing_price_update:'修改计费单价',storage_price:'修改存储单价',storage_test:'测试存储连接',
   retention_update:'修改留存策略',retention_expire:'清理过期日志',deletion_register:'登记删除请求',deletion_hide:'隐藏待删日志',deletion_complete:'完成删除',
   audit_export:'导出审计',mirror_recovery:'从 WAL 副本恢复',rebuild:'重建目录'
@@ -91,6 +91,7 @@ const messages = {
   ACCESS_DENIED:'存储拒绝访问，请检查凭证和权限。', NO_SUCH_BUCKET:'找不到存储桶，请检查桶名和区域。', CLOCK_SKEW:'服务器时钟与存储服务不同步。',
   DISK:'本地写入失败，请检查数据目录和 WAL 副本目录的权限及剩余空间。', OBJECT_MISSING:'归档对象缺失，请检查存储前缀并从备份恢复。',
   SIGNUP_CLOSED:'本实例没有开放创建组织，请索取邀请。', ORGANISATION_LIMIT:'你拥有的组织数已达上限。', EMAIL_UNVERIFIED:'需要已验证的邮箱。',
+  OWNER_ACTIVE:'有所有者在 30 天内登录过，请由他们自己调整成员。如果账号被盗，请先封禁该账号。', EMAIL_BANNED:'这个邮箱已被封禁，请指定其他人。', ALREADY_OWNER:'对方已经是所有者。', TENANT_INACTIVE:'组织不在正常状态，请先恢复它。', SIGNUP_DISABLED:'本实例没有开启邀请，只能指定已有成员。',
   INVITATION_INVALID:'邀请已失效，请索取新的邀请。', INVITATION_EMAIL:'这个邀请发给了另一个邮箱，请用受邀邮箱登录。',
   PLAN_REQUIRED:'当前套餐不支持此操作或已达上限，请到套餐页查看。', PAYMENT_OVERDUE:'付款逾期，写入已暂停。请到套餐页更新付款方式。',
   PAYMENTS_DISABLED:'本实例没有启用在线支付，请联系运营方。', NOT_ON_A_PLAN:'这个组织由运营方直接管理。', PLAN_MANAGED:'这个组织的限额由套餐决定。',

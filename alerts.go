@@ -311,7 +311,7 @@ func (a *application) updateAlertRule(_ http.ResponseWriter, r *http.Request) (a
 		if err := checkScopedRules(tx, tenant, id, updated); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE alert_rules SET last_error='',condition=?,service=?,query=?,name=?,metric=?,window_minutes=?,threshold=?,recovery=?,cooldown_minutes=?,severity=?,enabled=?,webhook_url=?,webhook_secret=?,email=? WHERE id=? AND tenant_id=?`, updated.Condition, updated.Service, updated.Query, updated.Name, updated.Metric, updated.WindowMinutes, updated.Threshold, updated.Recovery, updated.CooldownMinutes, updated.Severity, updated.Enabled, updated.WebhookURL, updated.WebhookSecret, updated.Email, id, tenant); err != nil {
+		if _, err := tx.Exec(`UPDATE alert_rules SET last_error='',quiet_since=0,condition=?,service=?,query=?,name=?,metric=?,window_minutes=?,threshold=?,recovery=?,cooldown_minutes=?,severity=?,enabled=?,webhook_url=?,webhook_secret=?,email=? WHERE id=? AND tenant_id=?`, updated.Condition, updated.Service, updated.Query, updated.Name, updated.Metric, updated.WindowMinutes, updated.Threshold, updated.Recovery, updated.CooldownMinutes, updated.Severity, updated.Enabled, updated.WebhookURL, updated.WebhookSecret, updated.Email, id, tenant); err != nil {
 			return conflict(err, "Alert rule")
 		}
 		return logAction(tx, identity(r.Context()), "alert_rule_update", id, updated.Name)
@@ -373,6 +373,11 @@ func (a *application) evaluateAlert(tenant, ruleID string, now time.Time) (strin
 	return state, value, nil
 }
 
+// An alert is over once the value has been normal for this long, or for the
+// cooldown if that is shorter. A value that goes back and forth around the
+// limit is one alert, not a message each time.
+const alertCalm = 10 * time.Minute
+
 // recordAlert compares the metric with the rule. It returns an event only when
 // the alert starts, is still on after the cooldown, or ends.
 func (a *application) recordAlert(tenant, ruleID string, now time.Time) (state string, value int64, event string, err error) {
@@ -409,7 +414,18 @@ func (a *application) recordAlert(tenant, ruleID string, now time.Time) (state s
 		state = "resolved"
 	}
 	var last, previous string
-	var at int64
+	var at, quiet int64
+	if err := a.catalog.QueryRow("SELECT quiet_since FROM alert_rules WHERE id=? AND tenant_id=?", ruleID, tenant).Scan(&quiet); err != nil {
+		return "", 0, "", err
+	}
+	quietFrom := func(since int64) error {
+		if since == quiet {
+			return nil
+		}
+		quiet = since
+		_, err := a.catalog.Exec("UPDATE alert_rules SET quiet_since=? WHERE id=? AND tenant_id=?", since, ruleID, tenant)
+		return err
+	}
 	if err := a.catalog.QueryRow(`SELECT id,state,occurred_at FROM alert_events WHERE tenant_id=? AND rule_id=? ORDER BY occurred_at DESC,id DESC LIMIT 1`, tenant, ruleID).Scan(&last, &previous, &at); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", 0, "", err
 	}
@@ -417,9 +433,18 @@ func (a *application) recordAlert(tenant, ruleID string, now time.Time) (state s
 	case state != "firing" && previous != "firing":
 		return state, value, "", nil
 	case state == "ok" && recovery > 0: // between the two limits: not over yet
-		return previous, value, "", nil
+		return previous, value, "", quietFrom(0)
+	case state != "firing":
+		if quiet == 0 {
+			if err := quietFrom(now.UnixMilli()); err != nil {
+				return "", 0, "", err
+			}
+		}
+		if now.Sub(time.UnixMilli(quiet)) < min(alertCalm, time.Duration(cooldown)*time.Minute) {
+			return previous, value, "", nil
+		}
 	case state == previous && now.Sub(time.UnixMilli(at)) < time.Duration(cooldown)*time.Minute:
-		return state, value, "", nil
+		return state, value, "", quietFrom(0)
 	}
 	// Named after the event it follows, so that two evaluators who both saw that
 	// one record a single successor, while a new incident is never a repeat.
@@ -437,6 +462,9 @@ func (a *application) recordAlert(tenant, ruleID string, now time.Time) (state s
 			return nil
 		}
 		recorded = true
+		if _, err := tx.Exec("UPDATE alert_rules SET quiet_since=0 WHERE id=? AND tenant_id=?", ruleID, tenant); err != nil {
+			return err
+		}
 		if r.WebhookURL != "" {
 			if _, err := tx.Exec("INSERT OR IGNORE INTO alert_deliveries(event_id,tenant_id,attempts,status,last_error,updated_at) VALUES(?,?,0,'pending','',?)", event, tenant, now.UnixMilli()); err != nil {
 				return err

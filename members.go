@@ -85,8 +85,10 @@ func (a *application) addMember(_ http.ResponseWriter, r *http.Request) (any, er
 			if !other && a.signup() != "" {
 				return failure(409, "INVITE_REQUIRED", "People join by accepting an invitation", "Invite them by email.")
 			}
-			if err := checkSeats(tx, tenant, seats, false); err != nil {
-				return err
+			if !other {
+				if err := checkSeats(tx, tenant, seats, false); err != nil {
+					return err
+				}
 			}
 		}
 		if oldRole == "owner" && in.Role != "owner" {

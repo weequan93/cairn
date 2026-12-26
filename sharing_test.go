@@ -22,12 +22,16 @@ func TestANewIncidentWithinTheCooldownIsReported(t *testing.T) {
 	}{
 		{0, 50, "firing"},
 		{5 * time.Minute, 50, "firing"}, // still on: no repeat yet
-		{10 * time.Minute, 0, "firing ok"},
-		{15 * time.Minute, 50, "firing ok firing"},
-		{20 * time.Minute, 50, "firing ok firing"},
-		{25 * time.Minute, 0, "firing ok firing ok"},
-		{30 * time.Minute, 50, "firing ok firing ok firing"},
-		{91 * time.Minute, 50, "firing ok firing ok firing firing"}, // reminder
+		{10 * time.Minute, 0, "firing"}, // normal, but not for long enough
+		{15 * time.Minute, 50, "firing"},
+		{20 * time.Minute, 0, "firing"},
+		{30 * time.Minute, 0, "firing ok"},
+		{35 * time.Minute, 50, "firing ok firing"},
+		{40 * time.Minute, 50, "firing ok firing"},
+		{45 * time.Minute, 0, "firing ok firing"},
+		{55 * time.Minute, 0, "firing ok firing ok"},
+		{60 * time.Minute, 50, "firing ok firing ok firing"},
+		{121 * time.Minute, 50, "firing ok firing ok firing firing"}, // reminder
 	} {
 		now := at.Add(step.after)
 		if _, err := p.s.catalog.Exec("DELETE FROM usage_events"); err != nil {

@@ -1,6 +1,6 @@
 // AWS Lambda entry point aws.handler. Include forward.mjs in the package.
 import {gunzipSync} from 'node:zlib';
-import {fingerprint,forward} from './forward.mjs';
+import {fingerprint,forward,traceID} from './forward.mjs';
 
 async function* records({owner,logGroup,logStream,logEvents}) {
   for (const item of logEvents) {
@@ -10,7 +10,7 @@ async function* records({owner,logGroup,logStream,logEvents}) {
     yield {
       log_id:'cw-'+await fingerprint([owner,logGroup,logStream,item.id]),
       timestamp:item.timestamp,message:item.message,
-      level:data?.level || data?.severity,trace_id:data?.trace_id || data?.traceId,
+      level:data?.level || data?.severity,trace_id:traceID(data?.trace_id || data?.traceId),
       attributes:{provider:'aws',log_group:logGroup, log_stream:logStream, event_id:item.id}
     };
   }

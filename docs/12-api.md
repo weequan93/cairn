@@ -230,6 +230,8 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `POST /deletions/estimate`、`POST /deletions` | 预估后确认删除，详见下文 |
 | `GET /deletions`、`GET /deletions/{id}` | 查询请求及其处理进度 |
 | `GET /audit` | 支持 `type`、`actor`、`from`、`to`、`limit`、`cursor` 及 `format=csv`。`actor` 按 ID 或邮箱匹配；`actor_name`、`object_name` 给出 ID 对应的邮箱或名称 |
+| `GET /platform/organizations` | 仅平台管理员。新组织在前，已删除的在最后。用 `q` 按名称、组织 ID 或所有者邮箱搜索，用 `limit`（默认 50）和 `cursor` 分页 |
+| `POST /platform/organizations/{id}/owner` | 仅平台管理员。为所有者无法登录的组织指定所有者，提交 `{"email":"…","reason":"…"}`。对方已是成员时返回 `promoted:true`，否则创建邀请并返回 `path`。有未封禁的所有者在 30 天内登录过时返回 `409 OWNER_ACTIVE` |
 | `GET /platform/accounts` | 仅平台管理员。用 `q` 按邮箱搜索，或填完整账号 ID。`terms_version` 与 `terms_accepted_at` 是该账号最近同意的条款版本和时间 |
 | `GET /platform/announcements`、`POST /platform/announcements` | 仅平台管理员。发布时提交 `{"title":"…","text":"…","url":"https://…","days":14,"mail":true}`，`url` 可省略，`days` 为 1 到 90。列表里的 `recipients` 是会收到邮件的所有者人数 |
 | `DELETE /platform/announcements/{id}` | 仅平台管理员。撤回公告，停止显示和尚未发出的邮件 |
@@ -260,7 +262,7 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `POST /invitations/{id}/decline` | 拒绝发给自己已验证邮箱的邀请，席位随即释放，并记入该组织的审计。邀请不存在、已处理或不属于自己时返回 404 |
 | `GET /login/oidc`、`GET /login/oidc/callback` | 单点登录。`provider` 参数须是配置的 `providers` 之一;`tenant` 参数指定组织，身份提供方的 `tenant_id` 声明优先；两者都没有时使用账号唯一的成员关系。回调完成后跳转到 `/console/`，失败时带 `sso_error` 代码。名为 `admin`、`viewer` 的账号不接受 |
 | `GET /members`、`PUT /members/{subject}`、`DELETE /members/{subject}` | 管理员和所有者管理本组织成员,只有所有者能增删改所有者。`subject` 是身份提供方的 `sub`。平台管理员可用 `?tenant=` 查看其他组织,并为没有所有者的组织指定第一位所有者。开启注册的实例不能用 `PUT` 直接加入新成员（`409 INVITE_REQUIRED`），只能修改已有成员的角色。角色降为操作员或只读用户时，加 `"revoke_keys":true` 可同时吊销对方创建或轮换的查询密钥，否则返回仍有效的数量 `remaining_keys`。移除成员时提交 `{"confirm":true,"revoke_keys":true}` 会同时吊销其创建或轮换的查询密钥；不吊销时，`remaining_keys` 返回仍然有效的数量。对方发出的邀请一并失效 |
-| `GET /alerts/events`、`POST /alerts/{id}/evaluate` | 查看当前租户的 firing、resolved、ok 事件，或手动评估一条启用规则。手动评估立即调用 Webhook，邮件由后台在 30 秒内发出；服务刚启动时，`below` 规则返回 `starting`。只在告警开始、过了冷却时间仍在告警、以及结束时产生事件；套餐不含告警时规则保留但不运行。`mail_status` 为邮件结果：`pending`、`sending`、`sent`、`failed`、`partial`（部分收件人未收到）、`limited` 或 `no_recipient`。Webhook 内容包含 `rule_name`、`metric`、`condition`、`service`、`query`、`threshold`、`window_minutes`、`state`、`value` 和 `occurred_at`。Webhook 使用 HMAC-SHA256 签名，失败时约 10 小时内共尝试 7 轮，期间 `delivery_status` 为 `retrying`，放弃后为 `failed`，服务端不跟随重定向。发到群机器人的是文字消息，内容与告警邮件相同，不带 `X-Cairn-Signature`；对方返回非零错误码时记为失败，原因在 `delivery_error` |
+| `GET /alerts/events`、`POST /alerts/{id}/evaluate` | 查看当前租户的 firing、resolved、ok 事件，或手动评估一条启用规则。手动评估立即调用 Webhook，邮件由后台在 30 秒内发出；服务刚启动时，`below` 规则返回 `starting`。只在告警开始、过了冷却时间仍在告警、以及结束时产生事件；数值恢复正常并保持 10 分钟（冷却更短时按冷却）后才算结束，此前返回 `firing`；套餐不含告警时规则保留但不运行。`mail_status` 为邮件结果：`pending`、`sending`、`sent`、`failed`、`partial`（部分收件人未收到）、`limited` 或 `no_recipient`。Webhook 内容包含 `rule_name`、`metric`、`condition`、`service`、`query`、`threshold`、`window_minutes`、`state`、`value` 和 `occurred_at`。Webhook 使用 HMAC-SHA256 签名，失败时约 10 小时内共尝试 7 轮，期间 `delivery_status` 为 `retrying`，放弃后为 `failed`，服务端不跟随重定向。发到群机器人的是文字消息，内容与告警邮件相同，不带 `X-Cairn-Signature`；对方返回非零错误码时记为失败，原因在 `delivery_error` |
 
 `type` 可用 `write`、`human_read` 或 `ai_read`。`services` 为空表示所有服务。只读密钥可指定固定起始时刻 `since` 或滚动天数 `since_days`，可设 `expires_at` 到期。浏览器专用写入密钥必须限定一个服务、1 到 10 个精确 `origins`，每分钟不超过 120 次。删除资源时提交 `{"confirm":true}`。
 
@@ -302,7 +304,7 @@ JSON 错误包含 `code`、`message` 和 `hint`。MCP 工具错误在 `isError` 
 
 平台管理员可以使用 `GET /api/v1/billing?month=YYYY-MM` 获取 JSON 账单，也可以使用 `GET /api/v1/billing/export?month=YYYY-MM` 下载 CSV。两种响应默认针对当前会话租户,可用 `?tenant=` 指定其他租户,按其不可变用量事件，按该月的租户价格版本计算金额。CSV 含有 `tenant_id`、月份、指标、数量、单价和金额列，并附带 `TOTAL` 行。
 
-`/storage`、`/storage/test`、`PUT /storage/price`、`PUT /quota` 、`GET /billing`、`GET /billing/export`、`PUT /billing/prices`、`GET /platform/organizations`、`GET /platform/health` 和 `GET /platform/audit` 仅限平台管理员。平台管理员可在配额、账单和账单单价请求上加 `?tenant=<租户 ID>` 指定目标组织。对其他组织,平台管理员只能查看成员列表,并在该组织没有所有者时指定第一位所有者。
+`/storage`、`/storage/test`、`PUT /storage/price`、`PUT /quota` 、`GET /billing`、`GET /billing/export`、`PUT /billing/prices`、`GET /platform/organizations`、`GET /platform/health` 和 `GET /platform/audit` 仅限平台管理员。平台管理员可在配额、账单和账单单价请求上加 `?tenant=<租户 ID>` 指定目标组织。对其他组织,平台管理员只能查看成员列表,并在该组织没有所有者，或所有者都无法登录时指定所有者。
 
 按套餐管理的组织，超出套餐范围的操作返回 `402` 和 `PLAN_REQUIRED`（成员席位、告警、留存天数）；付款逾期超过 7 天时写入返回 `402` 和 `PAYMENT_OVERDUE`。这类组织的配额由套餐决定，`PUT /quota` 返回 `409` 和 `PLAN_MANAGED`。
 
