@@ -126,3 +126,56 @@ test('browser OTLP recovers after an outage that filled the queue',async t=>{
   await writer.close();
   assert.equal(stored,257);
 });
+// A closing page: requests on their way never answer, and the browser refuses
+// more than 64 KiB of keepalive bodies together.
+function closing(t){
+  const sent=[];
+  let carried=0;
+  t.mock.method(globalThis,'fetch',async (_,opts)=>{
+    if(opts.keepalive&&(carried+=opts.body.length)>65536)throw new TypeError('keepalive quota');
+    const records=JSON.parse(opts.body).resourceLogs[0].scopeLogs[0].logRecords;
+    sent.push(...records.map(r=>({text:r.body.stringValue,keepalive:opts.keepalive})));
+    return new Promise(()=>{});
+  });
+  return sent;
+}
+test('browser OTLP sends everything when the page closes',async t=>{
+  const sent=closing(t);
+  const writer=createLogger({endpoint:target,token:'cairn_b_test',service:'web',interval:100});
+  writer.log('first');
+  await new Promise(resolve=>setTimeout(resolve,130));
+  assert.equal(sent.length,1);
+  for(let i=0;i<150;i++)writer.log('line '+i);
+  writer.log('crash');
+  events.dispatchEvent(new Event('pagehide'));
+  assert.equal(sent.length,152);
+  assert.ok(sent.every(s=>s.keepalive));
+  assert.equal(sent.at(-1).text,'crash');
+});
+test('browser OTLP sends what exceeds the keepalive allowance as well',t=>{
+  const sent=closing(t);
+  const writer=createLogger({endpoint:target,token:'cairn_b_test',service:'web'});
+  for(let i=0;i<40;i++)writer.log('x'.repeat(3000));
+  events.dispatchEvent(new Event('pagehide'));
+  assert.equal(sent.length,40);
+  assert.ok(sent.filter(s=>s.keepalive).length>=15);
+});
+test('browser OTLP sends when a phone hides the page, and repeats what failed',async t=>{
+  let stored=0,calls=0;
+  t.mock.method(globalThis,'fetch',async (_,opts)=>{
+    if(++calls<3)throw new TypeError('Failed to fetch');
+    stored+=JSON.parse(opts.body).resourceLogs[0].scopeLogs[0].logRecords.length;
+    return Response.json({});
+  });
+  globalThis.document={visibilityState:'visible'};
+  t.after(()=>{delete globalThis.document;});
+  const writer=createLogger({endpoint:target,token:'cairn_b_test',service:'web',interval:60000});
+  for(let i=0;i<49;i++)writer.log('line '+i);
+  events.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(calls,0); // shown, not hidden
+  document.visibilityState='hidden';
+  events.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(calls,1);
+  await writer.close();
+  assert.equal(stored,49);
+});

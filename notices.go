@@ -99,6 +99,25 @@ func (s *store) noteLimitReached(tenant, metric string, limit int64) {
 	}
 }
 
+// timesAhead is further than clocks usually differ. Such logs mostly have local
+// times without a zone, which count as UTC, and no recent range shows them.
+const timesAhead = 30 * time.Minute
+
+// noteTimesAhead remembers the days with such logs, so that the notice goes
+// away once they stop.
+func (s *store) noteTimesAhead(tenant string, now time.Time) {
+	tenant = tenantOrDefault(tenant)
+	today := now.UTC().Format(time.DateOnly)
+	if noted, _ := s.ahead.Load(tenant); noted == today {
+		return
+	}
+	if err := s.recordNotice(tenant, "times_ahead_day", today, now); err != nil {
+		slog.Error("notice of times ahead not recorded", "tenant", tenant, "error", err)
+		return
+	}
+	s.ahead.Store(tenant, today)
+}
+
 func (s *store) notices(tenant string, now time.Time) ([]notice, error) {
 	out := []notice{}
 	sub, planned, err := loadSubscription(s.catalog, tenant)
@@ -135,6 +154,13 @@ func (s *store) notices(tenant string, now time.Time) ([]notice, error) {
 	}
 	if crowded {
 		out = append(out, notice{Kind: "services_full", period: usageMonth(now)})
+	}
+	var ahead bool
+	if err := s.catalog.QueryRow("SELECT count(*)>0 FROM notices WHERE tenant_id=? AND kind='times_ahead_day' AND created_at>?", tenant, now.Add(-day).UnixMilli()).Scan(&ahead); err != nil {
+		return nil, err
+	}
+	if ahead {
+		out = append(out, notice{Kind: "times_ahead", period: usageMonth(now)})
 	}
 	q, err := s.quotaFor(tenant)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -250,6 +276,9 @@ func (a *application) mailNotice(tenant string, n notice, now time.Time) error {
 	if n.Kind == "services_full" {
 		about, page = "查看日志：", "logs"
 	}
+	if n.Kind == "times_ahead" {
+		about, page = "查看数据源：", "sources"
+	}
 	text += "\r\n\r\n" + about + "\r\n" + a.consoleLink(page, tenant) + "\r\n\r\n你收到这封邮件是因为你是该组织的所有者。\r\n"
 	left := 0
 	for _, to := range owners {
@@ -304,6 +333,8 @@ func (n notice) message(now time.Time) (subject, text string) {
 		return "Cairn 旧写入密钥即将停用", what + "仍在使用，将在 " + n.Until.UTC().Format("2006-01-02 15:04") + "（UTC）停用，之后用它发送的日志会被拒绝。请在此之前把采集端换成轮换时得到的新密钥。"
 	case "services_full":
 		return "Cairn 服务名数量已达上限", fmt.Sprintf("一个组织最多有 %d 个服务名。超出后，新服务名的日志仍会保存，但归入服务「%s」，原名在属性 service_raw 中。常见原因是把请求 ID 或主机名当成了服务名，请检查采集端的设置。", maxServices, otherServices)
+	case "times_ahead":
+		return "Cairn 收到时间在未来的日志", "部分日志的时间比现在晚半小时以上，按「最近」的时间范围搜索时看不到。常见原因是日志时间没有写时区，被当成了 UTC。请在数据源中设置默认时区，或让日志时间带上时区，并检查发送端的时钟。修改只影响之后写入的日志。"
 	case "bytes_full", "events_full":
 		return "Cairn 本月写入额度已用完", "本月写入额度已用完，新日志会被拒绝，已有数据仍可查询。额度在 " + next + "（UTC）恢复，也可以升级套餐。"
 	case "queries_full":

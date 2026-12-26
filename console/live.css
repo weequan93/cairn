@@ -21,6 +21,12 @@ html.menu-open, html:has(dialog[open]) { overflow: hidden; }
 .avatar { width: 2rem; height: 2rem; font-size: var(--fs-sm); }
 .project-pill { min-width: 0; max-width: 65%; }
 .project-pill strong, .project-pill .badge { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 680px) {
+  .project-pill .badge { display: none; }
+  .project-pill { flex: none; max-width: 40%; }
+  #organisation { flex: 0 1 auto; min-width: 0; }
+}
+.app__notices a { white-space: nowrap; }
 .project-pill .dot { width: .5rem; height: .5rem; border-radius: 50%; flex: none; background: var(--success); }
 .app__top .icon-btn { flex: none; }
 .metric__label { letter-spacing: 0; font-weight: var(--fw-medium); }
@@ -39,6 +45,7 @@ html.menu-open, html:has(dialog[open]) { overflow: hidden; }
 .data-table .cell-main { min-width: 6em; max-width: 16rem; line-height: 1.5; }
 .data-table .cell-sub { display: inline-block; margin-top: var(--space-1); }
 .data-table .actions { padding-inline: var(--space-3); }
+.data-table:has(td.actions:last-child) th:last-child { padding-inline: var(--space-5); text-align: right; }
 .data-table { line-height: 1.55; }
 .data-table th, .data-table td { padding-inline: var(--space-4); }
 .btn--link { padding-block: var(--space-2); }

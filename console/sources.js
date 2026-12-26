@@ -19,9 +19,10 @@ const scenarios=[
   ['browser','external','浏览器 SDK','按来源限制网页写入']
 ];
 const scenarioName=id=>scenarios.find(s=>s[0]===id)?.[2] || id;
+const ownZone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
 const timezoneField=value=>`<label class="field">默认时区<input name="timezone" class="input mono" value="${esc(value||'UTC')}" maxlength="128" list="source-zones" required autocomplete="off">
-  <datalist id="source-zones">${['UTC','Asia/Shanghai','Asia/Singapore','Asia/Tokyo','Europe/London','America/New_York','America/Los_Angeles'].map(zone=>`<option value="${zone}"></option>`).join('')}</datalist>
-  <span class="field__hint">仅用于没有时区的时间戳。可填写 IANA 时区名称，例如 Asia/Singapore。</span></label>`;
+  <datalist id="source-zones">${[...new Set(['UTC',ownZone,'Asia/Shanghai','Asia/Singapore','Asia/Tokyo','Europe/London','America/New_York','America/Los_Angeles'])].map(zone=>`<option value="${zone}"></option>`).join('')}</datalist>
+  <span class="field__hint">仅用于没有时区的时间戳。请填日志所在服务器的时区；服务器和容器多为 UTC，你的浏览器是 ${esc(ownZone)}。</span></label>`;
 
 function editTimezone(source,reload){
   const d=dialog({title:'设置数据源时区',desc:source.name+' · 只影响之后写入的日志，已有日志时间保持不变。',
@@ -211,7 +212,7 @@ function wizard(reload){
           query.set('to',new Date(at+3600000).toISOString());
         }
         step(3,`<div class="waiting is-ok" role="status">${ico('check')}<h4>已收到第一条日志</h4><small>${stamp(result.received_at)} · ${esc(source.service)}</small></div>
-        ${summary}
+        ${summary}${at>Date.now()+1800000?info('这条日志的时间比现在晚半小时以上，按「最近」的范围搜索时看不到。时间没写时区时，请关闭后在列表中点时区，改为服务器所在的时区；否则请检查服务器时钟。',true):''}
         ${result.sample?codeBlock('message',result.sample.message,false):''}
         <div class="modal__foot"><button data-close class="btn btn--ghost">完成</button><a class="btn btn--primary" href="logs.html?${esc(query.toString())}">查看日志 ${ico('arrow')}</a></div>`);
         token='';return;

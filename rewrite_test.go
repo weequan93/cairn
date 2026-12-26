@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -239,8 +240,10 @@ func TestOfflineCompactionDrainsAllRetiredFiles(t *testing.T) {
 			rows = append(rows, event{ID: fmt.Sprintf("%d-%d", i, j), Service: fmt.Sprint("app", j),
 				Timestamp: ts, Level: "INFO", Message: "example", Attributes: "{}"})
 		}
-		if _, err := s.ingest(batch{events: rows}, ""); err != nil {
-			t.Fatal(err)
+		for some := range slices.Chunk(rows, maxPartitions) {
+			if _, err := s.ingest(batch{events: some}, ""); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	originals = append(originals, s.files...)

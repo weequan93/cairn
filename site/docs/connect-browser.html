@@ -38,7 +38,7 @@ if (queued) await logger.flush();</pre></div>
 <h2 id="验证">验证</h2>
 <p>在允许的来源打开测试页面。确认 <code>queued</code> 为真，并在浏览器网络面板查看 <code>/v1/logs</code> 的响应。回到 <strong>日志</strong> 选择该前端服务，搜索 <code>checkout browser check</code>，核对 <code>route</code> 字段。向导从服务端确认收到事件。</p>
 <h2 id="排查">排查</h2>
-<ul><li>跨域或 403 错误时核对网页来源、浏览器专用密钥及绑定服务。反向代理需要正确转发 OPTIONS 和 POST。</li><li><code>log</code> 返回 <code>false</code> 时检查队列容量、单条大小和客户端是否关闭。收到 429 时调整采样与发送频率。</li><li>关闭页面可能中断请求，重要的业务记录应另由后端保存。禁止主动采集表单内容、Cookie、请求头或会话信息。</li></ul>
+<ul><li>跨域或 403 错误时核对网页来源、浏览器专用密钥及绑定服务。反向代理需要正确转发 OPTIONS 和 POST。</li><li><code>log</code> 返回 <code>false</code> 时检查队列容量、单条大小和客户端是否关闭。收到 429 时调整采样与发送频率。</li><li>页面关闭或切到后台时，SDK 立即发送排队的日志。浏览器只保证约 64 KiB 能在关闭后送达，超出部分可能丢失，重要的业务记录应另由后端保存。禁止主动采集表单内容、Cookie、请求头或会话信息。</li></ul>
 <p><a href="10-collectors.html">全部接入方式</a> · <a href="09-operations.html">运行与恢复</a> · <a href="12-api.html">接口与错误处理</a></p><p class="faint" style="margin-top:3rem;font-size:var(--fs-xs)">本页由 <code>scripts/build_docs.py</code> 从 <code>docs/connect-browser.md</code> 生成。</p></main>
 </div>
 <script src="../assets/js/main.js"></script>

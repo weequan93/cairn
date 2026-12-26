@@ -73,7 +73,7 @@ function editor(rule,mail,known,reload){
     $('#unit',d).textContent=unit;
     // A stored size need not be a whole number of megabytes.
     limit.step=choose.value==='ingest_bytes'?'any':'1';
-    $('#metric-note',d).textContent=[choose.value==='error_logs'?'级别为 ERROR 或 FATAL 的日志。':'',scoped(choose.value)?(narrow?'按日志自身的时间统计，最多回看 1440 分钟。迟到的日志可能漏计。':'按收到的时间统计。'):''].join('');
+    $('#metric-note',d).textContent=[choose.value==='error_logs'?'级别为 ERROR 或 FATAL 的日志。':'',scoped(choose.value)?(narrow?'按日志自身的时间统计，最多回看 1440 分钟。迟到的日志可能漏计。':'按收到的时间统计。'+(choose.value==='error_logs'?'导入的历史日志不计入。':'')):''].join('');
   };
   choose.onchange=describe;describe();
   $('[name=service]',d).onchange=describe;$('[name=query]',d).oninput=describe;

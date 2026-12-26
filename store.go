@@ -26,7 +26,7 @@ import (
 
 const (
 	largeField    = 4096
-	maxPartitions = 64
+	maxPartitions = wideBatch // each is a file, and other writes wait for one commit
 	recentLimit   = 50000
 )
 
@@ -86,6 +86,7 @@ type store struct {
 	lateWindow     time.Duration
 	longWrites     longWrites
 	services       knownServices
+	ahead          sync.Map // tenant ID -> day of the last note of times ahead
 	results        resultCache
 	querySlots     tenantSlots
 	redact         redactor
@@ -478,7 +479,9 @@ func (s *store) stage(seg segment) (manifest, error) {
 				m.Keys = append(m.Keys, idFingerprint(seg.Tenant, e.ID))
 			}
 			m.Count++
-			if e.Level == "ERROR" || e.Level == "FATAL" {
+			// Errors that an import brings from the past are not happening now.
+			old := e.Timestamp.UnixMilli() < m.ReceivedAt-s.lateWindow.Milliseconds() && strings.Contains(e.Attributes, `"historical_import":true`)
+			if (e.Level == "ERROR" || e.Level == "FATAL") && !old {
 				m.Errors++
 			}
 			if e.ParseError {

@@ -49,6 +49,7 @@ type receipt struct {
 
 type batch struct {
 	history, late bool
+	ahead         bool // holds times in the future
 	sourceID      string
 	tenantID      string
 	events        []event

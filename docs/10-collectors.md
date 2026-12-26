@@ -31,7 +31,7 @@ curl -fsS "$CAIRN_URL/ingest/ndjson" \
 
 ## 时间、回执与重试
 
-- 日志已注明时区时按原时间转换到 UTC。缺少时区时采用解析规则指定的时区，其次为数据源时区，默认 UTC。例如把来源配置为 `Asia/Singapore`，`2026-12-15 09:00:00` 对应 `2026-12-15T01:00:00Z`。修改时区只影响之后的写入。时间缺失或无效时使用接收时间并标记。
+- 日志已注明时区时按原时间转换到 UTC。缺少时区时采用解析规则指定的时区，其次为数据源时区，默认 UTC。例如把来源配置为 `Asia/Singapore`，`2026-12-15 09:00:00` 对应 `2026-12-15T01:00:00Z`。修改时区只影响之后的写入。收到比现在晚半小时以上的日志时，控制台会提醒检查时区和时钟。时间缺失或无效时使用接收时间并标记。
 - 级别取自 `level`、`severity` 或 `lvl`，没有可识别的值时再看 `log.level`、`levelname`、`level_name`、`loglevel`、`severity_text` 和 `@l`。不区分大小写，`crit`、`alert`、`emergency` 记为 FATAL，`severe` 记为 ERROR，`notice` 记为 INFO，`verbose` 记为 DEBUG，Pino 和 Bunyan 的数字 10 至 60 记为 TRACE 至 FATAL。含义不完全相同时，原值保留在 `level_raw`；无法识别的记为 UNKNOWN。时间取自 `timestamp`、`ts`、`time` 或 `@timestamp`，都没有时再看 `datetime`、`asctime` 和 `@t`。
 - `source_id` 可用于检查 HTTP 请求与绑定来源是否一致。密钥决定来源与权限。写入不能通过日志中的 `cairn.source_id` 改变归属。有效密钥丢失时请轮换，密钥过期或吊销后可在数据源设置重新签发。
 - 服务器端 HTTP 批次建议控制在 4 MiB 以内，压缩前后均有上限。一次最多 65,536 条，归一化后最多 32 MiB，HTTP、OTLP（含 gRPC）、Elasticsearch Bulk 和 Loki 相同，因此 OpenTelemetry Collector 默认的每批 8,192 条可以直接使用。超过 4,096 条、8 MiB 或 64 个服务与事件小时组合的批次会分几次写入，回执合并返回；中途失败时原样重发即可，已写入的部分计为重复。这类大批次、涉及 16 个以上服务与小时组合的批次、迟到日志和历史导入按组织轮流写入，不占用普通写入的名额；等候较久时返回 429，原样重发会从中断处继续。浏览器 SDK 和其他协议还有各自的限制。遇到 413 时按完整事件拆分，子批次使用不同的请求键。

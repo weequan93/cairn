@@ -226,6 +226,9 @@ func (s *store) bindBatch(b *batch, p principal) error {
 			e.Timestamp = now.Truncate(time.Microsecond)
 			e.rawTimestamp = raw
 		}
+		if e.Timestamp.After(now.Add(timesAhead)) {
+			b.ahead = true
+		}
 		if !b.history && e.Timestamp.Before(now.Add(-s.lateWindow)) {
 			b.late = true
 			attrs["cairn.late"] = true

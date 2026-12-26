@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"mime"
@@ -273,11 +274,22 @@ func (s *store) acceptFrom(ctx context.Context, b batch, p principal, key string
 		s.stats.rejected.Add(uint64(b.Rejected))
 		return b.receipt, nil
 	}
+	spread := b.spread()
+	widest := widestBatch
+	if b.history {
+		widest = widestImport
+	}
+	if spread > widest {
+		return receipt{}, failure(413, "TOO_WIDE", fmt.Sprintf("The batch covers %d combinations of service and hour, at most %d are allowed", spread, widest), "Split the batch, and send logs in the order of their time")
+	}
+	if b.ahead {
+		s.noteTimesAhead(p.TenantID, time.Now())
+	}
 	s.stats.bufferedBytes.Add(int64(b.size))
 	defer s.stats.bufferedBytes.Add(-int64(b.size))
 	parts, stored := b.split(scopedKey(p, key))
 	turn := func(int) (func(), error) { return func() {}, nil }
-	if b.late || b.history || len(parts) > 2 || b.wide() {
+	if b.late || b.history || len(parts) > 2 || spread > wideBatch {
 		// Repeating a batch continues where it stopped, unless nothing tells
 		// that its logs are the same. Then it has to be finished here.
 		resumable := key != "" || !b.untimed()

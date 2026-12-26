@@ -157,7 +157,12 @@ type writeSlot struct{}
 // up neither the ordinary writes nor the imports of others for long.
 const (
 	wideBatch = 16 // services and hours
-	turnWait  = 10 * time.Second
+	// An import with more could not be finished in time, and its sender can split
+	// it. A collector may drop what is refused, so it gets more: repeating the
+	// request continues it.
+	widestImport = 1000
+	widestBatch  = 4000
+	turnWait     = 10 * time.Second
 	// The answer must be sent before the server closes the connection.
 	longWriteTime  = 25 * time.Second
 	longWriteBytes = 128 << 20
@@ -211,15 +216,13 @@ func (l *longWrites) enter(ctx context.Context, tenant string, size int64, resum
 	}, true
 }
 
-// wide reports whether a batch becomes many files.
-func (b batch) wide() bool {
+// spread is the number of files a batch becomes, at least.
+func (b batch) spread() int {
 	parts := map[string]bool{}
 	for _, e := range b.events {
-		if parts[partition(e)] = true; len(parts) > wideBatch {
-			return true
-		}
+		parts[partition(e)] = true
 	}
-	return false
+	return len(parts)
 }
 
 // untimed reports whether logs have only the time of their arrival.

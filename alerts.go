@@ -736,6 +736,9 @@ func (a *application) postWebhook(ctx context.Context, tenant, endpoint, secret 
 	return webhookRefusal(req, resp)
 }
 
+// alertEvaluations is how often an organisation may check rules by hand in a minute.
+const alertEvaluations = 6
+
 // alertTestMails is how many test messages an organisation may mail in a day.
 const alertTestMails = 30
 
@@ -830,8 +833,22 @@ func (a *application) alertEvents(_ http.ResponseWriter, r *http.Request) (any, 
 	return map[string]any{"items": out}, rows.Err()
 }
 
+// evaluateAlertHTTP checks a rule at once. All organisations share the search
+// for rules, so each has one evaluation at a time, this or its regular round,
+// and only a few by hand.
 func (a *application) evaluateAlertHTTP(_ http.ResponseWriter, r *http.Request) (any, error) {
-	state, value, err := a.evaluateAlert(identity(r.Context()).TenantID, r.PathValue("id"), time.Now().UTC())
+	tenant := tenantOrDefault(identity(r.Context()).TenantID)
+	if err := a.requireAlerts(tenant); err != nil {
+		return nil, err
+	}
+	if err := a.limiters.check("alert-evaluate:"+tenant, alertEvaluations); err != nil {
+		return nil, err
+	}
+	if _, running := a.alertBusy.LoadOrStore("tenant:"+tenant, true); running {
+		return nil, limited()
+	}
+	defer a.alertBusy.Delete("tenant:" + tenant)
+	state, value, err := a.evaluateAlert(tenant, r.PathValue("id"), time.Now().UTC())
 	if err != nil {
 		return nil, err
 	}
