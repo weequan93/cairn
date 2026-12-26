@@ -16,22 +16,36 @@ import (
 )
 
 type bulkResponse struct {
-	Took   int64            `json:"took"`
-	Errors bool             `json:"errors"`
-	Items  []map[string]any `json:"items"`
+	Took   int64      `json:"took"`
+	Errors bool       `json:"errors"`
+	Items  []bulkItem `json:"items"`
+}
+
+// bulkItem is small because a request can have very many.
+type bulkItem struct{ action, index, id, reason string }
+
+func (i bulkItem) MarshalJSON() ([]byte, error) {
+	out := map[string]any{"_index": i.index, "_id": i.id, "status": 201}
+	if i.reason == "" {
+		out["result"] = "created"
+	} else {
+		out["status"] = 400
+		out["error"] = map[string]string{"type": "invalid_document", "reason": i.reason}
+	}
+	return json.Marshal(map[string]any{i.action: out})
 }
 
 func bulkBatch(raw []byte, index string, now time.Time, zone *time.Location) (batch, *bulkResponse, error) {
 	var b batch
-	resp := &bulkResponse{Items: []map[string]any{}}
+	resp := &bulkResponse{Items: []bulkItem{}}
 	var action string
 	var meta map[string]any
 	for line := range bytes.SplitSeq(raw, []byte{'\n'}) {
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
-		if len(resp.Items) >= maxRecords {
-			return b, nil, errors.New("too many bulk actions")
+		if len(resp.Items) >= maxEntries {
+			return b, nil, errManyRecords
 		}
 		m := decodeObject(string(line))
 		if action == "" {
@@ -54,7 +68,6 @@ func bulkBatch(raw []byte, index string, now time.Time, zone *time.Location) (ba
 			name = index
 		}
 		id := asText(meta["_id"])
-		item := map[string]any{"_index": name, "_id": id}
 		reason := ""
 		switch {
 		case action != "create" && action != "index":
@@ -85,13 +98,8 @@ func bulkBatch(raw []byte, index string, now time.Time, zone *time.Location) (ba
 				b.reject(len(resp.Items)+1, reason)
 			}
 			resp.Errors = true
-			item["status"] = 400
-			item["error"] = map[string]string{"type": "invalid_document", "reason": reason}
-		} else {
-			item["status"] = 201
-			item["result"] = "created"
 		}
-		resp.Items = append(resp.Items, map[string]any{action: item})
+		resp.Items = append(resp.Items, bulkItem{action, name, id, reason})
 		action = ""
 	}
 	if action != "" || len(resp.Items) == 0 {
@@ -120,8 +128,8 @@ func textBatch(raw []byte, service, format string, now time.Time, history bool, 
 			continue
 		}
 		line++
-		if line > maxRecords {
-			return b, errors.New("too many text records")
+		if line > maxEntries {
+			return b, errManyRecords
 		}
 		if !utf8.Valid(data) {
 			b.reject(line, "expected UTF-8")
@@ -168,8 +176,6 @@ type lokiStream struct {
 // Collectors never send a refused push again, so one odd entry must not cost
 // the others: what cannot be used as it is, is corrected here. The labels and
 // metadata keep the original.
-const maxPushEntries = 16 * maxRecords
-
 func lokiService(name string) string {
 	name = strings.TrimSpace(strings.Map(func(r rune) rune {
 		if strings.ContainsRune("\x00\r\n\t", r) {
@@ -184,8 +190,8 @@ func lokiService(name string) string {
 }
 
 func addLoki(b *batch, labels map[string]string, ts, msg string, metadata map[string]string, now time.Time) error {
-	if len(b.events) >= maxPushEntries {
-		return errExpandedBatch
+	if len(b.events) >= maxEntries {
+		return errManyRecords
 	}
 	msg = strings.ToValidUTF8(msg, "\uFFFD")
 	attrs := map[string]any{}
@@ -323,14 +329,14 @@ func lokiWireStream(b *batch, raw []byte, now time.Time) error {
 			labels, err = parseLabels(string(val))
 			return err
 		case 2:
-			if len(entries) >= maxPushEntries {
-				return errExpandedBatch
+			if len(entries) >= maxEntries {
+				return errManyRecords
 			}
 			entries = append(entries, val)
 		}
 		return nil
 	})
-	if errors.Is(err, errExpandedBatch) {
+	if tooLarge(err) {
 		return err
 	}
 	if err != nil || labels == nil {

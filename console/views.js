@@ -1,15 +1,45 @@
 import { $, $$, session, esc, ico, api, dialog, onForm, alertBox, toast, confirmAction, options, task } from './ui.js';
 export const ranges=[['15m','15 分钟',900],['1h','1 小时',3600],['24h','24 小时',86400],['7d','7 天',604800],['custom','自定义',0]];
 
+const digits={'零':0,'一':1,'两':2,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9};
+function amount(text){
+  if(text==='半')return .5;
+  if(/^\d+$/.test(text))return Number(text);
+  const [tens,ones]=text.split('十');
+  return ones===undefined?digits[text]||0:(tens?digits[tens]||0:1)*10+(digits[ones]||0);
+}
+const units=[[/^(?:分|m)/i,60,'分钟'],[/^(?:小时|钟头|h)/i,3600,'小时'],[/^(?:天|d)/i,86400,'天'],[/^(?:周|星期|礼拜|w)/i,604800,'周'],[/^(?:月|mo)/i,2592000,'个月']];
+
+// The period a question names. Without one it is the last hour.
+export function period(sentence,now=Date.now()){
+  const found=sentence.match(/(\d+|[零一两二三四五六七八九十]+|半)\s*个?\s*(分钟?|小时|钟头|天|周|星期|礼拜)/)
+    ||sentence.match(/(\d+|[一两二三四五六七八九十]+|半)\s*个\s*(月)/)
+    ||sentence.match(/(\d+)\s*(months?|minutes?|mins?|hours?|hrs?|days?|weeks?|[mhdw])\b/i);
+  const count=found?amount(found[1]):0;
+  if(count){
+    const [,size,name]=(/^mo/i.test(found[2])?units[4]:units.find(([re])=>re.test(found[2])));
+    const seconds=Math.round(count*size), preset=ranges.find(r=>r[2]===seconds);
+    if(preset)return {range:preset[0]};
+    return {range:'custom',from:new Date(now-seconds*1000).toISOString(),to:new Date(now).toISOString(),
+      label:'最近 '+(count===.5?'半'+name:count+' '+name)};
+  }
+  const midnight=back=>{const d=new Date(now);d.setHours(0,0,0,0);d.setDate(d.getDate()-back);return d.toISOString();};
+  if(/前天/.test(sentence))return {range:'custom',from:midnight(2),to:midnight(1),label:'前天'};
+  if(/昨[天日晚]|yesterday/i.test(sentence))return {range:'custom',from:midnight(1),to:midnight(0),label:'昨天'};
+  if(/今[天日早]|today/i.test(sentence))return {range:'custom',from:midnight(0),to:new Date(now).toISOString(),label:'今天'};
+  if(/week|本周|这周/i.test(sentence))return {range:'7d'};
+  if(/\bday\b/i.test(sentence))return {range:'24h'};
+  return {range:'1h'};
+}
+
 function interpret(sentence,services){
   const match=re=>sentence.match(re)?.[1]||'';
-  const range=/7\s*(?:天|d)|一周|week/i.test(sentence)?'7d':/24\s*(?:小时|h)|天|day/i.test(sentence)?'24h':/15\s*(?:分|m)/i.test(sentence)?'15m':'1h';
   const level=Object.entries({ERROR:/错误|报错|异常|error/i,WARN:/警告|告警|warn/i,INFO:/信息|info/i,FATAL:/致命|fatal/i,DEBUG:/调试|debug/i,TRACE:/\btrace\b/i}).find(([,r])=>r.test(sentence))?.[0]||'';
   const service=services.slice().sort((a,b)=>b.length-a.length).find(s=>sentence.toLowerCase().includes(s.toLowerCase()))||'';
   const trace=match(/trace_id\s*[:=]?\s*([\w.-]+)/i);
   const filters=trace?[{field:'trace_id',op:'=',value:trace}]:[];
   const q=match(/["“「']([^"”」']+)["”」']/)||match(/(?:包含|关键词|含有|搜索)\s*([^\s，。]+)/)||match(/\b(timeout|failed|denied|refused|panic|exception)\b/i);
-  return {range,service,level,q,filters};
+  return {...period(sentence),service,level,q,filters};
 }
 export function natural(services,apply){
   const d=dialog({title:'用自然语言提问',desc:'在本地识别时间、服务、级别和引号内的关键词。确认后再执行查询。',body:`<form>
@@ -23,7 +53,7 @@ export function natural(services,apply){
   const preview=()=>{
     const state=fromModel||interpret(input.value,services);
     $('#understood',d).innerHTML=`<div class="flow compact"><strong>${fromModel?'本地模型建议':'我理解为'}</strong><div class="actions-row">
-      ${['最近 '+ranges.find(r=>r[0]===state.range)[1],state.service||'全部服务',state.level||'全部级别',state.q?'包含 “'+state.q+'”':'',state.filters[0]?.value?'Trace '+state.filters[0].value:''].filter(Boolean).map(v=>`<span class="badge">${esc(v)}</span>`).join('')}</div></div>`;
+      ${[state.label||'最近 '+ranges.find(r=>r[0]===state.range)[1],state.service||'全部服务',state.level||'全部级别',state.q?'包含 “'+state.q+'”':'',state.filters[0]?.value?'Trace '+state.filters[0].value:''].filter(Boolean).map(v=>`<span class="badge">${esc(v)}</span>`).join('')}</div></div>`;
     return state;
   };
   input.oninput=()=>{fromModel=null;preview();};

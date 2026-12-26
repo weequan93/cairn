@@ -163,6 +163,8 @@ java-fixtures:
 	$(MVN) -q -f sdk/java/pom.xml package dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
 
 sdks: build java-fixtures
+	node --test tests/sdk/delivery.test.cjs
+	$(PYTHON) scripts/test_sdk_delivery.py
 	$(PYTHON) scripts/test_sdks.py
 	$(PYTHON) scripts/test_sdk_incidents.py
 

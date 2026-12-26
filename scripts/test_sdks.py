@@ -97,6 +97,7 @@ def main():
             ["node", "tests/sdk/example.cjs", "--test-exceptions"],
             ["java", "-cp", classpath, "dev.cairn.Example", "--test-exceptions"],
             ["go", "run", "./tests/sdk"],
+            ["java", "-cp", classpath, "dev.cairn.Outage"],
         ]
         try:
             with ThreadPoolExecutor(max_workers=2) as pool:
@@ -107,7 +108,7 @@ def main():
         finally:
             proxy.shutdown()
             thread.join()
-        assert len(proxy.seen) >= len(commands)
+        assert len(proxy.seen) >= 4
         assert all(attempts == 4 for _, attempts in proxy.seen.values())
         result = tool(base, "get_trace_detail", trace_id="sdk-check")
         events = [dict(zip(result["columns"], row)) for row in result["rows"]]

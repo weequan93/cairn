@@ -13,10 +13,17 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** A bounded asynchronous client. Handle delivery failures at flush or close. */
+/**
+ * A bounded asynchronous client. While Cairn cannot be reached the queue is kept
+ * and sent later. Handle lost logs and delivery failures at flush or close.
+ */
 public final class Cairn implements AutoCloseable {
     static final class EventTooLarge extends IllegalArgumentException {
         EventTooLarge() {
@@ -32,8 +39,11 @@ public final class Cairn implements AutoCloseable {
     private final HttpClient client;
     private final ArrayDeque<byte[]> pending = new ArrayDeque<>();
     private final Thread worker;
-    private long queuedBytes, submitted, delivered, target;
-    private boolean closed;
+    private static final long MAX_WAIT = 30_000;
+    // While someone waits for a flush, this many failures in a row end the wait.
+    private static final int FLUSH_TRIES = 4;
+    private long queuedBytes, submitted, delivered, target, misses, urgent;
+    private boolean closed, stopped;
     private IOException failure;
 
     public Cairn(String service) {
@@ -69,18 +79,69 @@ public final class Cairn implements AutoCloseable {
         return log(Instant.now(), "INFO", message, "", Map.of());
     }
 
+    /** Returns the log ID, or an empty string when the log could not be queued. */
     public String log(Instant timestamp, String level, String message, String traceId,
                       Map<String, ?> attributes) {
+        try {
+            return add(timestamp, level, message, traceId, attributes);
+        } catch (EventTooLarge e) {
+            lost(new IOException(e));
+            return "";
+        }
+    }
+
+    private void lost(IOException problem) {
+        synchronized (pending) {
+            if (failure == null) failure = problem;
+        }
+    }
+
+    private static String encode(Map<String, ?> event) {
+        try {
+            return JSON.toJson(event);
+        } catch (RuntimeException | StackOverflowError e) {
+            // NaN, dates and types closed to reflection must not cost the log.
+            var copy = new HashMap<String, Object>(event);
+            copy.put("attributes", plain(event.get("attributes"), 0));
+            return JSON.toJson(copy);
+        }
+    }
+
+    private static Object plain(Object value, int depth) {
+        if (depth > 20) return "<too deep>";
+        if (value == null || value instanceof String || value instanceof Boolean) return value;
+        if (value instanceof Map<?, ?> map) {
+            var copy = new LinkedHashMap<String, Object>();
+            map.forEach((k, v) -> copy.put(String.valueOf(k), plain(v, depth + 1)));
+            return copy;
+        }
+        if (value instanceof Collection<?> items) {
+            var copy = new ArrayList<Object>();
+            items.forEach(v -> copy.add(plain(v, depth + 1)));
+            return copy;
+        }
+        if (value instanceof Number n && !Double.isNaN(n.doubleValue()) && !Double.isInfinite(n.doubleValue())) return n;
+        try {
+            return String.valueOf(value);
+        } catch (RuntimeException e) {
+            return "<" + value.getClass().getName() + ">";
+        }
+    }
+
+    String add(Instant timestamp, String level, String message, String traceId,
+               Map<String, ?> attributes) {
         String id = System.currentTimeMillis() + "-" + UUID.randomUUID();
-        byte[] data = (JSON.toJson(Map.of(
+        byte[] data = (encode(Map.of(
                 "log_id", id, "timestamp", timestamp.toString(), "service", service,
-                "level", level, "message", message, "trace_id", traceId == null ? "" : traceId,
-                "attributes", attributes)) + "\n").getBytes(StandardCharsets.UTF_8);
+                "level", level, "message", String.valueOf(message), "trace_id", traceId == null ? "" : traceId,
+                "attributes", attributes == null ? Map.of() : attributes)) + "\n").getBytes(StandardCharsets.UTF_8);
         if (data.length > 480 * 1024) throw new EventTooLarge();
         synchronized (pending) {
             if (closed) throw new IllegalStateException("Client closed");
-            if (pending.size() >= 2048 || queuedBytes + data.length > 8 * MIB)
-                throw new IllegalStateException("Cairn queue full");
+            if (pending.size() >= 2048 || queuedBytes + data.length > 8 * MIB) {
+                lost(new IOException("Cairn queue full"));
+                return "";
+            }
             pending.add(data);
             queuedBytes += data.length;
             submitted++;
@@ -117,6 +178,7 @@ public final class Cairn implements AutoCloseable {
                     problem = new IOException("Cairn delivery failed", e);
                 }
                 synchronized (pending) {
+                    if (stopped) return;
                     if (failure == null) failure = problem;
                     delivered += count;
                     pending.notifyAll();
@@ -133,72 +195,120 @@ public final class Cairn implements AutoCloseable {
         }
     }
 
+    // Keeps trying while Cairn cannot be reached: the queue holds what is logged
+    // meanwhile. Only a refusal, or close giving up, ends it.
     private void send(byte[] bytes, int count) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(10))
                 .header("Authorization", "Bearer " + token)
                 .header("Idempotency-Key", UUID.randomUUID().toString())
                 .header("Content-Type", "application/x-ndjson")
                 .POST(HttpRequest.BodyPublishers.ofByteArray(bytes)).build();
-        for (int attempt = 0; attempt < 4; attempt++) {
-            long delay = 250L << attempt;
-            HttpResponse<String> response;
-            try {
-                response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            } catch (IOException e) {
-                if (attempt == 3) throw e;
-                Thread.sleep(delay);
-                continue;
-            }
-            int status = response.statusCode();
-            if (status == 200) {
-                try {
-                    if (response.body().isBlank()) throw new JsonSyntaxException("Empty acknowledgement");
-                    var ack = JsonParser.parseString(response.body()).getAsJsonObject();
-                    if (ack.get("rejected").getAsInt() != 0 ||
-                        ack.get("accepted").getAsInt() + ack.get("duplicates").getAsInt() != count)
-                        throw new IOException("Incomplete batch acknowledgement");
-                    if (ack.has("truncated") && ack.get("truncated").getAsInt() > 0)
-                        throw new IOException("Server truncated fields in accepted records");
-                    return;
-                } catch (JsonSyntaxException e) {
-                    if (attempt == 3) throw new IOException("Unreadable batch acknowledgement");
-                    Thread.sleep(delay);
-                    continue;
-                }
-            }
-            if (attempt == 3 || (status != 408 && status != 429 && status < 500))
-                throw new IOException("Cairn returned HTTP " + status);
-            String retry = response.headers().firstValue("Retry-After").orElse("");
-            if (retry.matches("[0-9]{1,6}")) delay = Math.min(30, Math.max(1, Long.parseLong(retry))) * 1000;
-            Thread.sleep(delay);
+        long delay = 250, seen;
+        synchronized (pending) {
+            seen = urgent;
         }
+        while (true) {
+            long after = attempt(request, count);
+            if (after < 0) return;
+            synchronized (pending) {
+                misses++;
+                pending.notifyAll();
+                long until = System.nanoTime() + Math.max(delay, after) * 1_000_000;
+                while (!stopped && urgent == seen) {
+                    long left = (until - System.nanoTime()) / 1_000_000;
+                    if (left <= 0) break;
+                    pending.wait(left);
+                }
+                if (stopped) return;
+                delay = urgent == seen ? Math.min(delay * 2, MAX_WAIT) : 250;
+                seen = urgent;
+            }
+        }
+    }
+
+    /** Returns -1 when the batch is stored, or how long to wait at least before trying again. */
+    private long attempt(HttpRequest request, int count) throws IOException, InterruptedException {
+        HttpResponse<String> response;
+        try {
+            response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (IOException e) {
+            return 0;
+        }
+        int status = response.statusCode();
+        if (status == 200) {
+            try {
+                if (response.body().isBlank()) return 0;
+                var ack = JsonParser.parseString(response.body()).getAsJsonObject();
+                if (ack.get("rejected").getAsInt() != 0 ||
+                    ack.get("accepted").getAsInt() + ack.get("duplicates").getAsInt() != count)
+                    throw new IOException("Incomplete batch acknowledgement");
+                if (ack.has("truncated") && ack.get("truncated").getAsInt() > 0)
+                    throw new IOException("Server truncated fields in accepted records");
+                return -1;
+            } catch (JsonSyntaxException e) {
+                return 0;
+            }
+        }
+        if (status != 408 && status != 429 && status < 500) throw new IOException("Cairn returned HTTP " + status);
+        String retry = response.headers().firstValue("Retry-After").orElse("");
+        return retry.matches("[0-9]{1,6}") ? Math.min(30, Long.parseLong(retry)) * 1000 : 0;
+    }
+
+    // Holds the lock. Fails after several failed attempts in a row; the logs stay queued.
+    private void await() throws IOException {
+        long checkpoint = target = submitted;
+        urgent++;
+        pending.notifyAll();
+        long settled = delivered, missed = misses;
+        while (delivered < checkpoint) {
+            try {
+                pending.wait();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Cairn flush interrupted", e);
+            }
+            if (delivered != settled) {
+                settled = delivered;
+                missed = misses;
+            } else if (misses - missed >= FLUSH_TRIES) {
+                throw new Unreachable(checkpoint - delivered);
+            }
+        }
+    }
+
+    private static final class Unreachable extends IOException {
+        Unreachable(long waiting) {
+            super("Cairn could not be reached, " + waiting + " logs are waiting");
+        }
+    }
+
+    private void report() throws IOException {
+        IOException error = failure;
+        failure = null;
+        if (error != null) throw error;
     }
 
     public void flush() throws IOException {
         synchronized (pending) {
-            long checkpoint = target = submitted;
-            pending.notifyAll();
-            while (delivered < checkpoint) {
-                try {
-                    pending.wait();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new IOException("Cairn flush interrupted", e);
-                }
-            }
-            if (failure != null) {
-                IOException error = failure;
-                failure = null;
-                throw error;
-            }
+            await();
+            report();
         }
     }
 
     @Override public void close() throws IOException {
         synchronized (pending) {
             closed = true;
-            pending.notifyAll();
+            try {
+                await();
+            } catch (Unreachable e) {
+                stopped = true;
+                long left = submitted - delivered;
+                delivered = submitted;
+                pending.clear();
+                pending.notifyAll();
+                throw new IOException("Cairn could not be reached, " + left + " logs were not sent", e);
+            }
+            report();
         }
-        flush();
     }
 }

@@ -106,7 +106,8 @@ func lineID(key string, line int) string {
 // one after the other, so each log is recognised by its place in the batch when
 // the sender repeats it after a failure, with or without a key.
 func (b batch) split(key string) ([]batch, string) {
-	if len(b.events) <= maxPartitions {
+	fits := len(b.events) <= maxRecords && b.size <= 2*maxBatch
+	if fits && len(b.events) <= maxPartitions {
 		return []batch{b}, key
 	}
 	var order []string
@@ -118,7 +119,7 @@ func (b batch) split(key string) ([]batch, string) {
 		}
 		byPart[p] = append(byPart[p], e)
 	}
-	if len(order) <= maxPartitions && len(b.events) <= maxRecords {
+	if fits && len(order) <= maxPartitions {
 		return []batch{b}, key
 	}
 	if key == "" {
@@ -149,15 +150,16 @@ func (b batch) split(key string) ([]batch, string) {
 		}
 		parts++
 		for _, e := range byPart[p] {
-			if len(part.events) == maxRecords {
+			if e.ID == "" {
+				e.ID, e.numbered = lineID(key, e.line), true
+			}
+			size := len(e.Message) + len(e.Attributes) + len(e.Service) + len(e.Trace) + len(e.ID)
+			if len(part.events) == maxRecords || part.size+size > 2*maxBatch {
 				flush()
 				parts = 1
 			}
-			if e.ID == "" {
-				e.ID = lineID(key, e.line)
-			}
 			part.events = append(part.events, e)
-			part.size += len(e.Message) + len(e.Attributes) + len(e.Service) + len(e.Trace) + len(e.ID)
+			part.size += size
 		}
 	}
 	flush()
@@ -222,7 +224,7 @@ func (s *store) commitRequests(requests []*writeRequest) error {
 			if b.Expired > 0 || known {
 				for i := range b.events {
 					if e := &b.events[i]; e.ID == "" {
-						e.ID = lineID(key, e.line)
+						e.ID, e.numbered = lineID(key, e.line), true
 					}
 				}
 				key = partial
@@ -230,7 +232,10 @@ func (s *store) commitRequests(requests []*writeRequest) error {
 		}
 		initial := len(seg.Events)
 		for _, e := range b.events {
-			inputBytes := len(e.Message) + len(e.Attributes) + len(e.Service) + len(e.Trace) + len(e.ID)
+			inputBytes := len(e.Message) + len(e.Attributes) + len(e.Service) + len(e.Trace)
+			if !e.numbered {
+				inputBytes += len(e.ID)
+			}
 			known := false
 			if e.ID == "" {
 				e.ID = fmt.Sprintf("%s-%04d", seg.ID, ordinal)

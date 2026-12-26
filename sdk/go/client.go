@@ -31,6 +31,8 @@ var (
 	ErrFull     = errors.New("cairn: queue full")
 	ErrClosed   = errors.New("cairn: client closed")
 	ErrTooLarge = errors.New("cairn: event exceeds 480 KiB")
+	// ErrUnreachable is wrapped by the errors of Flush and Close.
+	ErrUnreachable = errors.New("cairn: server could not be reached")
 )
 
 type Config struct {
@@ -52,20 +54,27 @@ type Event struct {
 	Attributes map[string]any `json:"attributes,omitempty"`
 }
 
-type entry struct {
-	data   []byte
-	signal chan error
-}
+// While someone waits for a flush, this many failures in a row end the wait.
+const (
+	flushTries = 4
+	maxWait    = 30 * time.Second
+)
 
 type Client struct {
-	config      Config
-	transport   *http.Client
-	queue       chan entry
-	done        chan struct{}
-	mu          sync.Mutex
-	closed      bool
-	queuedBytes int
-	finalErr    error
+	config    Config
+	transport *http.Client
+	wake      chan struct{} // there is enough to send
+	hurry     chan struct{} // someone waits
+
+	mu                 sync.Mutex
+	changed            chan struct{} // closed and replaced after each attempt
+	queue              [][]byte
+	queuedBytes        int
+	submitted, settled int
+	target             int // settle this many without waiting for more
+	misses             int // failed attempts so far
+	closed, stopped    bool
+	failure            error
 }
 
 // NewFromEnv uses CAIRN_URL (defaults to local HTTP) and CAIRN_WRITE_TOKEN.
@@ -97,7 +106,7 @@ func New(c Config) (*Client, error) {
 	}
 	u.Path = "/ingest/ndjson"
 	c.URL = u.String()
-	client := &Client{config: c, queue: make(chan entry, c.Queue), done: make(chan struct{}), transport: &http.Client{
+	client := &Client{config: c, wake: make(chan struct{}, 1), hurry: make(chan struct{}, 1), changed: make(chan struct{}), transport: &http.Client{
 		Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 	go client.loop()
@@ -105,7 +114,8 @@ func New(c Config) (*Client, error) {
 }
 
 // Log snapshots the attributes before returning. A nil error indicates the
-// event is queued. Call Flush or Close to check delivery.
+// event is queued. Call Flush or Close to check delivery. While Cairn cannot be
+// reached the queue is kept and sent later. ErrFull means it has no room left.
 func (c *Client) Log(e Event) error {
 	if e.Timestamp.IsZero() {
 		e.Timestamp = time.Now().UTC()
@@ -123,7 +133,10 @@ func (c *Client) Log(e Event) error {
 	}
 	data, err := json.Marshal(e)
 	if err != nil {
-		return err
+		e.Attributes = plain(e.Attributes, 0).(map[string]any)
+		if data, err = json.Marshal(e); err != nil {
+			return err
+		}
 	}
 	if len(data) > maxEventBytes {
 		return ErrTooLarge
@@ -133,163 +146,245 @@ func (c *Client) Log(e Event) error {
 	if c.closed {
 		return ErrClosed
 	}
-	if c.queuedBytes+len(data) > maxQueuedBytes {
+	if c.queuedBytes+len(data) > maxQueuedBytes || len(c.queue) >= c.config.Queue {
+		if c.failure == nil {
+			c.failure = ErrFull
+		}
 		return ErrFull
 	}
+	c.queue = append(c.queue, data)
+	c.queuedBytes += len(data)
+	c.submitted++
+	if c.ready() {
+		signal(c.wake)
+	}
+	return nil
+}
+
+// plain copies attributes with everything JSON cannot hold turned into text.
+func plain(value any, depth int) any {
+	if depth > 20 {
+		return "<too deep>"
+	}
+	switch v := value.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k, item := range v {
+			out[k] = plain(item, depth+1)
+		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for i, item := range v {
+			out[i] = plain(item, depth+1)
+		}
+		return out
+	}
+	if _, err := json.Marshal(value); err != nil {
+		return fmt.Sprintf("%+v", value)
+	}
+	return value
+}
+
+func signal(c chan struct{}) {
 	select {
-	case c.queue <- entry{data: data}:
-		c.queuedBytes += len(data)
-		return nil
+	case c <- struct{}{}:
 	default:
-		return ErrFull
 	}
+}
+
+// ready reports whether to send without waiting for the interval.
+func (c *Client) ready() bool {
+	return len(c.queue) >= batchLines || c.queuedBytes >= batchBytes || c.target > c.settled || c.closed
+}
+
+func (c *Client) announce() {
+	close(c.changed)
+	c.changed = make(chan struct{})
+}
+
+// wait returns once all earlier events are settled. It fails after several
+// failed attempts in a row; the events stay queued. The caller holds c.mu.
+func (c *Client) wait(ctx context.Context) error {
+	target := c.submitted
+	c.target = max(c.target, target)
+	signal(c.hurry)
+	settled, misses := c.settled, c.misses
+	for c.settled < target {
+		changed := c.changed
+		c.mu.Unlock()
+		var err error
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			err = ctx.Err()
+		}
+		c.mu.Lock()
+		if err != nil {
+			return err
+		}
+		if c.settled != settled {
+			settled, misses = c.settled, c.misses
+		} else if c.misses-misses >= flushTries {
+			return fmt.Errorf("%w, %d events are waiting", ErrUnreachable, target-c.settled)
+		}
+	}
+	return nil
+}
+
+func (c *Client) report() error {
+	err := c.failure
+	c.failure = nil
+	return err
 }
 
 // Flush waits for all earlier events and reports delivery failures.
 func (c *Client) Flush(ctx context.Context) error {
-	signal := make(chan error, 1)
-	for {
-		c.mu.Lock()
-		if c.closed {
-			c.mu.Unlock()
-			return ErrClosed
-		}
-		sent := false
-		select {
-		case c.queue <- entry{signal: signal}:
-			sent = true
-		default:
-		}
-		c.mu.Unlock()
-		if sent {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(time.Millisecond):
-		}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return ErrClosed
 	}
-	select {
-	case err := <-signal:
+	if err := c.wait(ctx); err != nil {
 		return err
-	case <-ctx.Done():
-		return ctx.Err()
 	}
+	return c.report()
 }
 
 // Close stops admission and drains the queue. A canceled context only stops
-// waiting. Calling Close again waits for the same worker.
+// waiting. When Cairn cannot be reached the remaining events are given up.
 func (c *Client) Close(ctx context.Context) error {
 	c.mu.Lock()
-	if !c.closed {
-		c.closed = true
-		close(c.queue)
+	defer c.mu.Unlock()
+	c.closed = true
+	if err := c.wait(ctx); err != nil {
+		if !errors.Is(err, ErrUnreachable) {
+			return err
+		}
+		c.stopped = true
+		err = fmt.Errorf("%w, %d events were not sent", ErrUnreachable, c.submitted-c.settled)
+		c.queue, c.queuedBytes, c.settled = nil, 0, c.submitted
+		signal(c.hurry)
+		return err
 	}
-	c.mu.Unlock()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-c.done:
-		return c.finalErr
-	}
+	return c.report()
 }
 
 func (c *Client) loop() {
-	defer close(c.done)
 	ticker := time.NewTicker(c.config.Interval)
 	defer ticker.Stop()
-	var batch bytes.Buffer
-	count := 0
-	var failure error
-	flush := func() {
-		if count == 0 {
+	for {
+		c.mu.Lock()
+		if c.closed && len(c.queue) == 0 {
+			c.mu.Unlock()
 			return
 		}
-		if err := c.send(batch.Bytes(), count); err != nil && failure == nil {
-			failure = err
-		}
-		count = 0
-		batch.Reset()
-	}
-	for {
-		select {
-		case item, ok := <-c.queue:
-			if !ok {
-				flush()
-				c.finalErr = failure
-				return
-			}
-			if item.signal != nil {
-				flush()
-				item.signal <- failure
-				failure = nil
+		ready := c.ready()
+		c.mu.Unlock()
+		if !ready {
+			select {
+			case <-c.wake:
 				continue
+			case <-c.hurry:
+				continue
+			case <-ticker.C:
 			}
-			c.mu.Lock()
-			c.queuedBytes -= len(item.data)
-			c.mu.Unlock()
-			if batch.Len()+len(item.data)+1 > batchBytes {
-				flush()
-			}
-			batch.Write(item.data)
+		}
+		var batch bytes.Buffer
+		count := 0
+		c.mu.Lock()
+		for count < batchLines && count < len(c.queue) && batch.Len()+len(c.queue[count])+1 <= batchBytes {
+			batch.Write(c.queue[count])
 			batch.WriteByte('\n')
 			count++
-			if count >= batchLines {
-				flush()
-			}
-		case <-ticker.C:
-			flush()
+		}
+		c.queue = c.queue[count:]
+		c.queuedBytes -= batch.Len() - count
+		c.mu.Unlock()
+		if count == 0 {
+			continue
+		}
+		err := c.deliver(batch.Bytes(), count)
+		c.mu.Lock()
+		if c.stopped {
+			c.mu.Unlock()
+			return
+		}
+		if c.failure == nil {
+			c.failure = err
+		}
+		c.settled += count
+		c.announce()
+		c.mu.Unlock()
+	}
+}
+
+// deliver keeps trying while Cairn cannot be reached: the queue holds what is
+// logged meanwhile. Only a refusal, or Close giving up, ends it.
+func (c *Client) deliver(data []byte, count int) error {
+	key := rand.Text()
+	delay := 250 * time.Millisecond
+	for {
+		again, after, err := c.send(data, count, key)
+		if !again {
+			return err
+		}
+		c.mu.Lock()
+		c.misses++
+		c.announce()
+		c.mu.Unlock()
+		timer := time.NewTimer(max(delay, after))
+		select {
+		case <-timer.C:
+			delay = min(delay*2, maxWait)
+		case <-c.hurry:
+			delay = 250 * time.Millisecond
+		}
+		timer.Stop()
+		c.mu.Lock()
+		stopped := c.stopped
+		c.mu.Unlock()
+		if stopped {
+			return err
 		}
 	}
 }
 
-func (c *Client) send(data []byte, count int) error {
-	var last error
-	key := rand.Text()
-	for attempt := 0; attempt < 4; attempt++ {
-		delay := time.Duration(1<<attempt) * 250 * time.Millisecond
-		req, err := http.NewRequest(http.MethodPost, c.config.URL, bytes.NewReader(data))
-		if err != nil {
-			return err
-		}
-		req.Header.Set("Content-Type", "application/x-ndjson")
-		req.Header.Set("Authorization", "Bearer "+c.config.Token)
-		req.Header.Set("Idempotency-Key", key)
-		response, err := c.transport.Do(req)
-		if err != nil {
-			last = err
-		} else {
-			status := response.StatusCode
-			raw, readErr := io.ReadAll(io.LimitReader(response.Body, 64<<10))
-			response.Body.Close()
-			if status == 200 && readErr == nil {
-				var ack struct{ Accepted, Duplicates, Rejected, Truncated int }
-				if readErr = json.Unmarshal(raw, &ack); readErr == nil {
-					if ack.Rejected != 0 || ack.Accepted+ack.Duplicates != count {
-						return errors.New("cairn: incomplete batch acknowledgement")
-					}
-					if ack.Truncated > 0 {
-						return errors.New("cairn: server truncated fields in accepted records")
-					}
-					return nil
-				}
-			}
-			if readErr != nil {
-				last = errors.New("cairn: unreadable batch acknowledgement")
-			} else {
-				last = fmt.Errorf("cairn: write failed (HTTP %d)", status)
-			}
-			if status != 200 && status != 408 && status != 429 && status < 500 {
-				return last
-			}
-			if seconds, err := strconv.Atoi(response.Header.Get("Retry-After")); err == nil && seconds > 0 {
-				delay = time.Duration(min(seconds, 30)) * time.Second
-			}
-		}
-		if attempt < 3 {
-			time.Sleep(delay)
-		}
+// send makes one attempt and says whether, and how much later, to try again.
+func (c *Client) send(data []byte, count int, key string) (again bool, after time.Duration, err error) {
+	req, err := http.NewRequest(http.MethodPost, c.config.URL, bytes.NewReader(data))
+	if err != nil {
+		return false, 0, err
 	}
-	return last
+	req.Header.Set("Content-Type", "application/x-ndjson")
+	req.Header.Set("Authorization", "Bearer "+c.config.Token)
+	req.Header.Set("Idempotency-Key", key)
+	response, err := c.transport.Do(req)
+	if err != nil {
+		return true, 0, err
+	}
+	raw, err := io.ReadAll(io.LimitReader(response.Body, 64<<10))
+	response.Body.Close()
+	status := response.StatusCode
+	if status == 200 {
+		var ack struct{ Accepted, Duplicates, Rejected, Truncated int }
+		if err != nil || json.Unmarshal(raw, &ack) != nil {
+			return true, 0, errors.New("cairn: unreadable batch acknowledgement")
+		}
+		if ack.Rejected != 0 || ack.Accepted+ack.Duplicates != count {
+			return false, 0, errors.New("cairn: incomplete batch acknowledgement")
+		}
+		if ack.Truncated > 0 {
+			return false, 0, errors.New("cairn: server truncated fields in accepted records")
+		}
+		return false, 0, nil
+	}
+	err = fmt.Errorf("cairn: write failed (HTTP %d)", status)
+	if status != 408 && status != 429 && status < 500 {
+		return false, 0, err
+	}
+	if seconds, bad := strconv.Atoi(response.Header.Get("Retry-After")); bad == nil && seconds > 0 {
+		after = time.Duration(min(seconds, 30)) * time.Second
+	}
+	return true, after, err
 }

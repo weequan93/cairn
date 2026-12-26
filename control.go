@@ -235,7 +235,7 @@ func (s *store) bindBatch(b *batch, p principal) error {
 		}
 		e.boundContent(attrs)
 		size += len(e.Message) + len(e.Attributes) + len(e.ID) + len(e.Service) + len(e.Trace)
-		if size > 2*maxBatch {
+		if size > maxExpanded {
 			return failure(413, "TOO_LARGE", errExpandedBatch.Error(), "Split the batch")
 		}
 		e.line = i

@@ -7,6 +7,7 @@ from http.client import HTTPException
 from ipaddress import ip_address
 import json
 import logging
+import math
 import os
 from threading import Condition, Thread
 import time
@@ -20,7 +21,53 @@ __all__ = ["Client", "CairnHandler", "DeliveryError"]
 
 
 class DeliveryError(Exception):
-    """A log could not be queued or an HTTP batch failed."""
+    """Logs could not be queued or delivered. Raised by flush() and close()."""
+
+
+_MAX_WAIT = 30
+# While someone waits for a flush, this many failures in a row end the wait.
+_FLUSH_TRIES = 4
+
+
+def _plain(value):
+    """Turn what JSON does not know into text or a list."""
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    if isinstance(value, (set, frozenset)):
+        return list(value)
+    if isinstance(value, (bytes, bytearray)):
+        return bytes(value).decode("utf-8", "replace")
+    try:
+        return str(value)
+    except Exception:
+        return f"<{type(value).__name__}>"
+
+
+def _clean(value, parents=()):
+    """Copy a value without NaN, cycles and keys that are not text."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    if isinstance(value, (dict, list, tuple, set, frozenset)):
+        if id(value) in parents:
+            return "<circular>"
+        if len(parents) >= 20:
+            return "<too deep>"
+        parents = (*parents, id(value))
+        if isinstance(value, dict):
+            return {k if isinstance(k, str) else _plain(k): _clean(v, parents) for k, v in value.items()}
+        return [_clean(v, parents) for v in value]
+    if value is None or isinstance(value, (str, int, float)):
+        return value
+    return _plain(value)
+
+
+def _encode(event):
+    options = dict(ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    try:
+        text = json.dumps(event, default=_plain, **options)
+    except (TypeError, ValueError, RecursionError):
+        text = json.dumps(_clean(event), **options)
+    return text.encode("utf-8", "replace") + b"\n"
 
 
 class _EventTooLarge(DeliveryError):
@@ -33,10 +80,16 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 class Client:
-    """Call flush() or close() to check delivery. A queue limit raises DeliveryError."""
+    """Call flush() or close() to check delivery.
+
+    While Cairn cannot be reached the queue is kept and sent later. log() does
+    not raise when it is full: it returns "", and on_error, flush() and close()
+    report the loss. on_error may run in another thread.
+    """
 
     def __init__(self, service: str, *, url: str | None = None, token: str | None = None,
-                 interval: float = .5, capacity: int = 2048, allow_http: bool = False):
+                 interval: float = .5, capacity: int = 2048, allow_http: bool = False,
+                 on_error=None):
         url = url or os.environ.get("CAIRN_URL", "http://127.0.0.1:4318")
         parsed = urlsplit(url)
         if (parsed.scheme not in {"http", "https"} or not parsed.hostname or
@@ -62,12 +115,25 @@ class Client:
         self._capacity = capacity
         self._condition = Condition()
         self._queued_bytes = self._submitted = self._delivered = self._target = 0
-        self._closed = False
+        self._misses = self._urgent = 0
+        self._closed = self._stopped = False
         self._failure = None
+        self._on_error = on_error
         self._thread = Thread(target=self._run, name="cairn", daemon=True)
         self._thread.start()
 
-    def log(self, message: str, *, level: str = "INFO", trace_id: str = "",
+    def log(self, message: str, **fields) -> str:
+        """Queue one log and return its ID, or "" when it could not be queued.
+
+        Fields: level, trace_id, attributes, log_id and timestamp.
+        """
+        try:
+            return self._add(message, **fields)
+        except _EventTooLarge as exc:
+            self._lost(exc)
+            return ""
+
+    def _add(self, message: str, *, level: str = "INFO", trace_id: str = "",
             attributes: dict | None = None, log_id: str | None = None,
             timestamp: datetime | None = None) -> str:
         now = datetime.now(timezone.utc)
@@ -75,38 +141,73 @@ class Client:
         event = dict(log_id=event_id, timestamp=(timestamp or now).astimezone(timezone.utc).isoformat(),
                      level=level, service=self._service, message=message,
                      trace_id=trace_id, attributes=attributes or {})
-        raw = json.dumps(event, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode() + b"\n"
+        raw = _encode(event)
         if len(raw) > 480 * 1024:
             raise _EventTooLarge("Event exceeds 480 KiB")
         with self._condition:
             if self._closed:
                 raise DeliveryError("Client closed")
-            if len(self._queue) >= self._capacity or self._queued_bytes + len(raw) > 8 << 20:
-                raise DeliveryError("Queue full")
-            self._submitted += 1
-            self._queued_bytes += len(raw)
-            self._queue.append((time.monotonic(), raw))
-            self._condition.notify_all()
+            full = len(self._queue) >= self._capacity or self._queued_bytes + len(raw) > 8 << 20
+            if not full:
+                self._submitted += 1
+                self._queued_bytes += len(raw)
+                self._queue.append((time.monotonic(), raw))
+                self._condition.notify_all()
+        if full:
+            self._lost(DeliveryError("Queue full"))
+            return ""
         return event_id
+
+    def _lost(self, failure):
+        with self._condition:
+            self._failure = self._failure or failure
+        if self._on_error:
+            try:
+                self._on_error(failure)
+            except Exception:
+                pass
+
+    def _wait(self, timeout):
+        # Holds the condition. Fails after several failed attempts in a row;
+        # the logs stay queued.
+        deadline = None if timeout is None else time.monotonic() + timeout
+        target = self._target = self._submitted
+        self._urgent += 1
+        self._condition.notify_all()
+        delivered, misses = self._delivered, self._misses
+        while self._delivered < target:
+            left = None if deadline is None else deadline - time.monotonic()
+            if left is not None and left <= 0:
+                raise TimeoutError("Cairn flush timed out")
+            self._condition.wait(left)
+            if self._delivered != delivered:
+                delivered, misses = self._delivered, self._misses
+            elif self._misses - misses >= _FLUSH_TRIES:
+                raise DeliveryError(f"Cairn could not be reached, {target - self._delivered} logs are waiting")
+
+    def _report(self):
+        failure, self._failure = self._failure, None
+        if failure:
+            raise failure
 
     def flush(self, timeout: float | None = None):
         with self._condition:
-            target = self._target = self._submitted
-            self._condition.notify_all()
-            if not self._condition.wait_for(lambda: self._delivered >= target, timeout):
-                raise TimeoutError("Cairn flush timed out")
-            if self._failure:
-                failure, self._failure = self._failure, None
-                raise failure
+            self._wait(timeout)
+            self._report()
 
     def close(self, timeout: float | None = None):
         with self._condition:
             self._closed = True
-            self._condition.notify_all()
-        self._thread.join(timeout)
-        if self._thread.is_alive():
-            raise TimeoutError("Cairn is still draining the queue")
-        self.flush(0)
+            try:
+                self._wait(timeout)
+            except DeliveryError as exc:
+                self._stopped = True
+                left = self._submitted - self._delivered
+                self._delivered = self._submitted
+                self._queue.clear()
+                self._condition.notify_all()
+                raise DeliveryError(f"Cairn could not be reached, {left} logs were not sent") from exc
+            self._report()
 
     def __enter__(self):
         return self
@@ -137,15 +238,22 @@ class Client:
                 self._send(b"".join(lines), len(lines))
             except Exception as exc:
                 failure = exc if isinstance(exc, DeliveryError) else DeliveryError("Write failed")
+            if failure:
+                self._lost(failure)
             with self._condition:
-                self._failure = self._failure or failure
+                if self._stopped:
+                    return
                 self._delivered += len(lines)
                 self._condition.notify_all()
 
     def _send(self, data: bytes, count: int):
+        # Keeps trying while Cairn cannot be reached: the queue holds what is
+        # logged meanwhile. Only a refusal, or close() giving up, ends it.
         key = str(uuid4())
-        for attempt in range(4):
-            delay = 0.25 * (2**attempt)
+        delay = 0.25
+        urgent = self._urgent
+        while not self._stopped:
+            after = 0
             req = Request(self._endpoint, data=data, headers={
                 "Authorization": "Bearer " + self._token,
                 "Idempotency-Key": key,
@@ -164,12 +272,15 @@ class Client:
                     raise DeliveryError(f"HTTP {exc.code} from Cairn") from None
                 retry = exc.headers.get("Retry-After", "")
                 if retry.isdigit():
-                    delay = min(30, max(1, int(retry)))
+                    after = min(30, int(retry))
             except (OSError, URLError, HTTPException, json.JSONDecodeError, UnicodeDecodeError):
                 pass
-            if attempt < 3:
-                time.sleep(delay)
-        raise DeliveryError("Retry limit reached")
+            with self._condition:
+                self._misses += 1
+                self._condition.notify_all()
+                self._condition.wait_for(lambda: self._stopped or self._urgent != urgent, max(delay, after))
+                hurried, urgent = self._urgent != urgent, self._urgent
+            delay = 0.25 if hurried else min(delay * 2, _MAX_WAIT)
 
 
 class CairnHandler(logging.Handler):
@@ -202,11 +313,11 @@ class CairnHandler(logging.Handler):
             options = dict(level=record.levelname, timestamp=datetime.fromtimestamp(record.created, timezone.utc),
                            trace_id=getattr(record, "trace_id", ""))
             try:
-                self.client.log(message, attributes=fields, **options)
+                self.client._add(message, attributes=fields, **options)
             except _EventTooLarge:
                 if original is None:
                     raise
-                self.client.log(message, attributes=original, **options)
+                self.client._add(message, attributes=original, **options)
         except Exception:
             self.handleError(record)
 

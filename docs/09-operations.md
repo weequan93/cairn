@@ -58,7 +58,7 @@ docker compose up --build
 | `support_contact` | `CAIRN_SUPPORT_CONTACT` | 客户联系运营方的邮箱或网页地址。显示在登录页、使用帮助，以及组织暂停、账号封禁等提示中。开放注册而没有设置时，启动日志会警告 |
 | `tls_cert`、`tls_key` | `CAIRN_TLS_CERT`、`CAIRN_TLS_KEY` | 证书链与私钥文件，一起配置。支持 TLS 1.2 及以上 |
 | `allow_http` | `CAIRN_ALLOW_HTTP` | 默认关闭。非回环明文 HTTP、gRPC 和明文 Syslog 必须显式放行 |
-| `grpc_port` | `CAIRN_GRPC_PORT` | OTLP/gRPC，默认 0 关闭。先验证密钥再接收正文，单批最大 4 MiB，须在 20 秒内传完；繁忙或限流时返回 `UNAVAILABLE`，采集器会重试 |
+| `grpc_port` | `CAIRN_GRPC_PORT` | OTLP/gRPC，默认 0 关闭。先验证密钥再接收正文，单批最大 4 MiB，须在 10 秒内传完；繁忙或限流时返回 `UNAVAILABLE`，采集器会重试 |
 | `syslog_udp`、`syslog_tcp`、`syslog_tls` | `CAIRN_SYSLOG_UDP`、`CAIRN_SYSLOG_TCP`、`CAIRN_SYSLOG_TLS` | 独立端口，默认都关闭。TLS 端口需要证书 |
 | `syslog_peers` | `CAIRN_SYSLOG_PEERS` | 允许的 CIDR 数组。环境变量使用逗号分隔，非回环监听时必填 |
 | `trusted_proxies` | `CAIRN_TRUSTED_PROXIES` | 前置代理的 CIDR 数组，环境变量用逗号分隔。只采信这些网段转发的来源地址，HTTP 和 OTLP/gRPC 都适用 |

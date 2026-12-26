@@ -50,13 +50,17 @@ public final class CairnAppender extends UnsynchronizedAppenderBase<ILoggingEven
         String message = event.getFormattedMessage();
         String traceId = trace == null ? "" : trace.toString();
         try {
-            client.log(time, level, message, traceId, attributes);
+            check(client.add(time, level, message, traceId, attributes));
         } catch (Cairn.EventTooLarge tooLarge) {
             // Size checks run before enqueueing. Do not lose a valid stack
             // just because its separate exception message would not fit.
             if (original == null) throw tooLarge;
-            client.log(time, level, message, traceId, original);
+            check(client.add(time, level, message, traceId, original));
         }
+    }
+
+    private void check(String id) {
+        if (id.isEmpty()) addError("Cairn queue full, a log was dropped");
     }
 
     @Override public void stop() {

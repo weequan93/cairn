@@ -3,11 +3,23 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 )
 
-var errExpandedBatch = errors.New("normalized batch exceeds 8 MiB")
+// maxExpanded bounds a request after parsing, when attributes that all its logs
+// share are repeated in each. What is too much for one commit is split.
+const maxExpanded = 32 << 20
+
+var (
+	errExpandedBatch = errors.New("normalized batch exceeds 32 MiB")
+	errManyRecords   = fmt.Errorf("a request can hold at most %d records", maxEntries)
+)
+
+func tooLarge(err error) bool {
+	return errors.Is(err, errExpandedBatch) || errors.Is(err, errManyRecords)
+}
 
 // Apply the single-field policy only after parsing, source attribution and
 // optional redaction. The marker reports original encoded sizes without

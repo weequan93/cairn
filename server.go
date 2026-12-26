@@ -134,7 +134,7 @@ func (s *store) receive(w http.ResponseWriter, r *http.Request) {
 	default:
 		b, bulk, err = bulkBatch(raw, r.PathValue("index"), now, zone)
 	}
-	if errors.Is(err, errExpandedBatch) {
+	if tooLarge(err) {
 		send(w, 413, problem{"TOO_LARGE", err.Error(), "Split the batch"})
 		return
 	}

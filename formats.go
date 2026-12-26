@@ -341,11 +341,11 @@ func (r compiledRule) apply(e *event, attrs map[string]any, now time.Time) {
 		return
 	}
 	if e.Level == "UNKNOWN" || e.Level == "" {
-		rawLevel := asText(firstField(fields, "level", "severity", "lvl"))
-		level := strings.ToUpper(strings.TrimSpace(rawLevel))
-		if normalized := levels[level]; normalized != "" {
-			e.Level = normalized
-		} else if rawLevel != "" && attrs["level_raw"] == nil {
+		level, rawLevel := levelOf(fields, firstField(fields, "level", "severity", "lvl"))
+		if level != "" {
+			e.Level = level
+		}
+		if rawLevel != "" && attrs["level_raw"] == nil {
 			put(attrs, "level_raw", rawLevel)
 		}
 	}
@@ -362,6 +362,9 @@ func (r compiledRule) apply(e *event, attrs map[string]any, now time.Time) {
 	if attrs["timestamp_fallback"] == true {
 		raw := firstField(fields, "timestamp", "time", "ts", "@timestamp", "date")
 		ts := r.parsedTime(raw, now)
+		if raw == nil {
+			raw, ts = otherTime(fields, r.zone)
+		}
 		if !ts.IsZero() && ts.Year() >= 1 && !ts.After(now.Add(24*time.Hour)) {
 			e.rawTimestamp = raw
 			e.Timestamp = ts.UTC().Truncate(time.Microsecond)

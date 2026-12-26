@@ -17,7 +17,10 @@ import (
 
 const (
 	maxBatch   = 4 << 20
-	maxRecords = 4096
+	maxRecords = 4096 // in one commit
+	// Collectors send up to 8192 logs at once by default and never send a
+	// refused batch again.
+	maxEntries = 16 * maxRecords
 	maxField   = 512 << 10
 )
 
@@ -26,6 +29,7 @@ type event struct {
 	ParserID                                       string `json:",omitempty"`
 	truncated                                      bool
 	line                                           int     // transient, place in the batch as it was sent
+	numbered                                       bool    // transient, the ID was made here and is not the sender's data
 	rawTimestamp                                   any     // transient, used when applying per-service retention
 	userID                                         *string // derived at flush from the original attributes, never stored twice in the WAL
 	ParseError                                     bool
@@ -53,8 +57,8 @@ type batch struct {
 }
 
 func (b *batch) add(e event, line int) error {
-	if line > maxRecords {
-		return errors.New("too many records")
+	if line > maxEntries {
+		return errManyRecords
 	}
 	if len(e.ID) > 256 || len(e.Service) > 128 || len(e.Trace) > 256 {
 		b.reject(line, "field exceeds size limit")
@@ -65,7 +69,7 @@ func (b *batch) add(e event, line int) error {
 		return nil
 	}
 	b.size += len(e.Message) + len(e.Attributes) + len(e.Service) + len(e.Trace) + len(e.ID)
-	if b.size > 2*maxBatch {
+	if b.size > maxExpanded {
 		return errExpandedBatch
 	}
 	b.events = append(b.events, e)
@@ -133,7 +137,8 @@ func parseTimeIn(v any, zone *time.Location) time.Time {
 		zone = time.UTC
 	}
 	s := strings.TrimSpace(asText(v))
-	for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02 15:04:05Z07:00", "2006-01-02T15:04:05Z0700", "2006-01-02 15:04:05 -0700", "02/Jan/2006:15:04:05 -0700"} {
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02 15:04:05Z07:00", "2006-01-02T15:04:05Z0700", "2006-01-02 15:04:05 -0700", "02/Jan/2006:15:04:05 -0700",
+		"2006/01/02 15:04:05", "Mon, 02 Jan 2006 15:04:05 GMT", time.RFC1123Z} {
 		if t, err := time.ParseInLocation(layout, s, zone); err == nil {
 			return t
 		}
@@ -166,6 +171,59 @@ var levels = map[string]string{
 	"TRACE": "TRACE", "DEBUG": "DEBUG", "D": "DEBUG", "INFO": "INFO", "INFORMATION": "INFO", "I": "INFO",
 	"W": "WARN", "WARN": "WARN", "WARNING": "WARN", "E": "ERROR", "ERR": "ERROR", "ERROR": "ERROR",
 	"CRITICAL": "FATAL", "FATAL": "FATAL", "PANIC": "FATAL",
+	"TRC": "TRACE", "DBG": "DEBUG", "INF": "INFO", "WRN": "WARN", "CRIT": "FATAL", "FTL": "FATAL",
+}
+
+// nearLevels are names and numbers with a meaning of their own, so the original
+// is kept beside the level they are closest to. The numbers are those of Pino
+// and Bunyan.
+var nearLevels = map[string]string{
+	"SILLY": "TRACE", "FINER": "TRACE", "FINEST": "TRACE", "VERBOSE": "DEBUG", "FINE": "DEBUG",
+	"NOTICE": "INFO", "CONFIG": "INFO", "SUCCESS": "INFO", "SEVERE": "ERROR",
+	"ALERT": "FATAL", "EMERG": "FATAL", "EMERGENCY": "FATAL", "DPANIC": "FATAL",
+	"10": "TRACE", "20": "DEBUG", "30": "INFO", "40": "WARN", "50": "ERROR", "60": "FATAL",
+}
+
+// Where common libraries put these when they do not use the usual names. They
+// stay among the attributes.
+var (
+	levelAliases = []string{"log.level", "levelname", "level_name", "loglevel", "severity_text", "@l"}
+	timeAliases  = []string{"datetime", "asctime", "@t"}
+)
+
+// levelOf finds the level of a log. raw is what to keep of the original.
+func levelOf(fields map[string]any, value any) (level, raw string) {
+	raw = asText(value)
+	name := strings.ToUpper(strings.Trim(raw, " \t\r\n[]"))
+	if level = levels[name]; level != "" {
+		return level, ""
+	}
+	if level = nearLevels[name]; level != "" {
+		return level, raw
+	}
+	for _, alias := range levelAliases {
+		other, _ := pathValue(fields, alias)
+		name := strings.ToUpper(strings.TrimSpace(asText(other)))
+		if level = levels[name]; level == "" {
+			level = nearLevels[name]
+		}
+		if level != "" {
+			return level, raw
+		}
+	}
+	return "", raw
+}
+
+// otherTime is the time under one of the less usual names, if it is one.
+func otherTime(fields map[string]any, zone *time.Location) (any, time.Time) {
+	for _, alias := range timeAliases {
+		if v, ok := fields[alias]; ok {
+			if t := parseTimeIn(v, zone); !t.IsZero() {
+				return v, t
+			}
+		}
+	}
+	return nil, time.Time{}
 }
 
 // Keep user-provided attributes even when names collide with metadata.
@@ -196,9 +254,12 @@ func normalizeIn(m map[string]any, source string, now time.Time, zone *time.Loca
 	}
 	raw := take(m, "timestamp", "ts", "time", "@timestamp")
 	e.Timestamp = parseTimeIn(raw, zone)
+	if raw == nil {
+		raw, e.Timestamp = otherTime(m, zone)
+	}
 	e.rawTimestamp = raw
-	severity := asText(take(m, "level", "severity", "lvl"))
-	e.Level = levels[strings.ToUpper(strings.TrimSpace(severity))]
+	var severity string
+	e.Level, severity = levelOf(m, take(m, "level", "severity", "lvl"))
 	attrs, ok := m["attributes"].(map[string]any)
 	if ok {
 		delete(m, "attributes")
@@ -210,9 +271,9 @@ func normalizeIn(m map[string]any, source string, now time.Time, zone *time.Loca
 	}
 	if e.Level == "" {
 		e.Level = "UNKNOWN"
-		if severity != "" {
-			put(attrs, "level_raw", severity)
-		}
+	}
+	if severity != "" {
+		put(attrs, "level_raw", severity)
 	}
 	for _, k := range []string{"timestamp_fallback", "ts_raw", "historical_import", "parse_error", "parse_reason"} {
 		if v, ok := attrs[k]; ok {
@@ -244,8 +305,8 @@ func ndjsonInput(raw []byte, now time.Time, service string, history bool, zone *
 			continue
 		}
 		line++
-		if line > maxRecords {
-			return b, errors.New("too many records")
+		if line > maxEntries {
+			return b, errManyRecords
 		}
 		var m map[string]any
 		dec := json.NewDecoder(bytes.NewReader(data))
@@ -261,6 +322,9 @@ func ndjsonInput(raw []byte, now time.Time, service string, history bool, zone *
 			m["service"] = service
 		}
 		eventTime := firstField(m, "timestamp", "ts", "time", "@timestamp")
+		if eventTime == nil {
+			eventTime, _ = otherTime(m, zone)
+		}
 		e := normalizeIn(m, "ndjson", now, zone)
 		if history && eventTime != nil {
 			ts := parseTimeIn(eventTime, zone)

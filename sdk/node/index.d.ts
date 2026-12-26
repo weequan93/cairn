@@ -6,6 +6,8 @@ export interface Options {
   capacity?: number;
   interval?: number;
   allowHttp?: boolean;
+  /** Called for each log or batch that was lost. */
+  onError?: (error: Error) => void;
 }
 export interface Fields {
   level?: string;
@@ -16,6 +18,7 @@ export interface Fields {
 }
 export class Client {
   constructor(service: string, options?: Options);
+  /** Returns the log ID, or '' when the log could not be queued. */
   log(message: string, fields?: Fields): string;
   flush(): Promise<void>;
   close(): Promise<void>;

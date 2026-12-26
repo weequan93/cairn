@@ -9,7 +9,7 @@ function histogram(target,bars,zoom){
   const label=b=>`${stamp(b.from).slice(5)} – ${stamp(b.to).slice(5)} · ${num(b.count)} 条 · ${num(b.errors)} 个错误`;
   target.innerHTML=`<div class="hist" role="group" aria-label="写入量直方图，点击或拖动选择时间范围">
    ${bars.map((b,i)=>`<button type="button" data-bin="${i}" aria-label="${label(b)}" tabindex="${i===0?0:-1}"><i class="${b.errors?'has-err':''}"></i></button>`).join('')}</div>
-   <div class="axis-labels"><span>${stamp(bars[0].from).slice(5)}</span><span id="bar-label">点击或拖选以缩小范围</span><span>${stamp(bars.at(-1).to).slice(5)}</span></div>`;
+   <div class="axis-labels"><span>${stamp(bars[0].from).slice(5)}</span><span id="bar-label">点击或拖选以缩小范围，红色为错误</span><span>${stamp(bars.at(-1).to).slice(5)}</span></div>`;
   const chart=$('.hist',target), hint=$('#bar-label',target);
   const buttons=$$('button',chart);
   let start=-1;
@@ -33,10 +33,12 @@ function histogram(target,bars,zoom){
     start=-1;zoom(bars[left].from,bars[right].to);
   };
   chart.onpointercancel=chart.onpointerleave=()=>{
-    start=-1;buttons.forEach(b=>b.classList.remove('selected'));hint.textContent='点击或拖选以缩小范围';
+    start=-1;buttons.forEach(b=>b.classList.remove('selected'));hint.textContent='点击或拖选以缩小范围，红色为错误';
   };
   buttons.forEach((button,i)=>{
     $('i',button).style.setProperty('--h',(bars[i].count?Math.max(8,bars[i].count/peak*100):3)+'%');
+    // Only the share of errors is red, but one among many must still show.
+    if(bars[i].errors)$('i',button).style.setProperty('--e',Math.max(8,bars[i].errors/bars[i].count*100)+'%');
     button.onfocus=()=>select(i);
     button.onclick=e=>{if(e.detail===0)zoom(bars[i].from,bars[i].to);};
     button.onkeydown=e=>{
