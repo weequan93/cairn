@@ -70,37 +70,6 @@ func (s *store) remember(sc scan, key string, data any) {
 	c.entries[key] = cacheEntry{at: time.Now(), data: data}
 }
 
-type redactor struct{ patterns []*regexp.Regexp }
-
-var defaults = []string{
-	`(?i)\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b`,
-	`(?i)\bbearer\s+[^\s"'<>,]+`,
-	`(?i)\b(cairn_[wrbh]_|sk-)[a-z0-9_.-]{8,}`,
-	`(?i)\b(access[_-]?key|api[_-]?key|password|passwd|(?:access[_-]?|refresh[_-]?|id[_-]?)?token|(?:client[_-]?)?secret|authorization|cookie|phone(?:[_-]?number)?|mobile|e[_-]?mail)["']?\s*[=:]\s*("[^"]*"|'[^']*'|[^\s,}]+)`,
-	`\b1[3-9]\d{9}\b|\+\d{1,3}[-. ]?(\d[-. ]?){7,13}\d\b`,
-}
-
-func newRedactor(extra []string) (redactor, error) {
-	var r redactor
-	for _, rule := range append(slices.Clone(defaults), extra...) {
-		re, err := regexp.Compile(rule)
-		if err != nil {
-			return r, err
-		}
-		r.patterns = append(r.patterns, re)
-	}
-	return r, nil
-}
-
-func (r redactor) text(s string) string {
-	for _, pattern := range r.patterns {
-		s = pattern.ReplaceAllString(s, "[redacted]")
-	}
-	return s
-}
-
-var secretField = regexp.MustCompile(`(?i)(access[_-]?key|api[_-]?key|private[_-]?key|password|passwd|token|secret|authorization|cookie|phone(?:[_-]?number)?|mobile|e[_-]?mail)$`)
-
 // Keep the statement shape for troubleshooting without duplicating search
 // text or attribute values in either audit sink. Match escaped quotes and
 // incomplete literals as well, since rejected statements are also audited.
@@ -111,30 +80,6 @@ func (r redactor) auditSQL(statement string, console bool) string {
 		statement = auditLiteral.ReplaceAllString(statement, "'[redacted]'")
 	}
 	return r.text(statement)
-}
-
-func (r redactor) clean(value any) any {
-	switch v := value.(type) {
-	case map[string]any:
-		for key, val := range v {
-			if secretField.MatchString(key) {
-				v[key] = "[redacted]"
-			} else {
-				v[key] = r.clean(val)
-			}
-		}
-	case []any:
-		for i, val := range v {
-			v[i] = r.clean(val)
-		}
-	case string:
-		return r.text(v)
-	case json.Number:
-		if masked := r.text(v.String()); masked != v.String() {
-			return masked
-		}
-	}
-	return value
 }
 
 func (r redactor) mask(s string) string {

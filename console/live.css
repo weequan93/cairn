@@ -276,7 +276,7 @@ button.switch:focus-visible i { box-shadow: var(--focus-ring); }
   .axis-labels { flex-wrap: wrap; font-size: .65rem; }
   #bar-label { order: 3; width: 100%; }
   .query-stats { gap: var(--space-1) var(--space-3); }
-  .log-row,.trace-list .log-row { font-size: .6875rem; grid-template-columns: 8rem 2.75rem minmax(0,1fr); padding-inline: var(--space-3); }
+  .log-row,.trace-list .log-row { font-size: .6875rem; grid-template-columns: 8rem 3.25rem minmax(0,1fr); padding-inline: var(--space-3); }
   .log-row__msg { font-size: .75rem; }
   .list-line { flex-wrap: wrap; }
   .override { gap: var(--space-2); grid-template-columns: minmax(0,1fr) 5rem auto 2rem; }

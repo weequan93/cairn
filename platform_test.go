@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestOperatorSeesOrganisationsButNoLogs(t *testing.T) {
@@ -31,12 +32,20 @@ func TestOperatorSeesOrganisationsButNoLogs(t *testing.T) {
 	}
 
 	admin.request("PUT", "tenants/"+acme["id"].(string), map[string]string{"status": "suspended"})
+	now := time.Now().UTC()
+	admin.request("POST", "logs/search", map[string]any{"from": now.Add(-time.Hour).Format(time.RFC3339), "to": now.Format(time.RFC3339)})
 	for _, path := range []string{"platform/organizations", "platform/health", "platform/audit"} {
 		if body := admin.call("GET", path, nil, 200).Body.String(); strings.Contains(body, "zebra-secret-marker") {
 			t.Fatal(path, "exposes log content")
 		}
 	}
 	audit := admin.call("GET", "platform/audit", nil, 200).Body.String()
+	if own := admin.call("GET", "audit", nil, 200).Body.String(); !strings.Contains(own, "console_query") {
+		t.Fatal("the search is not in the audit log of the operator's organisation", own)
+	}
+	if strings.Contains(audit, "console_query") {
+		t.Fatal("the operator's searches bury what they did to customers", audit)
+	}
 	if !strings.Contains(audit, "tenant_status_update") || strings.Contains(audit, "kim-sub") {
 		t.Fatal("the platform audit must hold the operator's actions only", audit)
 	}

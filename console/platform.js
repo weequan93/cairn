@@ -50,7 +50,7 @@ export async function mount(root) {
      <section class="panel"><div class="panel__head"><div><h2>账号</h2><p>封禁后立即退出登录，也不能再登录。只列出通过单点登录进入的账号。</p></div></div>
      <form class="log-toolbar" id="find-account"><div class="log-toolbar__row"><div class="search-box">${ico('search')}<input type="search" class="input" name="q" aria-label="搜索账号" placeholder="按邮箱或账号 ID 搜索"></div>
      <button type="submit" class="btn btn--primary">搜索</button></div>${alertBox}</form><div id="accounts">${busy()}</div></section>
-     <section class="panel"><div class="panel__head"><div><h2>平台审计</h2><p>运营账号做过的操作和系统执行的删除。</p></div></div><div id="platform-audit">${busy()}</div>
+     <section class="panel"><div class="panel__head"><div><h2>平台审计</h2><p>运营账号做过的操作和系统执行的删除。日志检索记录在<a class="setup-link" href="/console/compliance.html#audit">合规与审计</a>。</p></div></div><div id="platform-audit">${busy()}</div>
      <div class="panel__body"><button type="button" class="btn btn--secondary btn--sm" id="older" hidden>更早的记录</button></div></section>`;
 
   async function loadHealth(){
@@ -217,8 +217,8 @@ export async function mount(root) {
     cursor=page.next_cursor;
     $('#older').hidden=!cursor;
     if(!records.length){box.innerHTML=empty('还没有记录','','','shield');return;}
-    box.innerHTML=table(['时间','组织','操作','对象','说明'],records.map(r=>`<tr><td>${esc(stamp(r.timestamp))}</td><td>${esc(r.organisation)}</td>
-      <td>${esc(actionName(r.action))}</td><td>${esc(objectName(r))}</td><td>${esc(detailText(r.detail))}</td></tr>`).join(''));
+    box.innerHTML=table(['时间','组织','操作','对象','说明'],records.map(r=>`<tr><td class="nowrap">${esc(stamp(r.timestamp))}</td><td>${esc(r.organisation)}</td>
+      <td class="nowrap">${esc(actionName(r.action))}</td><td>${esc(objectName(r))}</td><td>${esc(detailText(r.detail))}</td></tr>`).join(''));
   }
 
   const all=()=>Promise.all([loadHealth(),loadOrganisations(true),loadAnnouncements(),loadAccounts(true),loadAudit()]);

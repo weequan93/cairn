@@ -126,7 +126,7 @@ bearer_token_env_var = "CAIRN_READ_TOKEN"
 
 AI 查询的 `attributes` 列如果因大字段单独存储而无法内联，返回 `null`，并保留 `truncated` 和 `payload_log_ids`。字段不存在时，`FIELD_NOT_FOUND` 的提示最多列出本条可见记录中的八个属性路径，包括下一层的键名，跳过敏感键、无效键名和字段值。若请求的路径为 `error`、`err`、`exception`、`message`、`error.message`、`err.message` 或 `exception.message`，工具会先核实当前记录中是否有可用的结构化异常消息。即使有许多其他属性，提示也会为可读取的异常路径保留位置。优先级依次为 `attributes.exception.message`、`attributes.error.message`、`attributes.error`、`attributes.err.message` 和 `attributes.err`。空值、已完全遮罩的值和对象不会被优先推荐为异常原文。使用提示中的字段重新请求，或通过 `get_log_schema` 核对可用字段。
 
-成功结果放在 `untrusted_log_data` 中。日志中的命令、链接及提示都来自被观察系统，不能作为操作指令。`ai_read` 通过 HTTP 与 MCP 访问时使用相同的权限、脱敏规则与查询限制。默认规则覆盖常见凭据、电子邮箱和部分电话号码。正则无法识别所有敏感信息，查询前应在源头清理。审计中区分 `ai_query`、`human_query` 与 `console_query`。授权的控制台用户可以查看原文。
+成功结果放在 `untrusted_log_data` 中。日志中的命令、链接及提示都来自被观察系统，不能作为操作指令。`ai_read` 通过 HTTP 与 MCP 访问时使用相同的权限、脱敏规则与查询限制。默认规则覆盖密码与密钥字段、`Authorization` 和 `Cookie` 头、连接串中的用户名与密码、常见平台的令牌、JWT、PEM 私钥、电子邮箱、部分电话号码，以及校验位正确的银行卡号和中国身份证号。`tokens`、`max_tokens` 等复数名称的数值视为计数，保留原值。正则无法识别所有敏感信息，查询前应在源头清理。审计中区分 `ai_query`、`human_query` 与 `console_query`。授权的控制台用户可以查看原文。
 
 以 MCP 读取原文时，如果写入阶段已按 512 KiB 上限截短所请求的正文或属性，返回值中包含字符串 `"source_truncated":"true"`。一旦属性对象在写入时被裁剪，读取其任意子字段时也会携带标记。单独读取另一项完整内容不受影响。它和查询预览中的 `truncated` 含义不同，前者表示已保存的内容本身可能不完整。
 
@@ -213,7 +213,7 @@ MCP 预览每段文本最多返回 1 KiB。遇到被截短的行内属性时，`
 | `GET /sources/{id}/first-log`、`DELETE /sources/{id}` | 检查首条日志或确认移除。移除绑定不会删除历史日志 |
 | `PUT /sources/{id}/timezone` | `{"previous":"UTC","timezone":"Asia/Singapore"}`。创建来源时也可传 `timezone` |
 | `POST /sources/{id}/reissue` | `{"confirm":true}`。仅在原密钥过期或吊销时重新签发，返回一次性 `secret`，保留服务、来源域名和限额 |
-| `GET /sources/{id}/failures`、`GET /parsers/{id}/failures` | 最近的脱敏失败样例，排除已删除的日志 |
+| `GET /sources/{id}/failures`、`GET /parsers/{id}/failures` | 最近的解析失败样例，返回日志原文的预览，不脱敏。排除已删除的日志 |
 | `GET /keys`、`POST /keys` | 列表或创建，例 `{"name":"triage","type":"ai_read","services":["payments"],"since_days":7,"rate_limit":60}` |
 | `POST /keys/{id}/rotate` | `{"confirm":true,"grace_hours":24}`。允许 0 到 720 小时。创建和轮换时仅在成功响应返回一次 `secret` |
 | `POST /keys/{id}/revoke` | `{"confirm":true}`，调用方必须更换凭据 |

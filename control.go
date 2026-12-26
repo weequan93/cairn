@@ -241,7 +241,7 @@ func (s *store) bindBatch(b *batch, p principal) error {
 				if strings.HasPrefix(k, "cairn.") || k == "source" {
 					continue
 				}
-				if secretField.MatchString(k) {
+				if hiddenField(k, v) {
 					attrs[k] = "[redacted]"
 				} else {
 					attrs[k] = s.redact.clean(v)

@@ -261,7 +261,9 @@ type platformRecord struct {
 }
 
 // platformAudit lists what the operator account did, in any organisation, and
-// what the system did on its behalf. Customers' own actions are not included.
+// what the system did on its behalf. Customers' own actions are not included, nor
+// are the operator's log searches, which would bury the rest: the audit log of the
+// operator's own organisation has those.
 func (a *application) platformAudit(_ http.ResponseWriter, r *http.Request) (any, error) {
 	before := int64(1<<63 - 1)
 	if cursor := r.URL.Query().Get("cursor"); cursor != "" {
@@ -282,7 +284,7 @@ func (a *application) platformAudit(_ http.ResponseWriter, r *http.Request) (any
 		items = append(items, e)
 		return nil
 	}, `SELECT l.id,l.ts,COALESCE(t.name,l.tenant_id),l.actor,l.action,l.object,l.detail,l.source_ip,COALESCE((SELECT name FROM tenants o WHERE o.id=l.object),(SELECT email FROM users u WHERE u.subject=l.object),'')
- FROM audit_log l LEFT JOIN tenants t ON t.id=l.tenant_id WHERE (l.actor='admin' OR l.action IN ('organisation_purged','account_deleted')) AND l.id<? ORDER BY l.id DESC LIMIT ?`, before, size+1)
+ FROM audit_log l LEFT JOIN tenants t ON t.id=l.tenant_id WHERE (l.actor='admin' AND l.action NOT IN ('console_query','ai_query','human_query') OR l.action IN ('organisation_purged','account_deleted')) AND l.id<? ORDER BY l.id DESC LIMIT ?`, before, size+1)
 	if err != nil {
 		return nil, err
 	}
