@@ -387,8 +387,8 @@ func TestSearchAuditAndPayloadMask(t *testing.T) {
 		}
 	}
 	query := queryInput{Range: window{input.From, input.To}, SQL: "SELECT count(*) FROM logs WHERE json_extract_string(attributes, '/account/password')='private-value'"}
-	if _, issue := s.run(ctx, "mcp", query); issue != nil {
-		t.Fatal(issue)
+	if _, issue := s.run(ctx, "mcp", query); issue != maskedFilter {
+		t.Fatal("an AI filtered by a password", issue)
 	}
 	for _, literal := range []string{"'quoted''private-value'", "'unterminated private-value", "'first line\nprivate-value'"} {
 		if strings.Contains(s.redact.auditSQL("SELECT * FROM logs WHERE json_extract_string(attributes,'/password')="+literal, false), secret) {

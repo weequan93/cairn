@@ -647,9 +647,7 @@ func (a *application) verifyRequest(token, kind, ip string, request *http.Reques
 			if n, _ := res.RowsAffected(); n == 0 {
 				return denied
 			}
-			_, err = tx.Exec(`INSERT INTO key_usage(key_id,tenant_id,minute,source_ip,calls) VALUES(?,?,?,?,1)
-	   ON CONFLICT(key_id,tenant_id,minute,source_ip) DO UPDATE SET calls=calls+1`, p.ID, p.TenantID, now/60000, ip)
-			return err
+			return countCall(tx, p, ip, time.UnixMilli(now))
 		})
 		if err != nil {
 			return principal{}, err
@@ -657,6 +655,12 @@ func (a *application) verifyRequest(token, kind, ip string, request *http.Reques
 		a.keyGuard.worked(hash)
 	}
 	return p, nil
+}
+
+func countCall(tx *sql.Tx, p principal, ip string, now time.Time) error {
+	_, err := tx.Exec(`INSERT INTO key_usage(key_id,tenant_id,minute,source_ip,calls) VALUES(?,?,?,?,1)
+	   ON CONFLICT(key_id,tenant_id,minute,source_ip) DO UPDATE SET calls=calls+1`, p.ID, p.TenantID, now.UnixMilli()/60000, ip)
+	return err
 }
 
 func (a *application) authorize(kind string, h http.Handler) http.Handler {

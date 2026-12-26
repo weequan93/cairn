@@ -130,7 +130,11 @@ func (s *store) run(ctx context.Context, caller string, input any) (data any, is
 			return nil, badRange
 		}
 		w, dry = &in.Range, in.Dry
-		q, issue = compileSQL(in.SQL, in.Limit)
+		if caller == "mcp" || actor.Type == "ai_read" {
+			q, issue = compileFor(in.SQL, in.Limit, &s.filterMask)
+		} else {
+			q, issue = compileSQL(in.SQL, in.Limit)
+		}
 		if issue != nil {
 			return nil, issue
 		}
@@ -229,6 +233,21 @@ func (s *store) run(ctx context.Context, caller string, input any) (data any, is
 	}
 	res := result{Rows: [][]any{}, Columns: []string{}, Hints: []string{}, Bytes: sc.bytes, Files: len(sc.paths)}
 	budget := sc.budget()
+	if q.filter.hide != nil && sel.keyword != "" {
+		// Files without the letters searched for are skipped. How many that are
+		// would tell an AI about text it cannot see, so it gets the number before.
+		sel.keyword = ""
+		if all, problem := s.snapshot(sel); problem == nil {
+			all.project(q.columns, readPayloads)
+			if readPayloads {
+				all.includeSidecars()
+			}
+			res.Bytes, res.Files = all.bytes, len(all.paths)
+			if budget != nil {
+				budget = all.budget()
+			}
+		}
+	}
 	if dry {
 		if budget != nil {
 			res.Hints = append(res.Hints, "Over budget. Reduce the time range or filter by service.")

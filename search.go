@@ -101,6 +101,7 @@ type searchPlan struct {
 	userIDs        []searchFilter
 	cursor         *cursorPoint
 	limit          int
+	hide           *redactor // set when an AI asks: see compare
 }
 
 func attrPointer(k string) string {

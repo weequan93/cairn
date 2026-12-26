@@ -114,7 +114,13 @@ func (p *parser) membership(q *searchPlan, col predicateColumn) bool {
 		}
 	}
 	p.need(")")
-	col.target(q).choices(col.expr, values)
+	bound := make([]any, len(values))
+	for i, value := range values {
+		bound[i] = value
+	}
+	if issue := q.compare(col, "in", bound...); issue != nil {
+		p.fail(issue)
+	}
 	// Keep every bound restriction in SQL even when several predicates
 	// on the same field are supplied. Pruning can use any one of them.
 	if col.name == "service" {
@@ -173,7 +179,12 @@ func (p *parser) predicates(q *searchPlan) *problem {
 			if col.name == "has_payload" || col.name == "timestamp" {
 				return invalidSQL
 			}
-			col.target(q).field(col.expr, searchFilter{Op: "contains", Value: val}, col.args...)
+			if p.err != nil {
+				return p.err
+			}
+			if issue := q.compare(col, "contains", val); issue != nil {
+				return issue
+			}
 			if col.name == "message" {
 				q.keyword("contains", val)
 			}
@@ -184,7 +195,6 @@ func (p *parser) predicates(q *searchPlan) *problem {
 				return p.err
 			}
 			op := p.pop()
-			dest := col.target(q)
 			switch op {
 			case "in":
 				if p.membership(q, col) {
@@ -193,7 +203,13 @@ func (p *parser) predicates(q *searchPlan) *problem {
 			case "is":
 				if p.eat("distinct") {
 					p.need("from")
-					dest.add(col.expr+" IS DISTINCT FROM ?", append(col.args, p.literal())...)
+					value := p.literal()
+					if p.err != nil {
+						return p.err
+					}
+					if issue := q.compare(col, "IS DISTINCT FROM", value); issue != nil {
+						return issue
+					}
 					break
 				}
 				suffix := " IS NULL"
@@ -201,7 +217,7 @@ func (p *parser) predicates(q *searchPlan) *problem {
 					suffix = " IS NOT NULL"
 				}
 				p.need("null")
-				dest.add(col.expr+suffix, col.args...)
+				col.target(q).add(col.expr+suffix, col.args...)
 			case "=", "!=", "<>", "<", ">", "<=", ">=", "like", "ilike":
 				if op == "like" || op == "ilike" {
 					if col.name == "has_payload" || col.name == "timestamp" {
@@ -244,12 +260,10 @@ func (p *parser) predicates(q *searchPlan) *problem {
 				}
 				if col.name == "user_id" && op == "=" {
 					q.userIDs = append(q.userIDs, searchFilter{Field: col.name, Op: op, Value: bound.(string)})
-				} else {
-					param := "?"
-					if col.name == "timestamp" {
-						param = "CAST(? AS TIMESTAMP)"
-					}
-					dest.add(col.expr+" "+op+" "+param, append(col.args, bound)...)
+				} else if p.err != nil {
+					return p.err
+				} else if issue := q.compare(col, op, bound); issue != nil {
+					return issue
 				}
 			default:
 				return invalidSQL

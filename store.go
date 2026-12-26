@@ -91,6 +91,7 @@ type store struct {
 	querySlots     tenantSlots
 	redact         redactor
 	redactOnIngest bool
+	filterMask     redactor // for the filters of an AI
 	stats          counters
 	disk           storage
 	catalog        *sql.DB
@@ -162,8 +163,7 @@ func openWithLease(dir string, cfg archiveConfig, remote archive, mirror, leaseP
 	if leasePath != "" {
 		s.lease = fileLeaseStore{path: leasePath}
 	}
-	s.redact, err = newRedactor(nil)
-	if err != nil {
+	if err := s.setRedactor(nil); err != nil {
 		return nil, err
 	}
 	ready := false
@@ -209,6 +209,15 @@ func openWithLease(dir string, cfg archiveConfig, remote archive, mirror, leaseP
 	}
 	s.reader.SetMaxOpenConns(cap(s.queries))
 	_, err = s.reader.Exec("SET TimeZone='UTC'; SET allowed_directories=[" + quote(s.path("segments")+"/") + "]; SET enable_external_access=false; SET lock_configuration=true")
+	if err != nil {
+		return nil, err
+	}
+	conn, err := s.reader.Conn(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	err = s.registerMask(conn)
+	conn.Close()
 	if err != nil {
 		return nil, err
 	}

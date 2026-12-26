@@ -62,6 +62,9 @@ WHERE service = &#x27;payments&#x27; AND attributes.http.status = &#x27;503&#x27
 ORDER BY timestamp DESC LIMIT 10</pre></div>
 <p>动态属性在筛选、排序和限制行数之后提取，缺失或 JSON 空值返回 <code>null</code>，其余以字符串返回。大字段原文会计入扫描预估，单个结果值仍有 1 KiB 预览限制。AI 通道先对完整属性应用脱敏再提取。动态属性暂不支持直接分组、聚合或排序，这些操作请使用固定列或已提升的 <code>user_id</code>。</p>
 <p><code>LIKE</code>、<code>ILIKE</code> 和 <code>contains(lower(message),lower('timeout'))</code> 需要指定非空的 <code>service</code>、<code>trace_id</code>、<code>user_id</code> 或 <code>log_id</code> 等值条件，也可用非空的 <code>service IN (...)</code>。消息和属性条件会匹配存入原文文件的内容。结果列仍可能是预览。</p>
+<p>AI 通道的筛选按遮盖后的内容匹配，因此不能用条件逐步猜出密码或令牌：</p>
+<ul><li><code>attributes.password</code> 这类名称表示凭据的属性不能用来比较，返回 <code>FIELD_MASKED</code>。<code>IS NULL</code> 和 <code>IS NOT NULL</code> 仍可使用。</li><li>其他内容中的凭据不会匹配任何条件，包括写出完整的值。</li><li>邮箱、手机号、身份证号和卡号须写完整才会匹配，例如 <code>message LIKE '%bob@example.com%'</code>。只写一部分不会匹配。</li><li>按 <code>message</code> 查找关键词时，<code>scanned_bytes</code> 与 <code>file_count</code> 为按关键词跳过文件之前的数量。</li></ul>
+<p><code>human_read</code> 密钥和控制台按原文匹配。</p>
 <p>不要拼接用户输入。接口不接受表函数、外部路径、任意表达式、子查询、写语句或多条语句。复制控制台的等价 SQL 后，调用只读接口还需另传时间窗。跨所有服务的模糊搜索应先选择服务再复制。单条 SQL 最多 8,192 字节、256 个词法单元和 16 个投影表达式。</p>
 <h2 id="mcp-排障">MCP 排障</h2>
 <p>使用支持 Streamable HTTP 的客户端，连接 <code>http://127.0.0.1:4318/mcp</code>，每次请求附上只读 Bearer 密钥。服务无状态。远程连接使用部署方提供的 HTTPS 地址。建议为每个客户端创建独立、短期且限定服务的密钥。</p>

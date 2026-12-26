@@ -141,9 +141,8 @@ func (s *store) serve(parent context.Context, c configuration) error {
 	if err != nil {
 		return err
 	}
-	s.redact, err = newRedactor(c.Redact)
 	s.redactOnIngest = c.RedactOnIngest
-	if err != nil {
+	if err := s.setRedactor(c.Redact); err != nil {
 		return err
 	}
 	if options.OIDC.Signup == "open" && options.Contact == "" {

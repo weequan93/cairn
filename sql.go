@@ -156,8 +156,11 @@ func (p *parser) list(order bool) string {
 	return strings.Join(list, ", ")
 }
 
-func compileSQL(input string, limit int) (plan, *problem) {
-	var q plan
+func compileSQL(input string, limit int) (plan, *problem) { return compileFor(input, limit, nil) }
+
+// compileFor takes what to hide from the caller's filters, if anything.
+func compileFor(input string, limit int, hide *redactor) (plan, *problem) {
+	q := plan{filter: searchPlan{hide: hide}}
 	if len(input) > 8192 || limit < 0 {
 		return q, invalidSQL
 	}

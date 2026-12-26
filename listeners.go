@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"go.opentelemetry.io/collector/pdata/plog/plogotlp"
+	"golang.org/x/sync/semaphore"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
@@ -258,8 +260,20 @@ type syslogSink struct {
 	peers []*net.IPNet
 	rule  compiledRule
 	queue chan sysMessage
+	room  *semaphore.Weighted // bytes that may wait in the queue
 }
-type sysMessage struct{ ip, line string }
+type sysMessage struct {
+	ip, line string
+	at       time.Time
+}
+
+const (
+	syslogWaiting      = 4096
+	syslogWaitingBytes = 16 << 20
+	syslogBatch        = 1024
+	syslogBatchBytes   = 1 << 20
+	syslogGather       = 200 * time.Millisecond
+)
 
 func (a *application) newSyslogSink(c configuration) (*syslogSink, error) {
 	key, err := secret("SYSLOG_TOKEN")
@@ -276,7 +290,7 @@ func (a *application) newSyslogSink(c configuration) (*syslogSink, error) {
 		return nil, errors.New("configure CAIRN_SYSLOG_TOKEN for the syslog receiver")
 	}
 	rule, _ := compileRule(ruleSpec{Kind: "syslog"})
-	sink := &syslogSink{app: a, token: key, rule: rule, queue: make(chan sysMessage, 256)}
+	sink := &syslogSink{app: a, token: key, rule: rule, queue: make(chan sysMessage, syslogWaiting), room: semaphore.NewWeighted(syslogWaitingBytes)}
 	for _, value := range c.SyslogPeers {
 		_, network, err := net.ParseCIDR(strings.TrimSpace(value))
 		if err != nil {
@@ -300,79 +314,167 @@ func (s *syslogSink) allowed(ip string) bool {
 	return false
 }
 
-func (s *syslogSink) flush(messages []sysMessage) {
-	// Separate usage and source attribution even when peers share a socket.
-	groups := make(map[string][]string)
-	for _, m := range messages {
-		groups[m.ip] = append(groups[m.ip], m.line)
-	}
-	for ip, lines := range groups {
-		p, err := s.app.verify(s.token, "write", ip)
-		if err != nil {
-			s.app.stats.rejected.Add(uint64(len(lines)))
-			continue
-		}
-		now := time.Now().UTC()
-		var b batch
-		for i, line := range lines {
-			if !utf8.ValidString(line) {
-				b.reject(i+1, "invalid UTF-8")
-				continue
-			}
-			e := normalize(map[string]any{"message": line, "syslog_peer": ip}, "syslog", now)
-			if len(p.Services) == 1 {
-				e.Service = p.Services[0]
-			}
-			attrs := decodeObject(e.Attributes)
-			rule := s.rule
-			if p.Zone != nil {
-				rule.zone = p.Zone
-			}
-			rule.apply(&e, attrs, now)
-			e.Attributes = asText(attrs)
-			if err = b.add(e, i+1); err != nil {
-				break
-			}
-		}
+// flush stores messages of any number of devices as one batch: a batch for each
+// would need a commit for every few lines. A device cannot send again what is
+// refused for a while, so that waits here, until ctx ends.
+func (s *syslogSink) flush(ctx context.Context, messages []sysMessage) {
+	key, now := newID("syslog"), time.Now().UTC()
+	delay := 250 * time.Millisecond
+	for {
+		err := s.deliver(messages, key, now)
 		if err == nil {
-			_, err = s.app.accept(b, p, "")
+			return
 		}
-		if err != nil {
-			s.app.stats.rejected.Add(uint64(len(lines)))
-			slog.Warn("syslog batch rejected", "records", len(lines), "error", err)
+		var refused *apiError
+		var limit *quotaError
+		if errors.As(err, &refused) {
+			var whole unusable
+			switch {
+			case !errors.As(err, &whole) && (refused.status == 400 || refused.status == 403 || refused.status == 413):
+				// One device must not cost the others their logs.
+				if len(messages) > 1 {
+					half := len(messages) / 2
+					s.flush(ctx, messages[:half])
+					s.flush(ctx, messages[half:])
+					return
+				}
+				s.drop(messages, err)
+				return
+			case refused.status < 500 && refused.body.Code != "RATE_LIMIT":
+				s.drop(messages, err)
+				return
+			}
+		}
+		wait := delay
+		if errors.As(err, &limit) {
+			wait = max(wait, time.Duration(limit.seconds)*time.Second)
+		}
+		delay = min(2*delay, 5*time.Second)
+		select {
+		case <-ctx.Done():
+			s.drop(messages, err)
+			return
+		case <-time.After(wait):
 		}
 	}
 }
 
-func (s *syslogSink) consume() {
-	var pending []sysMessage
-	bytes := 0
-	tick := time.NewTicker(200 * time.Millisecond)
-	defer tick.Stop()
-	flush := func() {
-		if len(pending) > 0 {
-			s.flush(pending)
-			pending = nil
-			bytes = 0
+func (s *syslogSink) drop(messages []sysMessage, err error) {
+	s.app.stats.rejected.Add(uint64(len(messages)))
+	slog.Warn("syslog batch rejected", "records", len(messages), "error", err)
+}
+
+// unusable is a refusal of the key itself, which holds for every message.
+type unusable struct{ error }
+
+func (u unusable) Unwrap() error { return u.error }
+
+// deliver makes one attempt. Repeating it with the same key and time stores
+// nothing twice.
+func (s *syslogSink) deliver(messages []sysMessage, key string, now time.Time) error {
+	p, err := s.app.verify(s.token, "write", messages[0].ip)
+	if err != nil {
+		return unusable{err}
+	}
+	rule := s.rule
+	if p.Zone != nil {
+		rule.zone = p.Zone
+	}
+	var b batch
+	for i, m := range messages {
+		if !utf8.ValidString(m.line) {
+			b.reject(i+1, "invalid UTF-8")
+			continue
+		}
+		at := m.at
+		if at.IsZero() {
+			at = now
+		}
+		e := normalize(map[string]any{"message": m.line, "syslog_peer": m.ip}, "syslog", at)
+		if len(p.Services) == 1 {
+			e.Service = p.Services[0]
+		}
+		attrs := decodeObject(e.Attributes)
+		rule.apply(&e, attrs, at)
+		e.Attributes = asText(attrs)
+		if !p.allows(e.Service) {
+			// Counted here, because one such log would refuse the whole batch.
+			b.reject(i+1, "the key does not allow this service")
+			continue
+		}
+		if err = b.add(e, i+1); err != nil {
+			return err
 		}
 	}
-	for {
-		select {
-		case m, ok := <-s.queue:
-			if !ok {
-				flush()
-				return
+	if len(b.Errors) > 0 {
+		slog.Warn("syslog messages rejected", "records", b.Rejected, "errors", b.Errors)
+	}
+	if len(b.events) == 0 {
+		s.app.stats.rejected.Add(uint64(b.Rejected))
+		return nil
+	}
+	if _, err = s.app.accept(b, p, key); err != nil {
+		return err
+	}
+	s.noteSources(p, messages)
+	return nil
+}
+
+// noteSources shows the other devices of a batch among those that use the key.
+// The first was counted when the key was checked.
+func (s *syslogSink) noteSources(p principal, messages []sysMessage) {
+	if _, configured := s.app.bootstrap[digest(s.token)]; configured {
+		return
+	}
+	seen := map[string]bool{messages[0].ip: true}
+	err := inTx(s.app.catalog, func(tx *sql.Tx) error {
+		for _, m := range messages {
+			if seen[m.ip] {
+				continue
 			}
-			pending = append(pending, m)
-			bytes += len(m.line)
-			if len(pending) >= 128 || bytes >= 512<<10 {
-				flush()
+			seen[m.ip] = true
+			if err := countCall(tx, p, m.ip, time.Now()); err != nil {
+				return err
 			}
-		case <-tick.C:
-			flush()
 		}
+		return nil
+	})
+	if err != nil {
+		slog.Warn("syslog devices not counted", "error", err)
 	}
 }
+
+// consume gathers what arrives within a moment, or all that waited while the
+// last batch was stored.
+func (s *syslogSink) consume(ctx context.Context) {
+	for {
+		first, ok := <-s.queue
+		if !ok {
+			return
+		}
+		s.room.Release(first.size())
+		pending, bytes := []sysMessage{first}, len(first.line)
+		timer := time.NewTimer(syslogGather)
+	gather:
+		for len(pending) < syslogBatch && bytes < syslogBatchBytes {
+			select {
+			case m, ok := <-s.queue:
+				if !ok {
+					break gather
+				}
+				s.room.Release(m.size())
+				pending = append(pending, m)
+				bytes += len(m.line)
+			case <-timer.C:
+				break gather
+			}
+		}
+		timer.Stop()
+		s.flush(ctx, pending)
+	}
+}
+
+func (m sysMessage) size() int64 { return int64(len(m.line)) + 64 }
 
 const syslogLimit = 65536
 
@@ -444,9 +546,14 @@ func (s *syslogSink) tcp(ctx context.Context, l net.Listener) {
 					return
 				}
 				if line != "" {
+					m := sysMessage{ip, line, time.Now().UTC()}
+					if s.room.Acquire(ctx, m.size()) != nil {
+						return
+					}
 					select {
-					case s.queue <- sysMessage{ip, line}:
+					case s.queue <- m:
 					case <-ctx.Done():
+						s.room.Release(m.size())
 						return
 					}
 				}
@@ -457,6 +564,9 @@ func (s *syslogSink) tcp(ctx context.Context, l net.Listener) {
 
 func (s *syslogSink) udp(c net.PacketConn) {
 	buf := make([]byte, syslogLimit)
+	if conn, ok := c.(*net.UDPConn); ok {
+		_ = conn.SetReadBuffer(4 << 20) // the system may allow less
+	}
 	for {
 		n, addr, err := c.ReadFrom(buf)
 		if err != nil {
@@ -466,9 +576,15 @@ func (s *syslogSink) udp(c net.PacketConn) {
 		if n == 0 || !s.allowed(ip) {
 			continue
 		}
+		m := sysMessage{ip, strings.TrimRight(string(buf[:n]), "\r\n"), time.Now().UTC()}
+		if !s.room.TryAcquire(m.size()) {
+			s.app.stats.rejected.Add(1)
+			continue
+		}
 		select {
-		case s.queue <- sysMessage{ip, strings.TrimRight(string(buf[:n]), "\r\n")}:
+		case s.queue <- m:
 		default:
+			s.room.Release(m.size())
 			s.app.stats.rejected.Add(1)
 		}
 	}
@@ -527,7 +643,7 @@ func (a *application) listeners(parent context.Context, c configuration, tlsConf
 		if sink, err = a.newSyslogSink(c); err != nil {
 			return nil, err
 		}
-		consumer.Go(sink.consume)
+		consumer.Go(func() { sink.consume(ctx) })
 		for _, port := range []int{c.SyslogTCP, c.SyslogTLS} {
 			if port == 0 {
 				continue

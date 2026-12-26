@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"regexp"
@@ -13,7 +14,14 @@ const masked = "[redacted]"
 // A redactor hides credentials and contact details before logs reach an AI, an
 // audit record or, when configured, storage. It works on patterns and cannot
 // find everything; a secret in a form of its own needs a redact_patterns rule.
-type redactor struct{ rules []maskRule }
+type redactor struct {
+	rules []maskRule
+	// Set for filters: what stands for a secret, and a code for a contact.
+	mark    string
+	contact func(string) string
+}
+
+func (r redactor) hidden() string { return cmp.Or(r.mark, masked) }
 
 type maskRule struct {
 	re *regexp.Regexp
@@ -22,6 +30,8 @@ type maskRule struct {
 	needs []string
 	// digits is how many the shortest match has, for patterns of numbers.
 	digits int
+	// contact marks details of a person rather than a secret.
+	contact bool
 	// with may keep a match or part of it. It gets the match and its groups.
 	with func(m []string) string
 }
@@ -46,19 +56,31 @@ var defaultRules = []maskRule{
 	// The user and password of a connection address. The host stays.
 	{needs: []string{"://"}, re: regexp.MustCompile(`(?i)(\b[a-z][a-z0-9+.-]*://)[^\s/"'<>\\]+@`), with: func(m []string) string { return m[1] + masked + "@" }},
 	{needs: []string{"@"}, re: regexp.MustCompile(`(?i)[^\s:/@"'=]+:[^\s"']+(@(?:tcp|unix)\()`), with: func(m []string) string { return masked + m[1] }},
+	// The same where a preview ends before the host. A port is not a password.
+	{needs: []string{"://"}, re: regexp.MustCompile(`(?i)(\b[a-z][a-z0-9+.-]*://)[^\s/"'<>\\@:\[]*:([^\s/"'<>\\@]*)$`), with: func(m []string) string {
+		if port.MatchString(m[2]) {
+			return m[0]
+		}
+		return m[1] + masked
+	}},
+	{needs: []string{"@"}, re: regexp.MustCompile(`(?i)[^\s:/@"'=]+:[^\s"'@]+(@(?:t|tc|tcp|u|un|uni|unix)?)$`), with: func(m []string) string { return masked + m[1] }},
 	{needs: []string{"authorization"}, re: regexp.MustCompile(`(?i)(?:proxy-)?authorization` + separator + `\[?(?:` + quoted +
 		`|(?:digest|aws4-hmac-sha256|oauth|signature|hawk)\s[^\r\n]*` +
 		`|(?:basic|bearer|token|negotiate|ntlm|key|apikey|api-key|splunk|bot)\s+` + plain + `|` + plain + `)`)},
 	{needs: []string{"cookie"}, re: regexp.MustCompile(`(?i)(?:set-)?cookies?` + separator + `\[?(?:` + quoted + `|` + cookiePair + `(?:;\s*` + cookiePair + `)*)`), with: keepCount},
 	{needs: []string{"key", "pass", "pwd", "token", "secret"}, re: regexp.MustCompile(`(?i)(?:` + secretNames + `)` + secretEnding + separator + `(?:` + quoted + `|` + plain + `)`), with: keepCount},
 	{needs: []string{"密码", "口令", "令牌", "密钥"}, re: regexp.MustCompile(`(?:密码|口令|令牌|密钥)` + separator + `(?:` + quoted + `|` + plain + `)`)},
-	{needs: []string{"phone", "mobile", "mail"}, re: regexp.MustCompile(`(?i)(?:\b|_)(?:phone(?:[_-]?number)?|mobile|e[_-]?mail)` + separator + `(?:` + quoted + `|` + plain + `)`)},
+	{contact: true, needs: []string{"phone", "mobile", "mail"}, re: regexp.MustCompile(`(?i)(?:\b|_)(?:phone(?:[_-]?number)?|mobile|e[_-]?mail)` + separator + `(?:` + quoted + `|` + plain + `)`)},
 	{needs: []string{"--"}, re: regexp.MustCompile(`(?i)(--(?:[a-z0-9]+-)*(?:` + secretNames + `)\s+)(?:` + quoted + `|[^\s-]\S*)`), with: keepStart},
 	{needs: []string{"sig"}, re: regexp.MustCompile(`(?i)([?&](?:x-amz-)?sig(?:nature)?=)[^&\s"'<>\\]+`), with: keepStart},
 	{needs: []string{"bearer"}, re: regexp.MustCompile(`(?i)\bbearer\s+[^\s"'<>,]+`)},
 	{needs: []string{"basic"}, re: regexp.MustCompile(`(?i)\bbasic\s+([a-z0-9+/]{4,}={0,2})`), with: func(m []string) string {
 		// "basic" is also an ordinary word: the rest must decode to user:password.
-		if text, err := base64.RawStdEncoding.DecodeString(strings.TrimRight(m[1], "=")); err != nil || !strings.Contains(string(text), ":") {
+		encoded := strings.TrimRight(m[1], "=")
+		if len(encoded)%4 == 1 { // cut in a preview
+			encoded = encoded[:len(encoded)-1]
+		}
+		if text, err := base64.RawStdEncoding.DecodeString(encoded); err != nil || !strings.Contains(string(text), ":") {
 			return m[0]
 		}
 		return masked
@@ -70,13 +92,15 @@ var defaultRules = []maskRule{
 		`|xox[a-z]-[\w-]{10,}|xapp-[\w-]{10,}|AIza[\w-]{30,}|ya29\.[\w-]{20,}|(?:AKIA|ASIA)[A-Z0-9]{16}` +
 		`|(?:sk|rk)_(?:live|test)_\w{10,}|whsec_[\w+/=]{16,}|SG\.[\w-]{16,}\.[\w-]{16,})`)},
 	{needs: []string{"hooks.slack.com"}, re: regexp.MustCompile(`(hooks\.slack\.com/)[^\s"'<>\\]+`), with: keepStart},
-	{needs: []string{"@"}, re: regexp.MustCompile(`(?i)\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b`)},
-	{digits: 8, re: regexp.MustCompile(`\b1[3-9]\d{9}\b|\+\d{1,3}[-. ]?(\d[-. ]?){7,13}\d\b`)},
+	{contact: true, needs: []string{"@"}, re: regexp.MustCompile(`(?i)\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b`)},
+	{contact: true, digits: 8, re: regexp.MustCompile(`\b1[3-9]\d{9}\b|\+\d{1,3}[-. ]?(\d[-. ]?){7,13}\d\b`)},
 	// Numbers of cards and Chinese identity cards carry a check digit, which
 	// tells most of them from order numbers and other IDs.
-	{digits: 17, re: regexp.MustCompile(`\b[1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx]\b`), with: onlyIf(validIdentityNumber)},
-	{digits: 15, re: regexp.MustCompile(`\b(?:(?:4\d{3}|5[1-5]\d{2}|2[2-7]\d{2}|6\d{3})(?:[ -]?\d{4}){3}|62\d{15,17}|3[47]\d{2}[ -]?\d{6}[ -]?\d{5})\b`), with: onlyIf(validCardNumber)},
+	{contact: true, digits: 17, re: regexp.MustCompile(`\b[1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx]\b`), with: onlyIf(validIdentityNumber)},
+	{contact: true, digits: 15, re: regexp.MustCompile(`\b(?:(?:4\d{3}|5[1-5]\d{2}|2[2-7]\d{2}|6\d{3})(?:[ -]?\d{4}){3}|62\d{15,17}|3[47]\d{2}[ -]?\d{6}[ -]?\d{5})\b`), with: onlyIf(validCardNumber)},
 }
+
+var port = regexp.MustCompile(`^\d{0,5}$`)
 
 const cookiePair = `[^\s;"'=\\]*=?(?:"[^"]*"|[^\s;"'\\]*)`
 
@@ -128,16 +152,37 @@ func newRedactor(extra []string) (redactor, error) {
 func (r redactor) text(s string) string {
 	lower, digits := strings.ToLower(s), longestNumber(s)
 	for _, rule := range r.rules {
-		if digits < rule.digits || rule.needs != nil && !slices.ContainsFunc(rule.needs, func(part string) bool { return strings.Contains(lower, part) }) {
-			continue
+		if rule.mayMatch(lower, digits) {
+			s = r.apply(rule, s)
 		}
-		if rule.with == nil {
-			s = rule.re.ReplaceAllString(s, masked)
-			continue
-		}
-		s = rule.replace(s)
 	}
 	return s
+}
+
+func (rule maskRule) mayMatch(lower string, digits int) bool {
+	return digits >= rule.digits && (rule.needs == nil || slices.ContainsFunc(rule.needs, func(part string) bool { return strings.Contains(lower, part) }))
+}
+
+func (r redactor) apply(rule maskRule, s string) string {
+	switch {
+	case r.contact != nil && rule.contact:
+		with := rule.with
+		rule.with = func(m []string) string {
+			if with != nil && with(m) == m[0] {
+				return m[0]
+			}
+			if parts := assignment.FindStringSubmatch(m[0]); parts != nil {
+				return m[0][:len(m[0])-len(parts[2])] + r.contactValue(strings.Trim(parts[2], `\"';`))
+			}
+			return r.contact(m[0])
+		}
+	case rule.with == nil:
+		return rule.re.ReplaceAllString(s, r.hidden())
+	case r.mark != "":
+		with := rule.with
+		rule.with = func(m []string) string { return strings.ReplaceAll(with(m), masked, r.mark) }
+	}
+	return rule.replace(s)
 }
 
 // longestNumber counts the digits of the longest number, which may be written
@@ -216,7 +261,10 @@ func (r redactor) clean(value any) any {
 	case map[string]any:
 		for key, val := range v {
 			if hiddenField(key, val) {
-				v[key] = masked
+				v[key] = r.hidden()
+				if text := asText(val); r.contact != nil && contactField.MatchString(key) {
+					v[key] = r.contactValue(text)
+				}
 			} else {
 				v[key] = r.clean(val)
 			}
@@ -224,7 +272,7 @@ func (r redactor) clean(value any) any {
 		// {"name":"Authorization","value":"Basic ..."}
 		for _, key := range []string{"name", "key"} {
 			if name, ok := v[key].(string); ok && v["value"] != nil && hiddenField(name, v["value"]) {
-				v["value"] = masked
+				v["value"] = r.hidden()
 			}
 		}
 	case []any:
@@ -232,7 +280,7 @@ func (r redactor) clean(value any) any {
 		for i, val := range v {
 			name, isText := val.(string)
 			if hide {
-				v[i], hide = masked, false
+				v[i], hide = r.hidden(), false
 				continue
 			}
 			hide = isText && secretHeader.MatchString(name)

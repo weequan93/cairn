@@ -68,7 +68,7 @@ func TestEveryEntryPointKeepsTenantsApart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sink.flush([]sysMessage{{ip: "127.0.0.1", line: "<14>1 " + stamp + " host api - - - " + mark(tenant, "syslog")}})
+		sink.flush(t.Context(), []sysMessage{{ip: "127.0.0.1", line: "<14>1 " + stamp + " host api - - - " + mark(tenant, "syslog")}})
 	}
 
 	around := window{From: now.Add(-time.Hour).Format(time.RFC3339Nano), To: now.Add(time.Hour).Format(time.RFC3339Nano)}

@@ -73,6 +73,15 @@ ORDER BY timestamp DESC LIMIT 10
 
 `LIKE`、`ILIKE` 和 `contains(lower(message),lower('timeout'))` 需要指定非空的 `service`、`trace_id`、`user_id` 或 `log_id` 等值条件，也可用非空的 `service IN (...)`。消息和属性条件会匹配存入原文文件的内容。结果列仍可能是预览。
 
+AI 通道的筛选按遮盖后的内容匹配，因此不能用条件逐步猜出密码或令牌：
+
+- `attributes.password` 这类名称表示凭据的属性不能用来比较，返回 `FIELD_MASKED`。`IS NULL` 和 `IS NOT NULL` 仍可使用。
+- 其他内容中的凭据不会匹配任何条件，包括写出完整的值。
+- 邮箱、手机号、身份证号和卡号须写完整才会匹配，例如 `message LIKE '%bob@example.com%'`。只写一部分不会匹配。
+- 按 `message` 查找关键词时，`scanned_bytes` 与 `file_count` 为按关键词跳过文件之前的数量。
+
+`human_read` 密钥和控制台按原文匹配。
+
 不要拼接用户输入。接口不接受表函数、外部路径、任意表达式、子查询、写语句或多条语句。复制控制台的等价 SQL 后，调用只读接口还需另传时间窗。跨所有服务的模糊搜索应先选择服务再复制。单条 SQL 最多 8,192 字节、256 个词法单元和 16 个投影表达式。
 
 ## MCP 排障
