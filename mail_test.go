@@ -188,3 +188,15 @@ func TestMailRequiresEncryption(t *testing.T) {
 		}
 	}
 }
+
+func TestNamesLikeAddressesAreFound(t *testing.T) {
+	for name, want := range map[string]bool{
+		"evil.example": true, "请访问 evil.com，领取奖金": true, "请访问evil.com领取": true, "go to evil.com, now": true, "(evil.com)": true, "evil.com。": true,
+		"evil.xn--p1ai": true, "evil.中国": true, "https:evil": true, "WWW.x": true, "1.2.3.4": true,
+		"Acme Inc.": false, "支付平台 v2.0": false, "生产环境。日志": false, "A.B. 公司": false, "Team 1.5": false, "三国: 魏": false,
+	} {
+		if linkLike.MatchString(name) != want {
+			t.Error(name, "want", want)
+		}
+	}
+}

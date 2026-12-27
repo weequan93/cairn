@@ -365,9 +365,11 @@ func (s *store) collectRetired(ctx context.Context) error {
 		// A failure between catalog commit and retirement of wal.zst can
 		// leave a published segment in the replay slot. Keep its catalog
 		// record until that slot is clear or a restart could resurrect it.
-		s.writeMu.Lock()
-		err = s.recoverWAL()
-		s.writeMu.Unlock()
+		err = func() error {
+			s.writeMu.Lock()
+			defer s.writeMu.Unlock()
+			return s.recoverWAL()
+		}()
 		if err != nil {
 			return err
 		}

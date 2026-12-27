@@ -66,7 +66,13 @@ func (g *otlpServer) serve(opts ...grpc.ServerOption) *grpc.Server {
 		grpc.InitialWindowSize(64 << 10), grpc.InitialConnWindowSize(1 << 20),
 	}, opts...)...)
 	server.RegisterService(&grpc.ServiceDesc{ServiceName: otlpService, Streams: []grpc.StreamDesc{{
-		StreamName: "Export", Handler: func(_ any, stream grpc.ServerStream) error { return g.export(stream) },
+		StreamName: "Export", Handler: func(_ any, stream grpc.ServerStream) error {
+			err := g.app.guard("otlp grpc", func() error { return g.export(stream) })
+			if errors.Is(err, errPanicked) {
+				return grpcFailure(err)
+			}
+			return err
+		},
 	}}}, nil)
 	return server
 }
@@ -322,16 +328,17 @@ func (s *syslogSink) flush(ctx context.Context, messages []sysMessage) {
 	key, now := newID("syslog"), time.Now().UTC()
 	delay := 250 * time.Millisecond
 	for {
-		err := s.deliver(messages, key, now)
+		err := s.app.guard("syslog", func() error { return s.deliver(messages, key, now) })
 		if err == nil {
 			return
 		}
 		var refused *apiError
 		var limit *quotaError
-		if errors.As(err, &refused) {
-			var whole unusable
+		var whole unusable
+		broken := errors.Is(err, errPanicked) // and would be again
+		if errors.As(err, &refused) || broken {
 			switch {
-			case !errors.As(err, &whole) && (refused.status == 400 || refused.status == 403 || refused.status == 413):
+			case broken || !errors.As(err, &whole) && (refused.status == 400 || refused.status == 403 || refused.status == 413):
 				// One device must not cost the others their logs.
 				if len(messages) > 1 {
 					half := len(messages) / 2
@@ -584,6 +591,11 @@ func (s *syslogSink) tcp(ctx context.Context, l net.Listener) {
 			defer active.Done()
 			defer func() { <-slots }()
 			defer conn.Close()
+			defer func() {
+				if cause := recover(); cause != nil {
+					s.app.panicked("syslog connection", cause)
+				}
+			}()
 			stop := context.AfterFunc(ctx, func() { conn.Close() })
 			defer stop()
 			reader := bufio.NewReader(conn)

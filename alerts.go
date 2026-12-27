@@ -542,7 +542,7 @@ func (a *application) alertWorker(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
-			a.alertRound(ctx, now.UTC(), &work)
+			_ = a.guard("alert round", func() error { a.alertRound(ctx, now.UTC(), &work); return nil })
 		}
 	}
 }
@@ -556,7 +556,7 @@ func (a *application) alertRound(ctx context.Context, now time.Time, work *sync.
 		}
 		work.Go(func() {
 			defer a.alertBusy.Delete(key)
-			run()
+			_ = a.guard("alerts "+key, func() error { run(); return nil })
 		})
 	}
 	start("retries", func() { a.retryAlertDeliveries(ctx, now) })
@@ -589,7 +589,11 @@ func (a *application) alertRound(ctx context.Context, now time.Time, work *sync.
 				if ctx.Err() != nil {
 					return
 				}
-				if _, _, err := a.evaluateAlert(tenant, id, now); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				err := a.guard("alert rule", func() error {
+					_, _, err := a.evaluateAlert(tenant, id, now)
+					return err
+				})
+				if err != nil && !errors.Is(err, sql.ErrNoRows) {
 					slog.Warn("alert evaluation failed", "tenant", tenant, "rule", id, "error", err)
 				}
 			}
@@ -660,7 +664,7 @@ WHERE event_id=? AND tenant_id=? AND attempts=? AND updated_at=? AND status<>'de
 	for _, items := range byTenant {
 		work.Go(func() {
 			for _, item := range items {
-				deliver(item)
+				_ = a.guard("alert delivery", func() error { deliver(item); return nil })
 			}
 		})
 	}

@@ -75,7 +75,13 @@ func TestAIFiltersDoNotRevealSecrets(t *testing.T) {
 			t.Errorf("%s tells a right guess from a wrong one:\n%s\n%s", form, answers[0], answers[1])
 		}
 	}
-	for _, where := range []string{"attributes.password LIKE 'h%'", "json_extract_string(attributes,'/password') != 'x'", "attributes.credential.inner = 'hunter2'"} {
+	for _, where := range []string{"attributes LIKE '%hun%'", "attributes LIKE '%hunter2%'", "contains(lower(attributes),lower('hunter2'))"} {
+		if out, issue := m.ask("ai_read", where); issue != nil || out.Count != 0 {
+			t.Error(where, out.Rows, issue)
+		}
+	}
+	for _, where := range []string{"coalesce(json_extract_string(attributes,'/password'),json_extract_string(attributes,'/status')) LIKE 'h%'",
+		"coalesce(json_extract_string(attributes,'/none'),json_extract_string(attributes,'$.password')) > 'h'", "attributes.password LIKE 'h%'", "json_extract_string(attributes,'/password') != 'x'", "attributes.credential.inner = 'hunter2'"} {
 		if _, issue := m.ask("ai_read", where); issue == nil || issue.Code != "FIELD_MASKED" {
 			t.Error(where, issue)
 		}
@@ -117,6 +123,8 @@ func TestAIFiltersStillFindLogs(t *testing.T) {
 	m := newMaskedLogs(t)
 	for where, want := range map[string]int{
 		"message LIKE '%timeout%'": 2, "message ILIKE '%TIMEOUT%'": 2, "message LIKE '%disk full%'": 2, "attributes.status = '503'": 2, "attributes.status >= '500'": 2,
+		"attributes LIKE '%\"status\":\"503\"%'": 2, "contains(lower(attributes),lower('BOB@example.com'))": 4, "attributes IN ('a','b')": 0, "attributes != 'x'": 4, "attributes > 'a'": 4, "attributes IS DISTINCT FROM 'x'": 4,
+		"coalesce(json_extract_string(attributes,'/none'),json_extract_string(attributes,'/status')) = '503'": 2,
 		"attributes.status != '200'": 2, "attributes.status != '503'": 0, "service IN ('api','web')": 4, "attributes.password IS NOT NULL": 2,
 		"attributes.max_tokens = '4096'": 2, "attributes.email = 'bob@example.com'": 2, "attributes.by LIKE '%bob@example.com%'": 2, "attributes.by = 'eve@example.com'": 0,
 		"attributes.email != 'bob@example.com'": 0, "contains(lower(attributes.by),lower('Bob@Example.com'))": 2, "attributes.tel LIKE '%+86 138-0013-8000%'": 2, "msg_preview LIKE '%login%'": 2,

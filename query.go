@@ -100,6 +100,10 @@ func (s *store) run(ctx context.Context, caller string, input any) (data any, is
 	var sc scan
 	var cacheHit bool
 	defer func() {
+		if cause := recover(); cause != nil {
+			s.panicked("query", cause)
+			data, issue = nil, internalError
+		}
 		s.stats.queries.Add(1)
 		s.stats.queryNanos.Add(uint64(time.Since(started)))
 		s.stats.queryBytes.Add(uint64(sc.bytes))

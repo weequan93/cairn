@@ -20,6 +20,7 @@ type counters struct {
 	queries, queryBytes, queryNanos, queryFailures       atomic.Uint64
 	flushNanos, flushes, merges, backpressure, throttled atomic.Uint64
 	cacheHits, cacheMisses                               atomic.Uint64
+	panics                                               atomic.Uint64
 }
 
 // Keep HTTP status counts independent of internal queue saturation.
@@ -53,7 +54,9 @@ func (o *observedResponse) Flush() {
 }
 func (a *application) observeHTTP(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(&observedResponse{ResponseWriter: w, stats: &a.stats}, r)
+		o := &observedResponse{ResponseWriter: w, stats: &a.stats}
+		defer a.recoverHTTP(o, r)
+		next.ServeHTTP(o, r)
 	})
 }
 
@@ -68,8 +71,10 @@ func (s *store) maintenance(ctx context.Context, periodic bool) error {
 	s.currentTroubles() // forgets files that are gone
 	// Retry a failed finalization even when no more clients are writing.
 	if s.writeMu.TryLock() {
-		err := s.recoverWAL()
-		s.writeMu.Unlock()
+		err := func() error {
+			defer s.writeMu.Unlock()
+			return s.recoverWAL()
+		}()
 		if err != nil {
 			return err
 		}
@@ -161,7 +166,7 @@ func (s *store) worker(ctx context.Context) {
 			}
 			// Each step limits its own time, so a long one cannot use up the
 			// time of those after it.
-			err := s.maintenance(ctx, periodic)
+			err := s.guard("maintenance", func() error { return s.maintenance(ctx, periodic) })
 			if ctx.Err() != nil {
 				return
 			}
@@ -305,6 +310,7 @@ func (a *application) metrics(w http.ResponseWriter, r *http.Request) {
 	metric("queries_total", "counter", m.queries.Load())
 	metric("queries_in_flight", "gauge", len(a.queries))
 	metric("query_errors_total", "counter", m.queryFailures.Load())
+	metric("unexpected_failures_total", "counter", m.panics.Load())
 	metric("query_seconds_total", "counter", float64(m.queryNanos.Load())/1e9)
 	metric("query_scan_bytes_total", "counter", m.queryBytes.Load())
 	metric("query_cache_hits_total", "counter", m.cacheHits.Load())

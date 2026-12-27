@@ -207,37 +207,51 @@ func (a *application) closureWorker(ctx context.Context) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	var noticed time.Time
-	for {
-		if err := a.syncCollection(); err != nil {
-			slog.Error("payment collection not yet changed in Stripe", "error", err)
+	step := func(problem string, run func() error) {
+		if err := a.guard(problem, run); err != nil && ctx.Err() == nil {
+			slog.Error(problem, "error", err)
 		}
+	}
+	for {
+		step("payment collection not yet changed in Stripe", a.syncCollection)
 		if now := time.Now(); now.Sub(noticed) >= noticeInterval {
 			noticed = now
-			if err := a.mailNotices(ctx, now); err != nil && ctx.Err() == nil {
-				slog.Error("notices not mailed", "error", err)
-			}
+			step("notices not mailed", func() error { return a.mailNotices(ctx, now) })
 		}
-		if err := a.mailAnnouncements(ctx, time.Now()); err != nil && ctx.Err() == nil {
-			slog.Error("announcements not mailed", "error", err)
-		}
-		if err := a.findSubscriptions(ctx, time.Now()); err != nil && ctx.Err() == nil {
-			slog.Error("subscriptions bought after the backup not yet looked up", "error", err)
-		}
-		if err := a.checkSubscriptions(ctx, time.Now()); err != nil && ctx.Err() == nil {
-			slog.Error("subscriptions not compared with Stripe", "error", err)
-		}
-		if err := a.mailClosures(ctx, time.Now()); err != nil && ctx.Err() == nil {
-			slog.Error("owners not told of a closure", "error", err)
-		}
-		if err := a.purgeClosed(ctx, time.Now()); err != nil && ctx.Err() == nil {
-			slog.Error("closed organisation not yet removed", "error", err)
-		}
+		step("announcements not mailed", func() error { return a.mailAnnouncements(ctx, time.Now()) })
+		step("subscriptions bought after the backup not yet looked up", func() error { return a.findSubscriptions(ctx, time.Now()) })
+		step("subscriptions not compared with Stripe", func() error { return a.checkSubscriptions(ctx, time.Now()) })
+		step("owners not told of a closure", func() error { return a.mailClosures(ctx, time.Now()) })
+		step("closed organisation not yet removed", func() error { return a.purgeClosed(ctx, time.Now()) })
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
 		}
 	}
+}
+
+// retireFiles takes all files of a closed organisation out of use.
+func (a *application) retireFiles(tenant string) error {
+	a.writeMu.Lock()
+	defer a.writeMu.Unlock()
+	a.mu.RLock()
+	var files []part
+	var size int64
+	for _, p := range a.files {
+		if tenantOrDefault(p.Tenant) == tenant {
+			files = append(files, p)
+			size += p.totalBytes()
+		}
+	}
+	a.mu.RUnlock()
+	if len(files) == 0 {
+		return nil
+	}
+	return a.install("", manifest{}, files, func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE closures SET files=files+?, bytes=bytes+? WHERE tenant_id=?", len(files), size, tenant)
+		return err
+	})
 }
 
 // purgeClosed advances every closure past its grace period. It is safe to run
@@ -283,26 +297,7 @@ func (a *application) purgeTenant(ctx context.Context, tenant string, now time.T
 	if err := a.finishReplacement(ctx); err != nil {
 		return err
 	}
-	a.writeMu.Lock()
-	a.mu.RLock()
-	var files []part
-	var size int64
-	for _, p := range a.files {
-		if tenantOrDefault(p.Tenant) == tenant {
-			files = append(files, p)
-			size += p.totalBytes()
-		}
-	}
-	a.mu.RUnlock()
-	var err error
-	if len(files) > 0 {
-		err = a.install("", manifest{}, files, func(tx *sql.Tx) error {
-			_, err := tx.Exec("UPDATE closures SET files=files+?, bytes=bytes+? WHERE tenant_id=?", len(files), size, tenant)
-			return err
-		})
-	}
-	a.writeMu.Unlock()
-	if err != nil {
+	if err := a.retireFiles(tenant); err != nil {
 		return err
 	}
 	if err := a.collectRetired(ctx); err != nil {

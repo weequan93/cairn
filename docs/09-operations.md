@@ -153,7 +153,7 @@ docker compose up --build
 - 发件域名或地址要先在服务商处验证；SES 沙箱状态只能发给已验证的地址。
 - 端口 465 用 TLS 直连，其他端口要求 STARTTLS；只有本机邮件服务允许明文。
 - 邮件没发出时邀请仍然有效，界面提示改用链接。「已发出」指邮件服务已接收，不代表送达。
-- 每个账号 24 小时内最多发 50 封邀请。组织名称像网址时不写进邮件。
+- 每个账号 24 小时内最多发 50 封邀请。组织名称含有像网址的内容时不写进邮件，`node.js` 这类名称也会省略。
 
 ### 用量和扣款提醒
 
@@ -463,5 +463,6 @@ make upgrade-test OLD_BINARY=/path/to/cairn-0.2.2
 - 关注 `cairn_wal_bytes`、`cairn_pending_uploads` 和 `cairn_upload_failures_total`。持续上升时检查存储连接、密钥、网络及本地余量。
 - 当 `cairn_wal_mirror_enabled` 为 1 时，`cairn_wal_mirror_ready` 应为 1。结合 `/readyz` 检查两块盘的可写性。`cairn_disk_used_bytes` 和 `cairn_disk_available_bytes` 表示数据目录所在卷的占用与可用空间。
 - `cairn_buffer_bytes` 表示已归一化且尚未完成提交的内容大小。`cairn_grouped_requests_total` 统计参与合写的请求数。结合 `cairn_truncated_total`、`cairn_http_429_total`、`cairn_http_503_total` 观察超长记录、限流和服务异常。
+- `cairn_unexpected_failures_total` 应保持为 0。程序内部出现意外错误时，只有当次请求或任务失败，服务继续运行，该计数加 1，日志中 `unexpected failure` 一行带有调用栈。数值增加时请把这一行交给开发者。
 - 关注 `cairn_backpressure_total`、`cairn_throttled_total` 及 `cairn_query_errors_total`。建议在持续 5 分钟出现背压或磁盘用量达到 80% 时通知运维，具体数值按实际业务调整。
 - 磁盘规划要包括目录、审计、上传期间的 WAL、热数据、冷缓存和合并临时空间。控制台存储估算以活动 Parquet 和大字段文件为基础，另计请求、出口、版本、快照和复制费用。实测见[验收记录](11-evaluation.md)。

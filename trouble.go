@@ -128,7 +128,8 @@ func transferTime(size int64) time.Duration {
 func (s *store) rewriteTimed(ctx context.Context, files []part) error {
 	ctx, cancel := context.WithTimeout(ctx, workTime(files...))
 	defer cancel()
-	return s.rewrite(ctx, files)
+	// Failing alone, these files are set aside and do not hold up the others.
+	return s.guard("rewrite", func() error { return s.rewrite(ctx, files) })
 }
 
 // yield tells maintenance to finish the round: it has worked for a while, or

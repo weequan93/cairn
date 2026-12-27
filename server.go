@@ -197,7 +197,16 @@ func toolFailure(issue *problem) *mcp.CallToolResult {
 // The SDK validates schemas before invoking typed handlers. Record calls
 // rejected at that boundary too, without logging unvalidated raw input.
 func (s *store) auditToolAttempts(next mcp.MethodHandler) mcp.MethodHandler {
-	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+	return func(ctx context.Context, method string, req mcp.Request) (result mcp.Result, err error) {
+		// The library calls this on a goroutine of its own.
+		defer func() {
+			if cause := recover(); cause != nil {
+				result, err = nil, s.panicked("mcp "+method, cause)
+				if method == "tools/call" {
+					result, err = toolFailure(internalError), nil
+				}
+			}
+		}()
 		call, ok := req.(*mcp.CallToolRequest)
 		if method != "tools/call" || !ok || call.Params == nil {
 			return next(ctx, method, req)
@@ -209,7 +218,7 @@ func (s *store) auditToolAttempts(next mcp.MethodHandler) mcp.MethodHandler {
 			name = "unknown"
 		}
 		handled := false
-		result, err := next(context.WithValue(ctx, toolAttempt{}, &handled), method, req)
+		result, err = next(context.WithValue(ctx, toolAttempt{}, &handled), method, req)
 		if handled {
 			return result, err
 		}

@@ -149,7 +149,9 @@ func (m mailConfig) send(to, subject, text string) error {
 
 // linkLike matches names a mail program would turn into a link. The person
 // inviting chooses the organisation's name, so such a name stays out of mail.
-var linkLike = regexp.MustCompile(`(?i)://|www\.|[\p{L}\p{N}-]\.[a-z]{2,}([/\s?#:]|$)`)
+// What follows an address does not matter: in Chinese that is often the next
+// word. Losing a harmless name like "node.js" costs little.
+var linkLike = regexp.MustCompile(`(?i)://|https?:|www\.|[\p{L}\p{N}-]\.\p{L}{2,}|\d\.\d{1,3}\.\d{1,3}\.\d`)
 
 // mailInvitation reports what happened to the message: "" when mail is not
 // configured, else "sent", "limited" or "failed". The invitation stands either

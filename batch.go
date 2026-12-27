@@ -174,7 +174,12 @@ func (s *store) ingest(b batch, key string) (receipt, error) {
 	return request.batch.receipt, nil
 }
 
+// commitRequests stores a group. Others wait for its result, so it always ends.
 func (s *store) commitRequests(requests []*writeRequest) error {
+	return s.guard("commit", func() error { return s.commitGroup(requests) })
+}
+
+func (s *store) commitGroup(requests []*writeRequest) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	if err := s.assertWriterLease(); err != nil {

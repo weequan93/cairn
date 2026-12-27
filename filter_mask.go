@@ -151,10 +151,20 @@ func needsWhole(path string) bool {
 	})
 }
 
+// paths are the attributes that are read: none for the whole column, and two
+// for the first that exists of both.
+func (c predicateColumn) paths() []string {
+	var out []string
+	for _, arg := range c.args {
+		out = append(out, arg.(string))
+	}
+	return out
+}
+
 // masked compares the text of a column as an AI may know it. Masking only the
 // value of an attribute is many times faster than masking all of them first.
 func (c predicateColumn) masked() string {
-	if c.name == "attributes" && needsWhole(c.args[len(c.args)-1].(string)) {
+	if slices.ContainsFunc(c.paths(), needsWhole) {
 		return strings.ReplaceAll(c.expr, "(attributes,", "("+maskSQL+"(attributes),")
 	}
 	return maskSQL + "(" + c.expr + ")"
@@ -192,14 +202,10 @@ func (q *searchPlan) compare(c predicateColumn, op string, values ...any) *probl
 		dest.add(form(c.expr), slices.Concat(c.args, values)...)
 		return nil
 	}
-	contact := false
-	if c.name == "attributes" {
-		path := c.args[len(c.args)-1].(string)
-		if secretPath(path) {
-			return maskedFilter
-		}
-		contact = contactField.MatchString(path)
+	if slices.ContainsFunc(c.paths(), secretPath) {
+		return maskedFilter
 	}
+	contact := slices.ContainsFunc(c.paths(), contactField.MatchString)
 	known := make([]any, len(values))
 	for i, v := range values {
 		known[i] = q.hide.wanted(v.(string), op, contact)
@@ -241,7 +247,13 @@ func (f *maskFunction) Config() duckdb.ScalarFuncConfig {
 }
 
 func (f *maskFunction) Executor() duckdb.ScalarFuncExecutor {
-	return duckdb.ScalarFuncExecutor{RowExecutor: func(values []driver.Value) (any, error) {
+	return duckdb.ScalarFuncExecutor{RowExecutor: func(values []driver.Value) (out any, err error) {
+		// DuckDB calls this from its own threads.
+		defer func() {
+			if cause := recover(); cause != nil {
+				out, err = nil, f.s.panicked("filter mask", cause)
+			}
+		}()
 		text, ok := values[0].(string)
 		if !ok {
 			return nil, nil

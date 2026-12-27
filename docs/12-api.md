@@ -75,7 +75,7 @@ ORDER BY timestamp DESC LIMIT 10
 
 AI 通道的筛选按遮盖后的内容匹配，因此不能用条件逐步猜出密码或令牌：
 
-- `attributes.password` 这类名称表示凭据的属性不能用来比较，返回 `FIELD_MASKED`。`IS NULL` 和 `IS NOT NULL` 仍可使用。
+- `attributes.password` 这类名称表示凭据的属性不能用来比较，返回 `FIELD_MASKED`；写在 `coalesce(...)` 里也一样，任意一个属性是凭据就会拒绝。`IS NULL` 和 `IS NOT NULL` 仍可使用。
 - 其他内容中的凭据不会匹配任何条件，包括写出完整的值。
 - 邮箱、手机号、身份证号和卡号须写完整才会匹配，例如 `message LIKE '%bob@example.com%'`。只写一部分不会匹配。
 - 按 `message` 查找关键词时，`scanned_bytes` 与 `file_count` 为按关键词跳过文件之前的数量。

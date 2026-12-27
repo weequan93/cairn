@@ -385,7 +385,7 @@ func (s *store) compactLarge(ctx context.Context, minimum int) (bool, error) {
 		if !group.large || len(group.files) < 2 || (len(group.files) < minimum && group.stored < targetArchiveBytes) {
 			continue
 		}
-		err := s.mergeLarge(ctx, group.files)
+		err := s.guard("merge", func() error { return s.mergeLarge(ctx, group.files) })
 		if errors.Is(err, errRepeatedID) || errors.Is(err, errLargeArchive) {
 			continue
 		}
